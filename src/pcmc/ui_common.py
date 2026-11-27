@@ -29,6 +29,10 @@ LOG_TEXT = ("#2b2f3d", "#c9cbd8")
 WARN_BG = ("#fde8eb", "#2a1d22")
 WARN_TEXT = ("#a0233a", "#ffb3bd")
 SAFE_BG = ("#e4f6ee", "#1f2a26")
+# Pestañas y selectores: el morado de la app en versión suave (menos saturado, más calmado).
+# Claro: lavanda pálida con texto oscuro. Oscuro: morado apagado con texto claro.
+TAB_SELECTED = ("#d3c8f6", "#4b4278")
+TAB_SELECTED_HOVER = ("#c8bcf1", "#564c88")
 
 FONT = "Segoe UI"
 

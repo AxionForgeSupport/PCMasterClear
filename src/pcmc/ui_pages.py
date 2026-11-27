@@ -9,7 +9,7 @@ from . import apps as apps_mod
 from . import disk, duplicates, history, leftovers, restore, startup
 from . import i18n
 from .i18n import _, num
-from .ui_common import (LIST_STYLE, Loading, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
+from .ui_common import (LIST_STYLE, TAB_SELECTED, TAB_SELECTED_HOVER, Loading, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
                         font, info, make_tree, tk_text_safe)
 from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
@@ -34,8 +34,8 @@ def _log_action(kind, items, freed):
 
 
 def _tabview(parent):
-    return ctk.CTkTabview(parent, fg_color=CARD, segmented_button_selected_color=ACCENT,
-                          segmented_button_selected_hover_color=ACCENT, segmented_button_fg_color=CARD2,
+    return ctk.CTkTabview(parent, fg_color=CARD, segmented_button_selected_color=TAB_SELECTED,
+                          segmented_button_selected_hover_color=TAB_SELECTED_HOVER, segmented_button_fg_color=CARD2,
                           segmented_button_unselected_color=CARD2, text_color=TEXT)
 
 

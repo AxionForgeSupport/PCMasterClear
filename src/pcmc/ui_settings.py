@@ -3,12 +3,12 @@ import customtkinter as ctk
 
 from . import i18n
 from .i18n import _
-from .ui_common import CARD, CARD2, MUTED, TEXT, PageHeader, font, icon_label, info
+from .ui_common import TAB_SELECTED, TAB_SELECTED_HOVER, CARD, CARD2, MUTED, TEXT, PageHeader, font, icon_label, info
 
 
 def _segmented(parent, values, current, command):
     seg = ctk.CTkSegmentedButton(parent, values=values, command=command, font=font(14, "bold"), height=40,
-                                 fg_color=CARD2, selected_color=("#d9cfff", "#7c5cff"), selected_hover_color=("#cbbefc", "#6a4ae6"),
+                                 fg_color=CARD2, selected_color=TAB_SELECTED, selected_hover_color=TAB_SELECTED_HOVER,
                                  unselected_color=CARD2, unselected_hover_color=("#d3d6e2", "#2e3140"),
                                  text_color=TEXT)
     seg.set(current)
