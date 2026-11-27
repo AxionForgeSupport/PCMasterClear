@@ -7,6 +7,8 @@ from datetime import datetime
 from .util import powershell
 
 SR_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore"
+SPP_CLIENTS = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SPP\Clients"
+SR_POLICY = r"SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore"
 
 
 def list_points():
@@ -36,19 +38,51 @@ def list_points():
     return pts
 
 
-def protection_enabled(drive="C:\\") -> bool:
-    """Revisa si la Protección del sistema está activa en C:."""
-    code, out = powershell(
-        "$k='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\SystemRestore';"
-        "$v=(Get-ItemProperty $k -ErrorAction SilentlyContinue).RPSessionInterval;"
-        "$s=(vssadmin list shadowstorage /for=C: 2>$null) -join ' ';"
-        "Write-Output (\"RPS=$v;VSS=\" + ($s -match 'C:'))", timeout=60)
-    return "RPS=1" in out
+def _read_values(path):
+    out = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            i = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(k, i)
+                except OSError:
+                    break
+                out.append((name, val))
+                i += 1
+    except OSError:
+        pass
+    return out
+
+
+def protection_enabled(drive_letter="C") -> bool:
+    """True si la Protección del sistema está activada en ese disco.
+    Windows guarda los discos protegidos en SPP\\Clients como '...:(C%3A)'."""
+    tag = f"({drive_letter.upper()}%3A)"
+    for _, val in _read_values(SPP_CLIENTS):
+        vals = val if isinstance(val, list) else [val]
+        if any(isinstance(v, str) and tag in v.upper() for v in vals):
+            return True
+    return False
+
+
+def blocked_by_policy() -> bool:
+    """True si una directiva del equipo (empresa/escuela) prohíbe la Restauración del sistema."""
+    return any(n in ("DisableSR", "DisableConfig") and v == 1 for n, v in _read_values(SR_POLICY))
 
 
 def enable_protection(drive="C:\\"):
-    return powershell(f"Enable-ComputerRestore -Drive '{drive}' -ErrorAction Stop; "
-                      f"vssadmin resize shadowstorage /for=C: /on=C: /maxsize=5% | Out-Null", timeout=120)
+    """Activa la Protección del sistema. Devuelve (ok, mensaje_claro)."""
+    if blocked_by_policy():
+        return False, ("Una directiva de este equipo (por ejemplo, de tu empresa o escuela) no permite activar "
+                       "la Protección del sistema.")
+    powershell(f'Enable-ComputerRestore -Drive "{drive}" -ErrorAction Stop', timeout=180)
+    if protection_enabled(drive[0]):
+        # Reserva un espacio razonable para los puntos (5% del disco)
+        powershell("vssadmin resize shadowstorage /for=C: /on=C: /maxsize=5% | Out-Null", timeout=120)
+        return True, "La Protección del sistema quedó activada en C:."
+    return False, ("Windows no pudo activar la Protección del sistema en C:. Puedes activarla a mano en "
+                   "Panel de control > Sistema > Protección del sistema.")
 
 
 def _get_freq():
@@ -70,8 +104,29 @@ def _set_freq(value):
             winreg.SetValueEx(k, "SystemRestorePointCreationFrequency", 0, winreg.REG_DWORD, int(value))
 
 
+def friendly_error(raw: str) -> tuple[str, str]:
+    """Traduce el error de PowerShell a (código, mensaje claro). Nunca muestra el texto crudo."""
+    r = (raw or "").lower()
+    if "servicedisabled" in r or "service is disabled" in r or "protección del sistema" in r and "desactiv" in r:
+        return "disabled", "La Protección del sistema está apagada en tu disco C:."
+    if "access" in r and "denied" in r or "acceso denegado" in r:
+        return "error", "Windows no dio permiso para crear el punto de restauración. Abre el programa como administrador."
+    if "vss" in r or "shadow" in r or "0x8004" in r or "instantánea" in r:
+        return "error", ("El servicio de copias de seguridad de Windows (Instantáneas de volumen) no respondió. "
+                         "Reinicia la PC e inténtalo de nuevo.")
+    if "space" in r or "espacio" in r:
+        return "error", "No hay espacio suficiente en C: para guardar el punto de restauración."
+    if "tiempo de espera" in r or "timeout" in r:
+        return "error", "Crear el punto de restauración tardó demasiado. Inténtalo de nuevo en unos minutos."
+    return "error", "Windows no pudo crear el punto de restauración por un problema interno. Inténtalo de nuevo más tarde."
+
+
 def create_point(description="PC Master Clear - antes de limpiar"):
-    """Crea un punto de restauración y verifica que exista. Devuelve (ok, mensaje, punto)."""
+    """Crea un punto de restauración y verifica que exista.
+    Devuelve (ok, codigo, mensaje_claro, punto, detalle_tecnico).
+    codigo: 'ok' | 'disabled' (Protección apagada) | 'error' (otra causa)."""
+    if not protection_enabled("C"):
+        return False, "disabled", "La Protección del sistema está apagada en tu disco C:.", None, ""
     before = list_points()
     last_seq = before[0]["seq"] if before else -1
     # Windows solo deja crear un punto cada 24 h; lo permitimos un momento y luego lo dejamos como estaba.
@@ -94,8 +149,9 @@ def create_point(description="PC Master Clear - antes de limpiar"):
                 pass
     after = list_points()
     if after and after[0]["seq"] > last_seq:
-        return True, "Punto de restauración creado", after[0]
-    return False, (out or "Windows no creó el punto de restauración"), None
+        return True, "ok", "Punto de restauración creado", after[0], ""
+    kind, msg = friendly_error(out)
+    return False, kind, msg, None, out
 
 
 def delete_point(seq: int) -> bool:

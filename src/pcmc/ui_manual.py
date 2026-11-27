@@ -1,0 +1,117 @@
+"""Pantalla MANUAL DE USUARIO: explica cada módulo en palabras simples."""
+import customtkinter as ctk
+
+from .ui_common import ACCENT, CARD, GREEN, MUTED, TEXT, PageHeader, font
+
+SECTIONS = [
+    ("🧹", "Limpieza", [
+        "Es la pantalla principal. Encuentra y borra archivos que no sirven y ocupan espacio:",
+        "• Archivos temporales de Windows y de las aplicaciones\n"
+        "• Prefetch (datos de arranque rápido de programas)\n"
+        "• Papelera de reciclaje\n"
+        "• Caché de navegadores (Chrome, Edge y Firefox)\n"
+        "• Restos de Windows Update\n"
+        "• Archivos de registro (logs) de Windows\n"
+        "• Volcados de memoria y minidumps (los que deja una pantalla azul)\n"
+        "• Caché de miniaturas e iconos\n"
+        "• Caché de sombreadores DirectX (gráficos de juegos)\n"
+        "• Optimización de entrega (archivos de actualizaciones compartidas)\n"
+        "• Informes de errores y bloqueos de programas",
+        "Cómo se usa:",
+        "1. Presiona «Analizar». Verás cuánto ocupa cada categoría y, arriba, el total que puedes liberar.\n"
+        "2. Marca o desmarca las casillas. Con «Ver lista» ves cada archivo de una categoría.\n"
+        "3. Presiona «Limpiar». Aparece la lista EXACTA de lo que se va a borrar.\n"
+        "4. Si estás de acuerdo, confirma con «Limpiar ahora».",
+        "Nada se borra sin que veas antes la lista. Antes de limpiar se crea un punto de restauración, "
+        "por si quieres regresar la PC a como estaba. Al terminar verás un resumen con el espacio liberado.",
+    ]),
+    ("💽", "Disco", [
+        "Muestra qué carpetas y archivos ocupan más espacio en tu disco, de mayor a menor, y los 100 archivos "
+        "más grandes. Así sabes dónde se te está yendo el espacio.",
+        "Puedes abrir la ubicación de un archivo o borrarlo, de uno en uno. Lo que borras se envía a la Papelera. "
+        "Los archivos de Windows y de los programas instalados están bloqueados.",
+    ]),
+    ("📑", "Duplicados", [
+        "Busca archivos repetidos comparando su contenido (con un código llamado hash), no solo el nombre. "
+        "Dos fotos con distinto nombre pero idénticas se detectan como duplicadas.",
+        "Tú eliges cuáles borrar. El programa NUNCA borra todas las copias: siempre deja al menos una. "
+        "«Marcar copias extra» deja la copia más antigua de cada grupo. Lo borrado va a la Papelera.",
+    ]),
+    ("🚀", "Inicio", [
+        "Lista los programas que se abren solos al encender la PC, con su impacto en el arranque (alto, medio o "
+        "bajo) y una línea que explica qué hace cada uno.",
+        "Desactivar los que no usas hace que Windows arranque más rápido. No se borra nada: puedes volver a "
+        "activarlos cuando quieras.",
+    ]),
+    ("📦", "Apps", [
+        "Muestra las aplicaciones instaladas, de la que más ocupa a la que menos, con un buscador.",
+        "«Desinstalar» abre el desinstalador normal de Windows para ese programa. Solo tienes que seguir sus pasos.",
+    ]),
+    ("🛟", "Restauración", [
+        "Muestra los puntos de restauración del sistema. Con un punto puedes regresar la PC a como estaba ese día. "
+        "Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva).",
+        "Antes de cada limpieza el programa crea uno automáticamente. Si la «Protección del sistema» está apagada, "
+        "te ofrece activarla con un clic.",
+    ]),
+    ("🕘", "Historial", [
+        "Registro de cada limpieza: la fecha, lo que se borró y cuánto espacio se liberó.",
+        "Con «Ver registro» abres la lista detallada de cada archivo borrado o saltado.",
+    ]),
+]
+
+SAFETY = [
+    "Nunca borra nada sin mostrarte antes la lista exacta y sin que tú lo confirmes.",
+    "Nunca toca Documentos, Escritorio, Imágenes (fotos), Videos, Música ni Descargas.",
+    "No toca el registro de Windows.",
+    "Si un archivo está en uso, lo salta y lo anota. Nunca cierra tus programas.",
+    "Las opciones delicadas (DISM, Windows.old y cookies) vienen desmarcadas y piden confirmación.",
+    "Antes de limpiar crea un punto de restauración. Solo limpia sin él si tú lo confirmas expresamente.",
+    "Funciona 100% sin internet: no envía nada a ningún lado.",
+]
+
+
+class ManualPage(ctk.CTkFrame):
+    def __init__(self, parent, app):
+        super().__init__(parent, fg_color="transparent")
+        self.app = app
+        PageHeader(self, "Manual de usuario", "Qué hace cada parte de PC Master Clear y cómo usarla.").pack(
+            fill="x", pady=(0, 10))
+        body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True)
+        self.body = body
+
+        for icon, title, paras in SECTIONS:
+            card = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
+            card.pack(fill="x", pady=6, padx=(0, 8))
+            ctk.CTkLabel(card, text=f"{icon}  {title}", font=font(19, "bold"), text_color=TEXT).pack(
+                anchor="w", padx=20, pady=(14, 4))
+            for p in paras:
+                is_sub = p.endswith(":") and len(p) < 40
+                ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
+                             text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
+                             wraplength=860).pack(anchor="w", fill="x", padx=20, pady=(2, 4))
+            ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
+
+        card = ctk.CTkFrame(body, fg_color="#1f2a26", corner_radius=14, border_width=1, border_color=GREEN)
+        card.pack(fill="x", pady=(10, 6), padx=(0, 8))
+        ctk.CTkLabel(card, text="🛡  Tu seguridad", font=font(19, "bold"), text_color=GREEN).pack(
+            anchor="w", padx=20, pady=(14, 6))
+        for rule in SAFETY:
+            ctk.CTkLabel(card, text="✔  " + rule, font=font(13), text_color=TEXT, justify="left", anchor="w",
+                         wraplength=860).pack(anchor="w", fill="x", padx=20, pady=3)
+        ctk.CTkFrame(card, height=10, fg_color="transparent").pack()
+
+        tip = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
+        tip.pack(fill="x", pady=6, padx=(0, 8))
+        ctk.CTkLabel(tip, text="💡  Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla.",
+                     font=font(13), text_color=MUTED, wraplength=860, justify="left").pack(anchor="w", padx=20,
+                                                                                          pady=14)
+
+    def on_show(self):
+        try:
+            self.body._parent_canvas.yview_moveto(0)
+        except Exception:
+            pass
+
+
+

@@ -5,6 +5,7 @@ import customtkinter as ctk
 
 from .ui_clean import CleanPage
 from .ui_common import ACCENT, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, font, setup_styles
+from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
 from .util import APP_NAME, APP_VERSION, is_admin, relaunch_as_admin, resource_path
 
@@ -16,6 +17,7 @@ PAGES = [
     ("apps", "📦  Apps", AppsPage),
     ("restore", "🛟  Restauración", RestorePage),
     ("history", "🕘  Historial", HistoryPage),
+    ("manual", "📖  Manual de usuario", ManualPage),
 ]
 
 

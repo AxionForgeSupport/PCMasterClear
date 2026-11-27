@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 from . import apps as apps_mod
 from . import disk, duplicates, history, restore, startup
-from .ui_common import (BORDER, CARD, CARD2, GREEN, MUTED, RED, TEXT, YELLOW, PageHeader, Worker, ask, button, font,
+from .ui_common import (BORDER, CARD, CARD2, choose, GREEN, MUTED, RED, TEXT, YELLOW, PageHeader, Worker, ask, button, font,
                         info, make_tree, tk_text_safe)
 from .util import fmt_size, open_in_explorer
 
@@ -530,13 +530,24 @@ class RestorePage(ctk.CTkFrame):
         self.status.configure(text="Creando punto de restauración (1-2 minutos)...")
 
         def work():
-            if not restore.protection_enabled():
-                return (False, "La Protección del sistema está desactivada en C:.", None)
             return restore.create_point("PC Master Clear - punto manual")
 
         def done(r):
+            ok, kind, msg, _point, _raw = r
             self.btn_new.configure(state="normal")
-            info(self, "Punto creado" if r[0] else "No se pudo crear", r[1])
+            if kind == "disabled" and not restore.blocked_by_policy():
+                if choose(self, "Protección del sistema apagada",
+                          "La Protección del sistema está apagada en tu disco C:, por eso Windows no puede crear "
+                          "el punto de restauración.",
+                          [("enable", "Activar la Protección del sistema", "primary"),
+                           ("cancel", "Cancelar", "ghost")]) == "enable":
+                    self.status.configure(text="Activando la Protección del sistema...")
+                    self.worker.start(restore.enable_protection,
+                                      lambda r2: (info(self, "Listo" if r2[0] else "No se pudo activar", r2[1]),
+                                                  self.create() if r2[0] else self.load()))
+                    return
+            else:
+                info(self, "Punto creado" if ok else "No se pudo crear", msg)
             self.load()
         self.worker.start(work, done)
 

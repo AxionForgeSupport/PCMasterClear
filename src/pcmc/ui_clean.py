@@ -7,7 +7,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from . import cleaner, history, restore
-from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, MUTED, RED, TEXT, YELLOW, Worker, ask, button,
+from .ui_common import (ACCENT, choose, confirm_risk, BG, BORDER, CARD, CARD2, GREEN, MUTED, RED, TEXT, YELLOW, Worker, ask, button,
                         font, info, make_tree, tk_text_safe)
 from .util import disk_free, fmt_size, open_in_explorer
 
@@ -324,24 +324,38 @@ class CleanPage(ctk.CTkFrame):
             return
         self.start_clean(cats)
 
-    def start_clean(self, cats, enable_protection=False):
+    def start_clean(self, cats, mode="normal"):
+        """mode: 'normal' (crea punto), 'enable' (activa la Protección y crea punto),
+        'no_point' (el usuario confirmó limpiar SIN punto de restauración)."""
         self.set_busy(True)
         self._cancel = False
         self.progress.set(0)
+        self._pending_cats = cats
         free_before = disk_free()
 
         def work():
-            # 1) Punto de restauración SIEMPRE antes de limpiar
-            if enable_protection:
-                self.worker.post(self.log, "Activando la Protección del sistema en C:...")
-                restore.enable_protection()
-            self.worker.post(self._set_status, "Creando punto de restauración...")
-            self.worker.post(self.log, "Creando punto de restauración del sistema (puede tardar 1-2 minutos)...")
-            ok, msg, point = restore.create_point()
-            if not ok:
-                return ("no_restore", msg)
-            pdesc = f"#{point['seq']} {point['desc']} ({point['date']:%d/%m/%Y %H:%M})" if point.get("date") else str(point["seq"])
-            self.worker.post(self.log, f"Punto de restauración creado: {pdesc}")
+            # 1) Punto de restauración SIEMPRE antes de limpiar (salvo confirmación explícita)
+            if mode == "no_point":
+                pdesc = "Ninguno: el usuario confirmó limpiar sin punto de restauración"
+                self.worker.post(self.log, "Aviso: limpiando SIN punto de restauración (confirmado por el usuario).")
+            else:
+                if mode == "enable":
+                    self.worker.post(self._set_status, "Activando la Protección del sistema...")
+                    self.worker.post(self.log, "Activando la Protección del sistema en C:...")
+                    ok, msg = restore.enable_protection()
+                    if not ok:
+                        return ("enable_failed", msg)
+                    self.worker.post(self.log, msg)
+                elif not restore.protection_enabled("C"):
+                    return ("protection_off", "")
+                self.worker.post(self._set_status, "Creando punto de restauración...")
+                self.worker.post(self.log, "Creando punto de restauración del sistema (puede tardar 1-2 minutos)...")
+                ok, kind, msg, point, raw = restore.create_point()
+                if not ok:
+                    return ("protection_off" if kind == "disabled" else "restore_error", msg, raw)
+                pdesc = (f"#{point['seq']} {point['desc']} ({point['date']:%d/%m/%Y %H:%M})"
+                         if point.get("date") else str(point["seq"]))
+                self.worker.post(self.log, f"Punto de restauración creado: {pdesc}")
             # 2) Limpiar cada categoría
             slog = history.SessionLog("limpieza")
             slog.write(f"Punto de restauración: {pdesc}")
@@ -400,20 +414,8 @@ class CleanPage(ctk.CTkFrame):
 
     def _clean_done(self, r):
         self.set_busy(False)
-        if r[0] == "no_restore":
-            msg = r[1]
-            self.status.configure(text="No se limpió nada: no se pudo crear el punto de restauración.")
-            self.log("No se pudo crear el punto de restauración. NO se borró nada.")
-            cats = [c for c in self.selected() if c.scanned and c.items]
-            if not restore.protection_enabled():
-                if ask(self, "Protección del sistema desactivada",
-                       "Para limpiar con seguridad, PC Master Clear crea antes un punto de restauración, pero la "
-                       "«Protección del sistema» está desactivada en C:.\n\n¿Quieres activarla (usa hasta 5% del "
-                       "disco) y continuar con la limpieza?", yes="Activar y continuar"):
-                    self.start_clean(cats, enable_protection=True)
-            else:
-                info(self, "No se pudo crear el punto de restauración",
-                     "Por seguridad no se borró nada.\n\nDetalle: " + tk_text_safe(msg[-400:]))
+        if r[0] in ("protection_off", "restore_error", "enable_failed"):
+            self._handle_no_restore(r)
             return
         _, summary, freed, fb, fa, logpath, pdesc = r
         self.progress.set(1)
@@ -429,6 +431,47 @@ class CleanPage(ctk.CTkFrame):
         for row in self.rows:
             row.refresh()
         self.total.configure(text="Presiona «Analizar»")
+
+    def _handle_no_restore(self, r):
+        cats = getattr(self, "_pending_cats", [])
+        self.status.configure(text="No se limpió nada: falta el punto de restauración.")
+        self.log("No se creó el punto de restauración. NO se borró nada.")
+        if r[0] == "protection_off" and not restore.blocked_by_policy():
+            choice = choose(self, "Protección del sistema apagada",
+                            "La Protección del sistema está apagada en tu disco C:, por eso Windows no puede crear "
+                            "el punto de restauración.\n\nSi la activas, Windows guardará los puntos de restauración "
+                            "usando hasta el 5% del disco, y la limpieza continuará.",
+                            [("enable", "Activar la Protección del sistema", "primary"),
+                             ("cancel", "Cancelar", "ghost")],
+                            extra=("no_point", "Limpiar sin punto de restauración..."))
+        else:
+            if r[0] == "protection_off":
+                msg = ("La Protección del sistema está apagada en tu disco C: y una directiva de este equipo "
+                       "(por ejemplo, de tu empresa o escuela) no permite activarla.")
+            else:
+                msg = r[1]
+            if len(r) > 2 and r[2]:
+                self.log("Detalle técnico guardado en el registro de errores.")
+                try:
+                    slog = history.SessionLog("error_punto_restauracion")
+                    slog.write(r[2])
+                    slog.close()
+                except Exception:
+                    pass
+            choice = choose(self, "No se pudo crear el punto de restauración",
+                            msg + "\n\nPor seguridad no se borró nada.",
+                            [("cancel", "Aceptar", "primary")],
+                            extra=("no_point", "Limpiar sin punto de restauración..."))
+        if choice == "enable":
+            self.start_clean(cats, mode="enable")
+        elif choice == "no_point":
+            if confirm_risk(self):
+                self.start_clean(cats, mode="no_point")
+            else:
+                self.log("Limpieza cancelada. No se borró nada.")
+        else:
+            self.log("Limpieza cancelada. No se borró nada.")
+            self.status.configure(text="Limpieza cancelada. No se borró nada.")
 
 
 class SummaryDialog(ctk.CTkToplevel):

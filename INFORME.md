@@ -1,11 +1,13 @@
-# PC Master Clear 1.0.0: qué hace y cómo se usa
+# PC Master Clear 1.0.1: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si eliges "Abrir solo para ver", puedes mirar todo, pero no limpiar.
 
-## Los 7 módulos (menú de la izquierda)
+## Los módulos (menú de la izquierda)
+
+Al final del menú está **Manual de usuario**, que explica todo esto dentro del programa.
 
 **1. Limpieza (pantalla principal)**
 Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total que puedes liberar. Marca o desmarca las casillas. Con "Ver lista" ves cada archivo. Al presionar **Limpiar** aparece la lista exacta de lo que se borrará, y solo se borra si confirmas. Antes de borrar, el programa crea un punto de restauración. Mientras limpia verás una barra de progreso y un registro en vivo. Al final aparece un resumen con el espacio que se liberó.
@@ -24,6 +26,9 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 **6. Restauración:** muestra tus puntos de restauración. Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva). También tiene un botón para abrir "Restaurar sistema" de Windows.
 
 **7. Historial:** muestra cada limpieza con su fecha, el espacio liberado y lo que se borró. El registro detallado de cada archivo se guarda en `C:\ProgramData\PCMasterClear\registros`.
+
+## Si la Protección del sistema está apagada
+Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
 ## Qué NUNCA toca
 Documentos, Escritorio, Imágenes, Videos, Música, Descargas, la carpeta de tu usuario, Archivos de programa ni nada de Windows que esté fuera de las rutas de limpieza. Tampoco limpia el registro de Windows. Además, nunca sigue accesos directos ni enlaces de carpetas.

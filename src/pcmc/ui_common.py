@@ -137,6 +137,85 @@ def info(parent, title, message):
     ask(parent, title, message, yes="Aceptar", no=None)
 
 
+
+def choose(parent, title, message, options, extra=None):
+    """Diálogo con varios botones. options = [(clave, texto, tipo)]; extra = (clave, texto) como enlace discreto.
+    Devuelve la clave elegida (o 'cancel' si se cierra la ventana)."""
+    dlg = ctk.CTkToplevel(parent)
+    dlg.title(title)
+    dlg.configure(fg_color=BG)
+    dlg.resizable(False, False)
+    dlg.transient(parent.winfo_toplevel())
+    res = {"v": "cancel"}
+    ctk.CTkLabel(dlg, text=title, font=font(18, "bold"), text_color=TEXT).pack(anchor="w", padx=24, pady=(20, 6))
+    ctk.CTkLabel(dlg, text=message, font=font(13), text_color=MUTED, justify="left",
+                 wraplength=500).pack(anchor="w", padx=24, pady=(0, 18))
+    row = ctk.CTkFrame(dlg, fg_color="transparent")
+    row.pack(fill="x", padx=24, pady=(0, 8))
+
+    def done(v):
+        res["v"] = v
+        dlg.grab_release()
+        dlg.destroy()
+    for key, text, kind in reversed(options):
+        button(row, text, lambda k=key: done(k), kind, width=max(120, 9 * len(text)), height=40).pack(
+            side="right", padx=(8, 0))
+    if extra:
+        ctk.CTkButton(dlg, text=extra[1], command=lambda: done(extra[0]), fg_color="transparent",
+                      hover_color=CARD2, text_color=MUTED, font=font(12, "normal"), height=28).pack(
+            anchor="w", padx=18, pady=(0, 14))
+    else:
+        ctk.CTkFrame(dlg, height=12, fg_color="transparent").pack()
+    dlg.protocol("WM_DELETE_WINDOW", lambda: done("cancel"))
+    _center(dlg, parent)
+    dlg.after(50, dlg.grab_set)
+    dlg.after(60, dlg.focus_force)
+    parent.wait_window(dlg)
+    return res["v"]
+
+
+RISK_TEXT = "Entiendo los riesgos, limpiar sin punto de restauración"
+
+
+def confirm_risk(parent):
+    """Confirmación explícita para limpiar SIN punto de restauración."""
+    dlg = ctk.CTkToplevel(parent)
+    dlg.title("Limpiar sin punto de restauración")
+    dlg.configure(fg_color=BG)
+    dlg.resizable(False, False)
+    dlg.transient(parent.winfo_toplevel())
+    res = {"v": False}
+    ctk.CTkLabel(dlg, text="⚠ Limpiar sin punto de restauración", font=font(18, "bold"), text_color=RED).pack(
+        anchor="w", padx=24, pady=(20, 6))
+    ctk.CTkLabel(dlg, text=("Sin un punto de restauración, si algo sale mal después de la limpieza NO podrás "
+                            "regresar la PC a como estaba con «Restaurar sistema».\n\nLa limpieza sigue las mismas "
+                            "reglas de siempre: solo borra lo que viste en la lista y nunca toca tus archivos "
+                            "personales."), font=font(13), text_color=MUTED, justify="left",
+                 wraplength=500).pack(anchor="w", padx=24, pady=(0, 14))
+    agree = ctk.BooleanVar(value=False)
+    row = ctk.CTkFrame(dlg, fg_color="transparent")
+
+    def done(v):
+        res["v"] = v
+        dlg.grab_release()
+        dlg.destroy()
+    go = button(row, RISK_TEXT, lambda: done(True), "danger", width=420, height=40)
+
+    def upd():
+        go.configure(state="normal" if agree.get() else "disabled")
+    ctk.CTkCheckBox(dlg, text="Sé que no habrá punto de restauración", variable=agree, command=upd,
+                    font=font(12, "bold"), fg_color=RED, hover_color=RED).pack(anchor="w", padx=24, pady=(0, 14))
+    row.pack(fill="x", padx=24, pady=(0, 20))
+    button(row, "Cancelar", lambda: done(False), "ghost", width=120, height=40).pack(side="right", padx=(8, 0))
+    go.pack(side="right")
+    upd()
+    dlg.protocol("WM_DELETE_WINDOW", lambda: done(False))
+    _center(dlg, parent)
+    dlg.after(50, dlg.grab_set)
+    dlg.after(60, dlg.focus_force)
+    parent.wait_window(dlg)
+    return res["v"]
+
 def _center(win, parent):
     win.update_idletasks()
     top = parent.winfo_toplevel()
