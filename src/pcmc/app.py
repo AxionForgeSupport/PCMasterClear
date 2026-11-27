@@ -6,7 +6,7 @@ import customtkinter as ctk
 from . import i18n, icons
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import ACCENT, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
+from .ui_common import ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
 from .ui_settings import SettingsPage
@@ -127,7 +127,10 @@ class App(ctk.CTk):
         p.pack(fill="both", expand=True)
         self.current = key
         for k, b in self.nav.items():
+            # Seleccionado: al pasar el puntero solo se oscurece un poco el morado (antes se volvía gris y
+            # el texto blanco casi desaparecía). No seleccionados: el resaltado gris de siempre.
             b.configure(fg_color=ACCENT if k == key else "transparent",
+                        hover_color=ACCENT_HOVER if k == key else CARD2,
                         text_color="#ffffff" if k == key else TEXT,
                         image=icons.icon(b._pcmc_icon, 20, "white" if k == key else "text"))
         if hasattr(p, "on_show"):
