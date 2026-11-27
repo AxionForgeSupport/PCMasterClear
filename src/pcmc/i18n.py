@@ -1,0 +1,76 @@
+"""Idioma de la interfaz (español / inglés) y ajustes guardados (idioma y tema)."""
+import json
+import os
+
+LANG = "es"
+THEME = "dark"
+MISSING = set()  # textos sin traducción (para las pruebas)
+
+
+def _(text: str, **kw) -> str:
+    """Traduce un texto en español al idioma elegido. Acepta {variables}."""
+    if LANG == "en" and text:
+        from .i18n_en import EN
+        tr = EN.get(text)
+        if tr is None:
+            MISSING.add(text)
+            tr = text
+        text = tr
+    return text.format(**kw) if kw else text
+
+
+def num(n: int) -> str:
+    """Número con separador de miles según el idioma (1.234 / 1,234)."""
+    s = f"{int(n):,}"
+    return s if LANG == "en" else s.replace(",", ".")
+
+
+# ------------------------------------------------------------- ajustes guardados
+def _dirs():
+    pd = os.path.join(os.environ.get("ProgramData", r"C:\ProgramData"), "PCMasterClear")
+    la = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "PCMasterClear")
+    return [pd, la]
+
+
+def _paths():
+    return [os.path.join(d, "configuracion.json") for d in _dirs()]
+
+
+def load_settings():
+    """Carga idioma y tema. Si hay dos archivos (admin y sin admin), usa el más reciente."""
+    global LANG, THEME
+    best, best_t = None, -1
+    for p in _paths():
+        try:
+            t = os.path.getmtime(p)
+            if t > best_t:
+                with open(p, encoding="utf-8") as f:
+                    best = json.load(f)
+                best_t = t
+        except (OSError, ValueError):
+            continue
+    if best:
+        LANG = best.get("idioma") if best.get("idioma") in ("es", "en") else "es"
+        THEME = best.get("tema") if best.get("tema") in ("dark", "light") else "dark"
+    return LANG, THEME
+
+
+def save_settings(lang=None, theme=None):
+    """Guarda en C:\\ProgramData\\PCMasterClear, o en %LOCALAPPDATA%\\PCMasterClear si no se puede."""
+    global LANG, THEME
+    if lang:
+        LANG = lang
+    if theme:
+        THEME = theme
+    data = {"idioma": LANG, "tema": THEME}
+    for p in _paths():
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, p)
+            return p
+        except OSError:
+            continue
+    return None

@@ -10,6 +10,8 @@ import time
 import winreg
 from dataclasses import dataclass
 
+from .i18n import _
+
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN32 = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
 APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved"
@@ -124,10 +126,10 @@ def _describe(item: StartupItem):
             known = v
             break
     if known:
-        item.description, item.impact = known
+        item.description, item.impact = _(known[0]), known[1]
     else:
         item.description = (f"{desc}" + (f" ({comp})" if comp else "")) if desc else \
-            (f"Programa de {comp}." if comp else "Programa que se abre solo al iniciar Windows.")
+            (_("Programa de {comp}.", comp=comp) if comp else _("Programa que se abre solo al iniciar Windows."))
         # Estimación de impacto por tamaño del ejecutable
         try:
             size = os.path.getsize(exe)

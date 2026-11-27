@@ -3,6 +3,7 @@ import heapq
 import os
 
 from . import safety
+from .i18n import _
 from .util import send_to_recycle_bin
 
 
@@ -70,11 +71,11 @@ class DiskScan:
 def can_delete(path: str) -> tuple[bool, str]:
     """En DISCO el usuario elige un archivo concreto. Bloqueamos solo el sistema."""
     if not os.path.isfile(path):
-        return False, "Solo se pueden borrar archivos, de uno en uno."
+        return False, _("Solo se pueden borrar archivos, de uno en uno.")
     if safety.is_system(path):
-        return False, "Este archivo es parte de Windows o de un programa instalado. No se puede borrar desde aquí."
+        return False, _("Este archivo es parte de Windows o de un programa instalado. No se puede borrar desde aquí.")
     if safety.is_reparse(path):
-        return False, "Es un enlace; no se toca."
+        return False, _("Es un enlace; no se toca.")
     return True, ""
 
 

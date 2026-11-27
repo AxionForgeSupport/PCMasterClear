@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.1: qué hace y cómo se usa
+# PC Master Clear 1.0.2: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
@@ -26,6 +26,13 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 **6. Restauración:** muestra tus puntos de restauración. Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva). También tiene un botón para abrir "Restaurar sistema" de Windows.
 
 **7. Historial:** muestra cada limpieza con su fecha, el espacio liberado y lo que se borró. El registro detallado de cada archivo se guarda en `C:\ProgramData\PCMasterClear\registros`.
+
+## Configuración (idioma y tema)
+Abajo del todo en el menú, separado por una línea, está **⚙ Configuración**. Ahí eliges:
+- **Idioma:** Español o English. Al cambiarlo, todo el programa cambia de inmediato, incluido el Manual.
+- **Tema:** Modo oscuro o Modo claro. Al cambiarlo, todo el programa cambia de inmediato.
+
+Los dos ajustes se guardan en `C:\ProgramData\PCMasterClear\configuracion.json` (o en `%LOCALAPPDATA%\PCMasterClear` si no hay permiso) y se mantienen al volver a abrir el programa.
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.

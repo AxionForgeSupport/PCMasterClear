@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import safety
+from .i18n import _, num
 from .util import disk_free, powershell, run
 
 SYSROOT = os.environ.get("SystemRoot", r"C:\Windows")
@@ -47,11 +48,11 @@ class CleanResult:
 def _reason(e: OSError) -> str:
     w = getattr(e, "winerror", None)
     if w == 32 or w == 33:
-        return "en uso por otro programa"
+        return _("en uso por otro programa")
     if w == 5 or isinstance(e, PermissionError):
-        return "acceso denegado (en uso o protegido)"
+        return _("acceso denegado (en uso o protegido)")
     if w == 2 or w == 3:
-        return "ya no existe"
+        return _("ya no existe")
     return str(e)
 
 
@@ -128,7 +129,7 @@ def delete_file(path) -> tuple[bool, str]:
         except OSError:
             return False, _reason(e)
     except FileNotFoundError:
-        return True, "ya no existía"
+        return True, _("ya no existía")
     except OSError as e:
         return False, _reason(e)
 
@@ -193,27 +194,27 @@ class Category:
         try:
             for n, it in enumerate(self.items):
                 if cancelled():
-                    res.notes.append("Cancelado por el usuario")
+                    res.notes.append(_("Cancelado por el usuario"))
                     break
                 progress(n, len(self.items))
                 p = it.path
                 # Re-verificación de seguridad justo antes de borrar
                 if not safety.safe_for_cleaning(p, roots) or (OWN_TEMP and safety.is_within(p, OWN_TEMP)):
-                    res.skipped.append((p, "fuera de las rutas permitidas (protegido)"))
+                    res.skipped.append((p, _("fuera de las rutas permitidas (protegido)")))
                     continue
                 if not os.path.lexists(p):
                     continue
                 if safety.is_reparse(p):
-                    res.skipped.append((p, "es un enlace, no se toca"))
+                    res.skipped.append((p, _("es un enlace, no se toca")))
                     continue
                 ok, why = delete_file(p)
                 if ok:
                     res.freed += it.size
                     res.deleted.append((p, it.size))
-                    log(f"Borrado: {p}")
+                    log(_("Borrado: {p}", p=p))
                 else:
                     res.skipped.append((p, why))
-                    log(f"Saltado ({why}): {p}")
+                    log(_("Saltado ({why}): {p}", why=why, p=p))
             _remove_empty_dirs([r for r in roots if os.path.isdir(r)])
         finally:
             self.after_clean(log)
@@ -292,7 +293,7 @@ class RecycleBin(Category):
                 except Exception:
                     continue
         except Exception as e:  # noqa: BLE001
-            self.note = f"No se pudo leer la Papelera: {e}"
+            self.note = _("No se pudo leer la Papelera: {e}", e=e)
         self.scanned = True
 
     def clean(self, log, progress, cancelled):
@@ -318,10 +319,10 @@ class RecycleBin(Category):
                         os.remove(info)
                 res.freed += it.size
                 res.deleted.append((it.display, it.size))
-                log(f"Borrado de la Papelera: {it.display}")
+                log(_("Borrado de la Papelera: {p}", p=it.display))
             except OSError as e:
                 res.skipped.append((it.display, _reason(e)))
-                log(f"Saltado ({_reason(e)}): {it.display}")
+                log(_("Saltado ({why}): {p}", why=_reason(e), p=it.display))
         return res
 
 
@@ -379,7 +380,7 @@ class BrowserCache(Category):
         super().scan(seen)
         run_now = _running(BROWSER_EXES)
         if run_now:
-            self.note = "Abiertos: " + ", ".join(run_now) + ". Ciérralos para limpiar más."
+            self.note = _("Abiertos: {apps}. Ciérralos para limpiar más.", apps=", ".join(run_now))
 
 
 class BrowserCookies(Category):
@@ -406,7 +407,7 @@ class BrowserCookies(Category):
         super().scan(seen)
         run_now = _running(BROWSER_EXES)
         if run_now:
-            self.note = "Abiertos: " + ", ".join(run_now) + ". Ciérralos antes."
+            self.note = _("Abiertos: {apps}. Ciérralos antes.", apps=", ".join(run_now))
 
 
 def _service_running(name):
@@ -426,18 +427,18 @@ class WindowsUpdate(Category):
         return [os.path.join(SYSROOT, r"SoftwareDistribution\Download")]
 
     def before_clean(self, log):
-        log("Deteniendo el servicio Windows Update (wuauserv)...")
+        log(_("Deteniendo el servicio Windows Update (wuauserv)..."))
         run(["net", "stop", "wuauserv"], timeout=120)
         run(["net", "stop", "bits"], timeout=120)
 
     def after_clean(self, log):
-        log("Arrancando de nuevo el servicio Windows Update...")
+        log(_("Arrancando de nuevo el servicio Windows Update..."))
         run(["net", "start", "bits"], timeout=120)
         code, _ = run(["net", "start", "wuauserv"], timeout=120)
         if _service_running("wuauserv"):
-            log("Servicio Windows Update en marcha otra vez.")
+            log(_("Servicio Windows Update en marcha otra vez."))
         else:
-            log(f"Aviso: no se pudo confirmar que Windows Update arrancó (código {code}). Windows lo inicia solo cuando lo necesita.")
+            log(_("Aviso: no se pudo confirmar que Windows Update arrancó (código {code}). Windows lo inicia solo cuando lo necesita.", code=code))
 
 
 class WinLogs(Category):
@@ -504,7 +505,7 @@ class DeliveryOpt(Category):
         return [x for x in self.roots_list if os.path.isdir(x)]
 
     def _ask_windows(self, log):
-        log("Pidiendo a Windows que borre la caché de Optimización de entrega...")
+        log(_("Pidiendo a Windows que borre la caché de Optimización de entrega..."))
         powershell("Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue", timeout=300)
 
     def clean(self, log, progress, cancelled):
@@ -546,7 +547,7 @@ class OldWindows(Category):
             if safety.is_reparse(r):
                 continue
             size, count = tree_size(r)
-            self.items.append(Item(r, size, "tree", f"{r}   (carpeta completa: {count:,} archivos)".replace(",", ".")))
+            self.items.append(Item(r, size, "tree", r + "   " + _("(carpeta completa: {n} archivos)", n=num(count))))
             seen.add(safety.norm(r))
         self.scanned = True
 
@@ -559,13 +560,13 @@ class OldWindows(Category):
             p = it.path
             if safety.norm(os.path.dirname(p)) != safety.norm(SYSDRIVE) or \
                     os.path.basename(p) not in self.folders or safety.is_reparse(p):
-                res.skipped.append((p, "ruta no permitida"))
+                res.skipped.append((p, _("ruta no permitida")))
                 continue
             before = disk_free(SYSDRIVE)
-            log(f"Tomando permisos de {p} (puede tardar)...")
+            log(_("Tomando permisos de {p} (puede tardar)...", p=p))
             run(["icacls", p, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"], timeout=3600)
             run(["icacls", p, "/grant", "*S-1-5-32-544:F", "/T", "/C", "/Q"], timeout=3600)
-            log(f"Borrando {p}...")
+            log(_("Borrando {p}...", p=p))
 
             def onerr(func, path, exc):  # noqa: ARG001
                 try:
@@ -579,12 +580,12 @@ class OldWindows(Category):
             if not os.path.exists(p):
                 res.freed += it.size
                 res.deleted.append((p, it.size))
-                log(f"Borrada la carpeta {p}")
+                log(_("Borrada la carpeta {p}", p=p))
             else:
                 left, _ = tree_size(p)
                 res.freed += max(0, it.size - left)
-                res.deleted.append((p + " (parcial)", max(0, it.size - left)))
-                log(f"Borrada en parte: {p} (quedan archivos protegidos). Liberado medido: {freed} bytes")
+                res.deleted.append((p + " " + _("(parcial)"), max(0, it.size - left)))
+                log(_("Borrada en parte: {p} (quedan archivos protegidos). Liberado medido: {freed} bytes", p=p, freed=freed))
         return res
 
 
@@ -613,25 +614,25 @@ class ComponentStore(Category):
 
     def scan(self, seen):
         self.items = [Item("DISM /Online /Cleanup-Image /StartComponentCleanup", 0, "action",
-                           "Acción: DISM /Online /Cleanup-Image /StartComponentCleanup (el tamaño se mide al terminar)")]
-        self.note = "El tamaño se mide al terminar"
+                           _("Acción: DISM /Online /Cleanup-Image /StartComponentCleanup (el tamaño se mide al terminar)"))]
+        self.note = _("El tamaño se mide al terminar")
         self.scanned = True
 
     def clean(self, log, progress, cancelled):
         res = CleanResult()
         progress(0, 1)
         before = disk_free(SYSDRIVE)
-        log("Ejecutando DISM (puede tardar varios minutos, no cierres el programa)...")
+        log(_("Ejecutando DISM (puede tardar varios minutos, no cierres el programa)..."))
         exe = os.path.join(SYSROOT, r"System32\Dism.exe")
         code, out = run([exe, "/Online", "/Cleanup-Image", "/StartComponentCleanup"], timeout=3 * 3600)
         freed = max(0, disk_free(SYSDRIVE) - before)
         if code == 0:
             res.freed = freed
             res.deleted.append(("DISM StartComponentCleanup", freed))
-            log(f"DISM terminó bien.")
+            log(_("DISM terminó bien."))
         else:
-            res.skipped.append(("DISM StartComponentCleanup", f"DISM devolvió el código {code}"))
-            log(f"DISM terminó con código {code}: {out[-300:]}")
+            res.skipped.append(("DISM StartComponentCleanup", _("DISM devolvió el código {code}", code=code)))
+            log(_("DISM terminó con código {code}: {out}", code=code, out=out[-300:]))
         return res
 
 

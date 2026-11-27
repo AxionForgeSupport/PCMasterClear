@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 APP_NAME = "PC Master Clear"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -14,12 +14,14 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 def fmt_size(n: int) -> str:
     """Convierte bytes a texto legible (KB, MB, GB)."""
+    from . import i18n
     n = float(n or 0)
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if n < 1024 or unit == "TB":
             if unit in ("B", "KB"):
                 return f"{n:.0f} {unit}"
-            return f"{n:.1f} {unit}".replace(".", ",")
+            txt = f"{n:.1f} {unit}"
+            return txt if i18n.LANG == "en" else txt.replace(".", ",")
         n /= 1024
     return f"{n:.1f} TB"
 

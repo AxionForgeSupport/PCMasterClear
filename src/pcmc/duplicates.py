@@ -4,6 +4,7 @@ import os
 from collections import defaultdict
 
 from . import safety
+from .i18n import _, num
 from .util import send_to_recycle_bin
 
 LOCAL = os.environ.get("LOCALAPPDATA", "")
@@ -76,7 +77,7 @@ def find(folders, min_size=1024, progress=None, cancelled=lambda: False):
                                     by_size[s].append(e.path)
                                     count += 1
                                     if progress and count % 500 == 0:
-                                        progress(f"Revisando archivos... {count:,}".replace(",", "."))
+                                        progress(_("Revisando archivos... {n}", n=num(count)))
                         except OSError:
                             continue
             except OSError:
@@ -88,7 +89,7 @@ def find(folders, min_size=1024, progress=None, cancelled=lambda: False):
         if cancelled():
             return []
         if progress and n % 20 == 0:
-            progress(f"Comparando contenido... {n}/{total}")
+            progress(_("Comparando contenido... {n}/{total}", n=n, total=total))
         # Primero compara el inicio del archivo (rápido), luego todo el contenido
         partial = defaultdict(list)
         for p in paths:
@@ -116,11 +117,11 @@ def delete_selected(group_paths, selected):
     """Borra (a la Papelera) los elegidos, pero NUNCA todas las copias del grupo."""
     remaining = [p for p in group_paths if p not in selected and os.path.exists(p)]
     if not remaining:
-        raise ValueError("Debe quedar al menos una copia de cada archivo.")
+        raise ValueError(_("Debe quedar al menos una copia de cada archivo."))
     results = []
     for p in selected:
         if safety.is_system(p):
-            results.append((p, False, "carpeta del sistema"))
+            results.append((p, False, _("carpeta del sistema")))
             continue
         ok, why = send_to_recycle_bin(p)
         results.append((p, ok, why))

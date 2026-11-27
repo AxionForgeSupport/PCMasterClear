@@ -1,7 +1,8 @@
 """Pantalla MANUAL DE USUARIO: explica cada módulo en palabras simples."""
 import customtkinter as ctk
 
-from .ui_common import ACCENT, CARD, GREEN, MUTED, TEXT, PageHeader, font
+from .i18n import _
+from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, font
 
 SECTIONS = [
     ("🧹", "Limpieza", [
@@ -74,7 +75,7 @@ class ManualPage(ctk.CTkFrame):
     def __init__(self, parent, app):
         super().__init__(parent, fg_color="transparent")
         self.app = app
-        PageHeader(self, "Manual de usuario", "Qué hace cada parte de PC Master Clear y cómo usarla.").pack(
+        PageHeader(self, _("Manual de usuario"), _("Qué hace cada parte de PC Master Clear y cómo usarla.")).pack(
             fill="x", pady=(0, 10))
         body = ctk.CTkScrollableFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True)
@@ -83,27 +84,28 @@ class ManualPage(ctk.CTkFrame):
         for icon, title, paras in SECTIONS:
             card = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
             card.pack(fill="x", pady=6, padx=(0, 8))
-            ctk.CTkLabel(card, text=f"{icon}  {title}", font=font(19, "bold"), text_color=TEXT).pack(
+            ctk.CTkLabel(card, text=f"{icon}  {_(title)}", font=font(19, "bold"), text_color=TEXT).pack(
                 anchor="w", padx=20, pady=(14, 4))
             for p in paras:
+                p = _(p)
                 is_sub = p.endswith(":") and len(p) < 40
                 ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
                              text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
                              wraplength=860).pack(anchor="w", fill="x", padx=20, pady=(2, 4))
             ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
 
-        card = ctk.CTkFrame(body, fg_color="#1f2a26", corner_radius=14, border_width=1, border_color=GREEN)
+        card = ctk.CTkFrame(body, fg_color=SAFE_BG, corner_radius=14, border_width=1, border_color=GREEN)
         card.pack(fill="x", pady=(10, 6), padx=(0, 8))
-        ctk.CTkLabel(card, text="🛡  Tu seguridad", font=font(19, "bold"), text_color=GREEN).pack(
+        ctk.CTkLabel(card, text="🛡  " + _("Tu seguridad"), font=font(19, "bold"), text_color=GREEN).pack(
             anchor="w", padx=20, pady=(14, 6))
         for rule in SAFETY:
-            ctk.CTkLabel(card, text="✔  " + rule, font=font(13), text_color=TEXT, justify="left", anchor="w",
+            ctk.CTkLabel(card, text="✔  " + _(rule), font=font(13), text_color=TEXT, justify="left", anchor="w",
                          wraplength=860).pack(anchor="w", fill="x", padx=20, pady=3)
         ctk.CTkFrame(card, height=10, fg_color="transparent").pack()
 
         tip = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
         tip.pack(fill="x", pady=6, padx=(0, 8))
-        ctk.CTkLabel(tip, text="💡  Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla.",
+        ctk.CTkLabel(tip, text="💡  " + _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."),
                      font=font(13), text_color=MUTED, wraplength=860, justify="left").pack(anchor="w", padx=20,
                                                                                           pady=14)
 

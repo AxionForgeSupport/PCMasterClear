@@ -3,22 +3,27 @@ import sys
 
 import customtkinter as ctk
 
+from . import i18n
+from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import ACCENT, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, font, setup_styles
+from .ui_common import ACCENT, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
+from .ui_settings import SettingsPage
 from .util import APP_NAME, APP_VERSION, is_admin, relaunch_as_admin, resource_path
 
+# (clave, icono, texto en español, pantalla)
 PAGES = [
-    ("clean", "🧹  Limpieza", CleanPage),
-    ("disk", "💽  Disco", DiskPage),
-    ("dup", "📑  Duplicados", DupPage),
-    ("startup", "🚀  Inicio", StartupPage),
-    ("apps", "📦  Apps", AppsPage),
-    ("restore", "🛟  Restauración", RestorePage),
-    ("history", "🕘  Historial", HistoryPage),
-    ("manual", "📖  Manual de usuario", ManualPage),
+    ("clean", "🧹", "Limpieza", CleanPage),
+    ("disk", "💽", "Disco", DiskPage),
+    ("dup", "📑", "Duplicados", DupPage),
+    ("startup", "🚀", "Inicio", StartupPage),
+    ("apps", "📦", "Apps", AppsPage),
+    ("restore", "🛟", "Restauración", RestorePage),
+    ("history", "🕘", "Historial", HistoryPage),
+    ("manual", "📖", "Manual de usuario", ManualPage),
 ]
+SETTINGS = ("settings", "⚙", "Configuración", SettingsPage)
 
 
 def _set_icon(win):
@@ -28,60 +33,97 @@ def _set_icon(win):
         pass
 
 
+def apply_appearance():
+    ctk.set_appearance_mode("light" if i18n.THEME == "light" else "dark")
+
+
 class App(ctk.CTk):
     def __init__(self, admin: bool):
         super().__init__()
         self.admin = admin
-        self.title(f"{APP_NAME} {APP_VERSION}" + ("" if admin else "  (sin permisos de administrador)"))
         self.geometry("1280x800")
         self.minsize(1100, 680)
         self.configure(fg_color=BG)
         setup_styles(self)
         _set_icon(self)
         self.after(300, lambda: _set_icon(self))
-
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
-        side = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=0, width=220)
+        self.side = None
+        self.content = None
+        self._build()
+        self.show("clean")
+
+    # ------------------------------------------------------------ armado
+    def _build(self):
+        self.title(f"{APP_NAME} {APP_VERSION}" + ("" if self.admin else "  " + _("(sin permisos de administrador)")))
+        side = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=0, width=230)
         side.grid(row=0, column=0, sticky="ns")
         side.grid_propagate(False)
+        side.pack_propagate(False)
+        self.side = side
         ctk.CTkLabel(side, text="✨", font=font(34)).pack(pady=(22, 0))
         ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
-        ctk.CTkLabel(side, text=f"versión {APP_VERSION}", font=font(11), text_color=MUTED).pack(pady=(0, 18))
+        ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 18))
         self.nav = {}
-        for key, label, _ in PAGES:
-            b = ctk.CTkButton(side, text=label, anchor="w", height=42, corner_radius=10, font=font(14),
-                              fg_color="transparent", hover_color=CARD2, text_color=TEXT,
-                              command=lambda k=key: self.show(k))
-            b.pack(fill="x", padx=12, pady=3)
-            self.nav[key] = b
-        foot = ctk.CTkLabel(side, text="100% local · sin internet\nsin anuncios · sin telemetría",
-                            font=font(11), text_color=MUTED, justify="center")
-        foot.pack(side="bottom", pady=16)
-        if not admin:
-            ctk.CTkLabel(side, text="⚠ Sin administrador:\nsolo puedes ver, no limpiar", font=font(11, "bold"),
-                         text_color=YELLOW, justify="center").pack(side="bottom", pady=4)
+        for key, icon, label, _cls in PAGES:
+            self.nav[key] = self._nav_button(side, key, icon, label)
+            self.nav[key].pack(fill="x", padx=12, pady=3)
+
+        # Abajo del todo: Configuración, separada por una línea
+        key, icon, label, _cls = SETTINGS
+        self.nav[key] = self._nav_button(side, key, icon, label)
+        self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(4, 14))
+        ctk.CTkFrame(side, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16, pady=(6, 4))
+        ctk.CTkLabel(side, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
+                     font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
+        if not self.admin:
+            ctk.CTkLabel(side, text="⚠ " + _("Sin administrador:\nsolo puedes ver, no limpiar"),
+                         font=font(11, "bold"), text_color=YELLOW, justify="center").pack(side="bottom", pady=4)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
         self.content.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
         self.pages = {}
         self.current = None
-        self.show("clean")
 
+    def _nav_button(self, parent, key, icon, label):
+        return ctk.CTkButton(parent, text=f"{icon}  {_(label)}", anchor="w", height=42, corner_radius=10,
+                             font=font(14), fg_color="transparent", hover_color=CARD2, text_color=TEXT,
+                             command=lambda k=key: self.show(k))
+
+    def rebuild(self, page="clean"):
+        """Vuelve a armar toda la ventana (al cambiar de idioma)."""
+        for w in (self.side, self.content):
+            if w is not None:
+                w.destroy()
+        self._build()
+        self.show(page)
+
+    def apply_theme(self):
+        """Cambia entre modo claro y oscuro al instante."""
+        apply_appearance()
+        setup_styles(self)
+        for p in self.pages.values():
+            if hasattr(p, "theme_changed"):
+                p.theme_changed()
+        self.show(self.current or "clean")
+
+    # ------------------------------------------------------------ navegación
     def page(self, key):
         if key not in self.pages:
-            cls = next(c for k, _, c in PAGES if k == key)
+            cls = next(cl for k, _i, _l, cl in PAGES + [SETTINGS] if k == key)
             self.pages[key] = cls(self.content, self)
         return self.pages[key]
 
     def show(self, key):
-        if self.current:
+        if self.current and self.current in self.pages:
             self.pages[self.current].pack_forget()
         p = self.page(key)
         p.pack(fill="both", expand=True)
         self.current = key
         for k, b in self.nav.items():
-            b.configure(fg_color=ACCENT if k == key else "transparent")
+            b.configure(fg_color=ACCENT if k == key else "transparent",
+                        text_color="#ffffff" if k == key else TEXT)
         if hasattr(p, "on_show"):
             p.on_show()
 
@@ -92,7 +134,7 @@ class App(ctk.CTk):
 
 def admin_gate() -> bool | None:
     """Explica por qué se piden permisos y lanza el aviso de Windows (UAC).
-    Devuelve True si seguir como admin, False para modo solo-ver, None para salir."""
+    Devuelve False para modo solo-ver, None para salir (o porque se reabrió como administrador)."""
     res = {"v": None}
     w = ctk.CTk()
     w.title(APP_NAME)
@@ -100,10 +142,11 @@ def admin_gate() -> bool | None:
     w.resizable(False, False)
     _set_icon(w)
     w.after(300, lambda: _set_icon(w))
-    ctk.CTkLabel(w, text="✨ PC Master Clear", font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26, pady=(22, 4))
-    ctk.CTkLabel(w, text="Se necesitan permisos de administrador", font=font(15, "bold"), text_color=ACCENT).pack(
+    ctk.CTkLabel(w, text="✨ PC Master Clear", font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26,
+                                                                                           pady=(22, 4))
+    ctk.CTkLabel(w, text=_("Se necesitan permisos de administrador"), font=font(15, "bold"), text_color=ACCENT).pack(
         anchor="w", padx=26)
-    ctk.CTkLabel(w, text=(
+    ctk.CTkLabel(w, text=_(
         "Varias limpiezas tocan carpetas de Windows (temporales del sistema, restos de Windows Update, "
         "registros, Prefetch) y antes de limpiar se crea un punto de restauración. Para todo eso Windows "
         "pide permiso de administrador.\n\n"
@@ -120,15 +163,15 @@ def admin_gate() -> bool | None:
             res["v"] = None  # el programa se abre de nuevo como administrador
             w.destroy()
         else:
-            msg.configure(text="No se dieron los permisos. Puedes intentarlo otra vez o abrir el programa solo para "
-                               "ver (sin limpiar).")
+            msg.configure(text=_("No se dieron los permisos. Puedes intentarlo otra vez o abrir el programa solo "
+                                 "para ver (sin limpiar)."))
 
     def view_only():
         res["v"] = False
         w.destroy()
-    button(row, "Continuar", go, "primary", width=150, height=40).pack(side="right")
-    ctk.CTkButton(row, text="Abrir solo para ver", command=view_only, fg_color="transparent", hover_color=BORDER,
-                  text_color=MUTED, font=font(12), width=150, height=40).pack(side="right", padx=8)
+    button(row, _("Continuar"), go, "primary", width=150, height=40).pack(side="right")
+    ctk.CTkButton(row, text=_("Abrir solo para ver"), command=view_only, fg_color="transparent",
+                  hover_color=BORDER, text_color=MUTED, font=font(12), width=150, height=40).pack(side="right", padx=8)
     w.update_idletasks()
     x = (w.winfo_screenwidth() - w.winfo_reqwidth()) // 2
     y = (w.winfo_screenheight() - w.winfo_reqheight()) // 3
@@ -138,7 +181,8 @@ def admin_gate() -> bool | None:
 
 
 def main():
-    ctk.set_appearance_mode("dark")
+    i18n.load_settings()
+    apply_appearance()
     ctk.set_default_color_theme("dark-blue")
     try:
         import ctypes
@@ -151,3 +195,5 @@ def main():
         if r is None:
             sys.exit(0)
     App(admin).mainloop()
+
+__all__ = ["App", "main", "c"]

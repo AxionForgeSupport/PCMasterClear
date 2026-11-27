@@ -4,6 +4,7 @@ import json
 import winreg
 from datetime import datetime
 
+from .i18n import _
 from .util import powershell
 
 SR_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore"
@@ -74,15 +75,15 @@ def blocked_by_policy() -> bool:
 def enable_protection(drive="C:\\"):
     """Activa la Protección del sistema. Devuelve (ok, mensaje_claro)."""
     if blocked_by_policy():
-        return False, ("Una directiva de este equipo (por ejemplo, de tu empresa o escuela) no permite activar "
-                       "la Protección del sistema.")
+        return False, _("Una directiva de este equipo (por ejemplo, de tu empresa o escuela) no permite activar "
+                         "la Protección del sistema.")
     powershell(f'Enable-ComputerRestore -Drive "{drive}" -ErrorAction Stop', timeout=180)
     if protection_enabled(drive[0]):
         # Reserva un espacio razonable para los puntos (5% del disco)
         powershell("vssadmin resize shadowstorage /for=C: /on=C: /maxsize=5% | Out-Null", timeout=120)
-        return True, "La Protección del sistema quedó activada en C:."
-    return False, ("Windows no pudo activar la Protección del sistema en C:. Puedes activarla a mano en "
-                   "Panel de control > Sistema > Protección del sistema.")
+        return True, _("La Protección del sistema quedó activada en C:.")
+    return False, _("Windows no pudo activar la Protección del sistema en C:. Puedes activarla a mano en "
+                     "Panel de control > Sistema > Protección del sistema.")
 
 
 def _get_freq():
@@ -108,17 +109,17 @@ def friendly_error(raw: str) -> tuple[str, str]:
     """Traduce el error de PowerShell a (código, mensaje claro). Nunca muestra el texto crudo."""
     r = (raw or "").lower()
     if "servicedisabled" in r or "service is disabled" in r or "protección del sistema" in r and "desactiv" in r:
-        return "disabled", "La Protección del sistema está apagada en tu disco C:."
+        return "disabled", _("La Protección del sistema está apagada en tu disco C:.")
     if "access" in r and "denied" in r or "acceso denegado" in r:
-        return "error", "Windows no dio permiso para crear el punto de restauración. Abre el programa como administrador."
+        return "error", _("Windows no dio permiso para crear el punto de restauración. Abre el programa como administrador.")
     if "vss" in r or "shadow" in r or "0x8004" in r or "instantánea" in r:
-        return "error", ("El servicio de copias de seguridad de Windows (Instantáneas de volumen) no respondió. "
-                         "Reinicia la PC e inténtalo de nuevo.")
+        return "error", _("El servicio de copias de seguridad de Windows (Instantáneas de volumen) no respondió. "
+                           "Reinicia la PC e inténtalo de nuevo.")
     if "space" in r or "espacio" in r:
-        return "error", "No hay espacio suficiente en C: para guardar el punto de restauración."
+        return "error", _("No hay espacio suficiente en C: para guardar el punto de restauración.")
     if "tiempo de espera" in r or "timeout" in r:
-        return "error", "Crear el punto de restauración tardó demasiado. Inténtalo de nuevo en unos minutos."
-    return "error", "Windows no pudo crear el punto de restauración por un problema interno. Inténtalo de nuevo más tarde."
+        return "error", _("Crear el punto de restauración tardó demasiado. Inténtalo de nuevo en unos minutos.")
+    return "error", _("Windows no pudo crear el punto de restauración por un problema interno. Inténtalo de nuevo más tarde.")
 
 
 def create_point(description="PC Master Clear - antes de limpiar"):
@@ -126,7 +127,7 @@ def create_point(description="PC Master Clear - antes de limpiar"):
     Devuelve (ok, codigo, mensaje_claro, punto, detalle_tecnico).
     codigo: 'ok' | 'disabled' (Protección apagada) | 'error' (otra causa)."""
     if not protection_enabled("C"):
-        return False, "disabled", "La Protección del sistema está apagada en tu disco C:.", None, ""
+        return False, "disabled", _("La Protección del sistema está apagada en tu disco C:."), None, ""
     before = list_points()
     last_seq = before[0]["seq"] if before else -1
     # Windows solo deja crear un punto cada 24 h; lo permitimos un momento y luego lo dejamos como estaba.
@@ -149,7 +150,7 @@ def create_point(description="PC Master Clear - antes de limpiar"):
                 pass
     after = list_points()
     if after and after[0]["seq"] > last_seq:
-        return True, "ok", "Punto de restauración creado", after[0], ""
+        return True, "ok", _("Punto de restauración creado"), after[0], ""
     kind, msg = friendly_error(out)
     return False, kind, msg, None, out
 
