@@ -596,4 +596,8 @@ EN = {
         "Shows the Microsoft Store apps installed for your user, sorted by name, with a search box. Important system apps (like the Microsoft Store or Windows Security) don't appear.",
     "«Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la Microsoft Store. Después se buscan sus residuos, igual que con los programas clásicos.":
         "\"Uninstall\" removes it only for your user: you can reinstall it from the Microsoft Store. Afterwards its leftovers are searched for, just like with classic programs.",
+
+    # --- v1.0.7
+    "Cargando apps…": "Loading apps…",
+    "Cargando programas de inicio…": "Loading startup programs…",
 }

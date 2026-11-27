@@ -9,7 +9,7 @@ from . import apps as apps_mod
 from . import disk, duplicates, history, leftovers, restore, startup
 from . import i18n
 from .i18n import _, num
-from .ui_common import (LIST_STYLE, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
+from .ui_common import (LIST_STYLE, Loading, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
                         font, info, make_tree, tk_text_safe)
 from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
@@ -383,6 +383,7 @@ class StartupPage(ctk.CTkFrame):
         f.pack(fill="both", expand=True)
         self.tree.tag_configure("off", foreground=c(MUTED))
         self.tree.bind("<Double-1>", lambda e: self.toggle())
+        self._spinner = Loading(self, _("Cargando programas de inicio…"))
         self.loaded = False
 
     def theme_changed(self):
@@ -395,9 +396,11 @@ class StartupPage(ctk.CTkFrame):
     def load(self):
         self.loaded = True
         self.tree.delete(*self.tree.get_children())
-        self.worker.start(startup.list_items, self.fill)
+        self._spinner.show(self.tree)
+        self.worker.start(startup.list_items, self.fill, lambda e: self._spinner.hide())
 
     def fill(self, items):
+        self._spinner.hide()
         self.items = items
         self.tree.delete(*self.tree.get_children())
         for i, it in enumerate(items):
@@ -457,6 +460,7 @@ class AppsPage(ctk.CTkFrame):
                                  (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name",
                                  style=LIST_STYLE)
         f.pack(fill="both", expand=True)
+        self._spinner = Loading(self, _("Cargando apps…"))
         self.loaded = False
 
     def on_show(self):
@@ -464,14 +468,19 @@ class AppsPage(ctk.CTkFrame):
             self.load()
 
     def load(self):
+        """Lee los programas en segundo plano (la ventana nunca se congela). Queda en memoria: al volver a
+        la página aparece al instante; solo «Actualizar» la vuelve a leer."""
         self.loaded = True
         self.status.configure(text=_("Cargando..."))
-        self.worker.start(apps_mod.list_apps, self._loaded)
+        self._spinner.show(self.tree)
+        self.worker.start(apps_mod.list_apps, self._loaded,
+                          lambda e: (self._spinner.hide(), self.status.configure(text=_("Error: {e}", e=e))))
 
     def _count_text(self):
         return _("{n} programas", n=len(self.apps))
 
     def _loaded(self, apps):
+        self._spinner.hide()
         self.apps = apps
         self.fill()
         missing = [a for a in apps if not a.size and a.location and os.path.isdir(a.location)]
@@ -534,7 +543,13 @@ class AppsPage(ctk.CTkFrame):
         name = ask_app_name(self)
         if not name:
             return
-        installed = self.apps or apps_mod.list_apps()
+        if self.apps:
+            self._find_leftovers_with(name, self.apps)
+        else:  # la lista todavía no se leyó: se lee en segundo plano
+            self.status.configure(text=_("Cargando..."))
+            self.worker.start(apps_mod.list_apps, lambda inst: self._find_leftovers_with(name, inst))
+
+    def _find_leftovers_with(self, name, installed):
         same = [x for x in installed if leftovers.name_matches(x.name, name) or leftovers.norm(x.name) ==
                 leftovers.norm(name)]
         if same:

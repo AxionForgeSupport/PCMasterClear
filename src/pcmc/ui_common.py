@@ -59,16 +59,20 @@ def setup_styles(root):
 # Línea divisoria entre filas (listas de Apps y Apps de Windows). Colores por tema:
 # oscuro: gris azulado apenas más claro que el fondo; claro: gris suave apenas más oscuro.
 ROW_LINE = ("#e4e6ee", "#2f3342")
-ROW_INSET = 10   # margen a los lados de la línea, para un aspecto más fino
 LIST_STYLE = "Apps.Treeview"
 
 
-def _row_image(root, bg, line, inset):
-    w, h = inset * 2 + 4, 6
+ROW_HEIGHT = 38
+
+
+def _row_image(root, bg, line, inset=0):
+    """Imagen del tamaño de una fila (muy ancha, sin estirar: Tk solo la recorta, así el scroll es rápido).
+    Una imagen chica que Tk estira en 9 partes tardaba ~1,5 s por paso de scroll."""
+    w, h = 4000, ROW_HEIGHT
     img = tk.PhotoImage(master=root, width=w, height=h)
     img.put(bg, to=(0, 0, w, h))
     if line:
-        img.put(line, to=(inset, h - 1, w - inset, h))
+        img.put(line, to=(inset, h - 1, w, h))
     return img
 
 
@@ -81,17 +85,16 @@ def _setup_list_style(root, st):
         cache = {}
         root._pcmc_row_imgs = cache  # mantener las imágenes vivas
     if mode not in cache:
-        normal = _row_image(root, c(CARD), c(ROW_LINE), ROW_INSET)
-        selected = _row_image(root, c(ACCENT), None, ROW_INSET)
+        normal = _row_image(root, c(CARD), c(ROW_LINE))
+        selected = _row_image(root, c(ACCENT), None)
         cache[mode] = (normal, selected)
         try:
-            st.element_create(elem, "image", normal, ("selected", selected),
-                              border=(ROW_INSET, 2, ROW_INSET, 2), sticky="nsew")
+            st.element_create(elem, "image", normal, ("selected", selected), sticky="nw")
         except tk.TclError:
             pass  # ya existía
     st.layout(LIST_STYLE + ".Row", [(elem, {"sticky": "nswe"})])
     st.configure(LIST_STYLE, background=c(CARD), fieldbackground=c(CARD), foreground=c(TEXT),
-                 rowheight=38, borderwidth=0, font=(FONT, 10))
+                 rowheight=ROW_HEIGHT, borderwidth=0, font=(FONT, 10))
     st.map(LIST_STYLE, background=[("selected", c(ACCENT))], foreground=[("selected", "#ffffff")])
     st.layout(LIST_STYLE, [("Treeview.treearea", {"sticky": "nswe"})])
     st.configure(LIST_STYLE + ".Heading", background=c(CARD2), foreground=c(MUTED), relief="flat",
@@ -114,7 +117,72 @@ def make_tree(parent, columns, headings, widths, show="headings", anchors=None, 
     tree.configure(yscrollcommand=sb.set)
     tree.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
     sb.pack(side="right", fill="y", padx=(0, 4), pady=8)
+    bind_wheel(tree, [frame, sb])
     return frame, tree
+
+
+WHEEL_ROWS = 3  # filas por cada "clic" de la ruedita (lo normal en Windows)
+
+
+def bind_wheel(tree, extra_widgets=()):
+    """Scroll suave con la ruedita: responde sobre las filas, el borde de la tabla y la barra.
+    Acumula los movimientos pequeños de los touchpads para que no se pierdan."""
+    acc = {"d": 0.0}
+
+    def on_wheel(event):
+        acc["d"] += event.delta / 120.0 * WHEEL_ROWS
+        steps = int(acc["d"])
+        if steps:
+            acc["d"] -= steps
+            tree.yview_scroll(-steps, "units")
+        return "break"
+    tree.bind("<MouseWheel>", on_wheel)  # reemplaza el scroll de 1 fila por clic de Tk
+    for w in extra_widgets:
+        # Borde de la tabla y barra: son widgets de customtkinter que dibujan sobre un canvas interno
+        for target in (w, getattr(w, "_canvas", None)):
+            if target is None:
+                continue
+            try:
+                tk.Misc.bind(target, "<MouseWheel>", on_wheel, "+")
+            except Exception:
+                pass
+
+
+def _faster_scrollable_frames():
+    """CTkScrollableFrame en Windows baja solo 20 px por clic de la ruedita: lo subimos a ~60 px."""
+    import sys
+    cls = ctk.CTkScrollableFrame
+    if getattr(cls, "_pcmc_fast", False) or not sys.platform.startswith("win"):
+        return
+    orig = cls._set_scroll_increments
+
+    def patched(self):
+        orig(self)
+        self._parent_canvas.configure(xscrollincrement=3, yscrollincrement=3)
+    cls._set_scroll_increments = patched
+    cls._pcmc_fast = True
+
+
+_faster_scrollable_frames()
+
+
+class Loading(ctk.CTkFrame):
+    """Indicador «Cargando…» con barra animada. Se muestra encima de una tabla mientras carga."""
+
+    def __init__(self, parent, text):
+        super().__init__(parent, fg_color=CARD2, bg_color=CARD, corner_radius=12)
+        ctk.CTkLabel(self, text=text, font=font(14, "bold"), text_color=TEXT).pack(padx=30, pady=(18, 8))
+        self.bar = ctk.CTkProgressBar(self, mode="indeterminate", width=260, progress_color=ACCENT, fg_color=BORDER)
+        self.bar.pack(padx=30, pady=(0, 20))
+
+    def show(self, over):
+        self.place(in_=over, relx=0.5, rely=0.4, anchor="center")
+        self.lift()
+        self.bar.start()
+
+    def hide(self):
+        self.bar.stop()
+        self.place_forget()
 
 
 class Worker:
@@ -124,6 +192,8 @@ class Worker:
         self.widget = widget
         self.q = queue.Queue()
         self._polling = False
+        self._running = 0
+        self._lock = threading.Lock()
 
     def post(self, fn, *args):
         self.q.put((fn, args))
@@ -143,12 +213,19 @@ class Worker:
                     print("UI error:", e)
         except queue.Empty:
             pass
-        self.widget.after(60, self._poll)
+        with self._lock:
+            busy = self._running > 0
+        if busy or not self.q.empty():
+            self.widget.after(50, self._poll)
+        else:
+            self._polling = False  # sin trabajo: deja de revisar hasta la próxima tarea
 
     def start(self, target, on_done=None, on_error=None):
+        with self._lock:
+            self._running += 1
         if not self._polling:
             self._polling = True
-            self.widget.after(60, self._poll)
+            self.widget.after(50, self._poll)
 
         def runner():
             try:
@@ -160,6 +237,9 @@ class Worker:
                 traceback.print_exc()
                 if on_error:
                     self.post(on_error, e)
+            finally:
+                with self._lock:
+                    self._running -= 1
         t = threading.Thread(target=runner, daemon=True)
         t.start()
         return t

@@ -4,7 +4,7 @@ import customtkinter as ctk
 from . import apps as apps_mod
 from . import history, winapps
 from .i18n import _
-from .ui_common import (LIST_STYLE, CARD, MUTED, TEXT, YELLOW, PageHeader, Worker, ask, button, c, font, info, make_tree,
+from .ui_common import (LIST_STYLE, Loading, CARD, MUTED, TEXT, YELLOW, PageHeader, Worker, ask, button, c, font, info, make_tree,
                         tk_text_safe)
 from .ui_leftovers import LeftoversFlow
 from .util import fmt_size
@@ -40,6 +40,7 @@ class WinAppsPage(ctk.CTkFrame):
         f.pack(fill="both", expand=True)
         self.tree.tag_configure("sys", foreground=c(YELLOW))
         self.tree.bind("<Double-1>", lambda e: self.uninstall())
+        self._spinner = Loading(self, _("Cargando apps…"))
         ctk.CTkLabel(self, text=_("Las marcadas como «Sistema» son de Windows: piden una confirmación extra antes de "
                                   "desinstalarlas."), font=font(11), text_color=MUTED).pack(anchor="w", pady=6)
         self.loaded = False
@@ -54,9 +55,12 @@ class WinAppsPage(ctk.CTkFrame):
     def load(self):
         self.loaded = True
         self.status.configure(text=_("Cargando..."))
-        self.worker.start(winapps.list_apps, self._loaded, lambda e: self.status.configure(text=_("Error: {e}", e=e)))
+        self._spinner.show(self.tree)
+        self.worker.start(winapps.list_apps, self._loaded,
+                          lambda e: (self._spinner.hide(), self.status.configure(text=_("Error: {e}", e=e))))
 
     def _loaded(self, apps):
+        self._spinner.hide()
         self.apps = apps
         self.fill()
         self.status.configure(text=_("{n} apps", n=len(apps)) + " · " + _("calculando tamaños..."))
@@ -129,8 +133,13 @@ class WinAppsPage(ctk.CTkFrame):
         data = winapps.data_folder(a)
         if data:
             extra.append((data, _("datos de la app que quedaron")))
-        try:
-            classic = apps_mod.list_apps()
-        except Exception:
-            classic = []
-        LeftoversFlow(self, self.worker, a.display, a.publisher, "", classic, extra=extra).start()
+        self.load()  # actualizar la lista en segundo plano
+
+        def classic():
+            try:
+                return apps_mod.list_apps()
+            except Exception:
+                return []
+        # La lista de programas clásicos (para no tocar sus carpetas) se lee en segundo plano
+        self.worker.start(classic, lambda inst: LeftoversFlow(self, self.worker, a.display, a.publisher, "", inst,
+                                                              extra=extra).start())
