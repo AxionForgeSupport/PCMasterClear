@@ -7,9 +7,9 @@ import customtkinter as ctk
 from . import cleaner, history, restore
 from .i18n import _, num
 from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, LOG_BG, LOG_TEXT, MUTED, RED, TEXT, WARN_BG,
-                        WARN_TEXT, YELLOW, Worker, button, choose, confirm_risk, font, info, make_tree, small_button,
+                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, font, info, make_tree, small_button,
                         tk_text_safe)
-from .util import disk_free, fmt_size, open_in_explorer
+from .util import disk_free, fmt_size, open_in_explorer, relaunch_as_admin
 
 
 def nothing_text():
@@ -312,9 +312,16 @@ class CleanPage(ctk.CTkFrame):
         if self.busy:
             return
         if not self.app.admin:
-            info(self, _("Se necesita administrador"),
-                 _("Para limpiar, PC Master Clear necesita permisos de administrador (para crear el punto de "
-                   "restauración y limpiar carpetas de Windows). Cierra y vuelve a abrir el programa aceptando el aviso."))
+            if ask(self, _("Se necesita administrador"),
+                   _("Para limpiar, PC Master Clear necesita permisos de administrador (para crear el punto de "
+                     "restauración y limpiar carpetas de Windows).") + "\n\n" +
+                   _("¿Quieres abrirlo de nuevo como administrador? Windows te mostrará su aviso: elige «Sí»."),
+                   yes=_("Abrir como administrador")):
+                if relaunch_as_admin():
+                    self.app.destroy()
+                else:
+                    info(self, _("Se necesita administrador"), _("No se dieron los permisos. Puedes intentarlo otra "
+                                                                 "vez cuando quieras."))
             return
         cats = [cat for cat in self.selected() if cat.scanned and cat.items]
         if not any(cat.scanned for cat in self.cats):

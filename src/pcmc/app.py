@@ -152,13 +152,23 @@ def admin_gate() -> bool | None:
         "pide permiso de administrador.\n\n"
         "Al presionar «Continuar», Windows te mostrará un aviso: elige «Sí».\n"
         "Nada se borra sin que tú veas la lista y presiones «Limpiar»."),
-        font=font(13), text_color=MUTED, justify="left", wraplength=480).pack(anchor="w", padx=26, pady=(8, 18))
+        font=font(13), text_color=MUTED, justify="left", wraplength=480).pack(anchor="w", padx=26, pady=(8, 12))
+    dont_show = ctk.BooleanVar(value=False)
+    ctk.CTkCheckBox(w, text=_("No mostrar de nuevo"), variable=dont_show, font=font(12), text_color=MUTED,
+                    fg_color=ACCENT, hover_color=ACCENT, border_color=BORDER, checkbox_width=20,
+                    checkbox_height=20).pack(anchor="w", padx=26, pady=(0, 14))
+
+    def remember():
+        # Solo oculta este aviso informativo; la seguridad no cambia
+        if dont_show.get():
+            i18n.save_settings(show_admin_notice=False)
     row = ctk.CTkFrame(w, fg_color="transparent")
     row.pack(fill="x", padx=26, pady=(0, 10))
     msg = ctk.CTkLabel(w, text="", font=font(12), text_color=YELLOW, wraplength=480, justify="left")
     msg.pack(anchor="w", padx=26, pady=(0, 16))
 
     def go():
+        remember()
         if relaunch_as_admin():
             res["v"] = None  # el programa se abre de nuevo como administrador
             w.destroy()
@@ -167,6 +177,7 @@ def admin_gate() -> bool | None:
                                  "para ver (sin limpiar)."))
 
     def view_only():
+        remember()
         res["v"] = False
         w.destroy()
     button(row, _("Continuar"), go, "primary", width=150, height=40).pack(side="right")
@@ -191,9 +202,14 @@ def main():
         pass
     admin = is_admin()
     if not admin:
-        r = admin_gate()
-        if r is None:
+        if i18n.SHOW_ADMIN_NOTICE:
+            r = admin_gate()
+            if r is None:
+                sys.exit(0)
+        elif relaunch_as_admin():
+            # Sin el aviso informativo: Windows pide el permiso (UAC) directamente
             sys.exit(0)
+        # Si no se dio el permiso, se abre en modo "solo ver"
     App(admin).mainloop()
 
 __all__ = ["App", "main", "c"]

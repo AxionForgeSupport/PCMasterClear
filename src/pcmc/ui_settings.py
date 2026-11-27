@@ -36,6 +36,17 @@ class SettingsPage(ctk.CTkFrame):
                                     self.on_theme)
         self.theme_seg.pack(anchor="w", padx=20, pady=(4, 18))
 
+        # --- Aviso de permisos de administrador
+        card = self._card("🛡  " + _("Mostrar aviso de permisos de administrador"),
+                          _("Al abrir el programa sin permisos, explica por qué se piden antes del aviso de Windows. "
+                            "Ocultarlo no cambia la seguridad: Windows sigue pidiendo el permiso y siempre verás la "
+                            "lista antes de borrar."))
+        self.notice_var = ctk.BooleanVar(value=i18n.SHOW_ADMIN_NOTICE)
+        self.notice_switch = ctk.CTkSwitch(card, text=self._notice_text(), variable=self.notice_var,
+                                           command=self.on_notice, font=font(13, "bold"), text_color=TEXT,
+                                           progress_color=("#6246ea", "#7c5cff"), switch_width=46, switch_height=24)
+        self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
+
         ctk.CTkLabel(self, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                      _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                      font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w").pack(anchor="w", fill="x", pady=(8, 0))
@@ -44,8 +55,16 @@ class SettingsPage(ctk.CTkFrame):
         card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
         card.pack(fill="x", pady=6)
         ctk.CTkLabel(card, text=title, font=font(18, "bold"), text_color=TEXT).pack(anchor="w", padx=20, pady=(16, 2))
-        ctk.CTkLabel(card, text=subtitle, font=font(12), text_color=MUTED).pack(anchor="w", padx=20, pady=(0, 8))
+        ctk.CTkLabel(card, text=subtitle, font=font(12), text_color=MUTED, justify="left", anchor="w",
+                     wraplength=900).pack(anchor="w", fill="x", padx=20, pady=(0, 8))
         return card
+
+    def _notice_text(self):
+        return _("Encendido") if i18n.SHOW_ADMIN_NOTICE else _("Apagado")
+
+    def on_notice(self):
+        i18n.save_settings(show_admin_notice=self.notice_var.get())
+        self.notice_switch.configure(text=self._notice_text())
 
     def _blocked(self):
         clean = self.app.pages.get("clean")

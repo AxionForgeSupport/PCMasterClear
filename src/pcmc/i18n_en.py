@@ -502,4 +502,18 @@ EN = {
         "Removes old versions of Windows components that have been replaced. It can take 5 to 30 minutes.",
     "Se ejecutará: DISM /Online /Cleanup-Image /StartComponentCleanup\n\nEs seguro y lo hace el propio Windows, pero puede tardar de 5 a 30 minutos. No apagues la PC mientras tanto.":
         "This will run: DISM /Online /Cleanup-Image /StartComponentCleanup\n\nIt's safe and done by Windows itself, but it can take 5 to 30 minutes. Don't turn off your PC in the meantime.",
+
+    # --- v1.0.3: aviso de administrador
+    "No mostrar de nuevo": "Don't show this again",
+    "Mostrar aviso de permisos de administrador": "Show administrator permission notice",
+    "Al abrir el programa sin permisos, explica por qué se piden antes del aviso de Windows. Ocultarlo no cambia la seguridad: Windows sigue pidiendo el permiso y siempre verás la lista antes de borrar.":
+        "When the program opens without permission, it explains why it's needed before the Windows prompt. Hiding it doesn't change safety: Windows still asks for permission and you'll always see the list before anything is deleted.",
+    "Encendido": "On",
+    "Apagado": "Off",
+    "¿Quieres abrirlo de nuevo como administrador? Windows te mostrará su aviso: elige «Sí».":
+        "Do you want to reopen it as administrator? Windows will show its prompt: choose \"Yes\".",
+    "Abrir como administrador": "Open as administrator",
+    "No se dieron los permisos. Puedes intentarlo otra vez cuando quieras.": "Permission was not granted. You can try again whenever you like.",
+    "Para limpiar, PC Master Clear necesita permisos de administrador (para crear el punto de restauración y limpiar carpetas de Windows).":
+        "To clean, PC Master Clear needs administrator permission (to create the restore point and clean Windows folders).",
 }
