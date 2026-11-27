@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.7: qué hace y cómo se usa
+# PC Master Clear 1.0.8: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.

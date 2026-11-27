@@ -600,4 +600,7 @@ EN = {
     # --- v1.0.7
     "Cargando apps…": "Loading apps…",
     "Cargando programas de inicio…": "Loading startup programs…",
+
+    # --- v1.0.8
+    "Ruta   (clic en la casilla para desmarcar)": "Path   (click the box to uncheck)",
 }

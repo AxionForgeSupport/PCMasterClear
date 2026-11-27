@@ -5,8 +5,8 @@ import customtkinter as ctk
 
 from . import history, leftovers, restore
 from .i18n import _, num
-from .ui_common import (BG, MUTED, TEXT, YELLOW, ask, button, choose, confirm_risk, font, info, make_tree,
-                        tk_text_safe)
+from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, font,
+                        info, make_tree, tk_text_safe)
 from .util import fmt_size, relaunch_as_admin
 
 
@@ -20,25 +20,28 @@ class LeftoversDialog(ctk.CTkToplevel):
         self.result = None
         self.title(_("Residuos de {name}", name=app_name))
         self.configure(fg_color=BG)
-        self.geometry("1000x620")
+        self.geometry("1100x680")
+        self.minsize(820, 480)
         self.transient(parent.winfo_toplevel())
-        ctk.CTkLabel(self, text="🧹 " + _("Residuos de {name}", name=tk_text_safe(app_name)), font=font(20, "bold"),
-                     text_color=TEXT).pack(anchor="w", padx=20, pady=(16, 2))
+        ctk.CTkLabel(self, text="🧹 " + _("Residuos de {name}", name=tk_text_safe(app_name)), font=font(22, "bold"),
+                     text_color=TEXT).pack(anchor="w", padx=26, pady=(22, 6))
         ctk.CTkLabel(self, text=_("Estas carpetas y archivos quedaron en tu PC después de desinstalar. Desmarca lo que "
                                   "quieras conservar. Lo eliminado se envía a la Papelera de reciclaje."),
-                     font=font(12), text_color=MUTED, wraplength=940, justify="left").pack(anchor="w", padx=20)
+                     font=font(14), text_color=MUTED, wraplength=1040, justify="left").pack(anchor="w", padx=26,
+                                                                                         pady=(0, 14))
+        self.img_on, self.img_off = check_images(self, 20)
         frame, self.tree = make_tree(self, ("size", "kind", "why"), (_("Tamaño"), _("Tipo"), _("Motivo")),
-                                     (100, 110, 230, 520), show="tree headings", anchors=("e", "w", "w"),
-                                     stretch_col="__ninguna__")
-        self.tree.heading("#0", text=_("Ruta   (clic en ☑ para desmarcar)"))
-        frame.pack(fill="both", expand=True, padx=20, pady=10)
+                                     (110, 150, 290, 520), show="tree headings", anchors=("e", "w", "w"),
+                                     stretch_col="__ninguna__", style=LIST_STYLE)
+        self.tree.heading("#0", text=_("Ruta   (clic en la casilla para desmarcar)"), anchor="w")
+        frame.pack(fill="both", expand=True, padx=26, pady=(0, 16))
         for i, it in enumerate(items):
-            self.tree.insert("", "end", iid=str(i), text="☑  " + tk_text_safe(it.path),
+            self.tree.insert("", "end", iid=str(i), text="  " + tk_text_safe(it.path), image=self.img_on,
                              values=(fmt_size(it.size), it.kind, it.reason))
         self.tree.bind("<Button-1>", self._click)
         bottom = ctk.CTkFrame(self, fg_color="transparent")
-        bottom.pack(fill="x", padx=20, pady=(0, 16))
-        self.total = ctk.CTkLabel(bottom, text="", font=font(14, "bold"), text_color=TEXT)
+        bottom.pack(fill="x", padx=26, pady=(0, 22))
+        self.total = ctk.CTkLabel(bottom, text="", font=font(15, "bold"), text_color=TEXT)
         self.total.pack(side="left")
         self.btn = button(bottom, "🗑 " + _("Eliminar seleccionados"), self._delete, "danger", width=220, height=42)
         self.btn.pack(side="right")
@@ -53,13 +56,17 @@ class LeftoversDialog(ctk.CTkToplevel):
             self.marked.discard(i)
         else:
             self.marked.add(i)
-        self.tree.item(str(i), text=("☑  " if i in self.marked else "☐  ") + tk_text_safe(self.items[i].path))
+        self.tree.item(str(i), image=self.img_on if i in self.marked else self.img_off)
         self._upd()
 
     def _click(self, e):
+        """Clic en la casilla o en cualquier parte de la fila: marca / desmarca."""
+        if self.tree.identify_region(e.x, e.y) == "heading":
+            return
         row = self.tree.identify_row(e.y)
-        if row and self.tree.identify_column(e.x) == "#0":
+        if row:
             self.toggle(int(row))
+            return "break"
 
     def selected(self):
         return [self.items[i] for i in sorted(self.marked)]

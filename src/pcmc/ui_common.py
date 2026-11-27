@@ -62,7 +62,9 @@ ROW_LINE = ("#e4e6ee", "#2f3342")
 LIST_STYLE = "Apps.Treeview"
 
 
-ROW_HEIGHT = 38
+ROW_HEIGHT = 44   # filas con aire arriba y abajo (v1.0.8)
+LIST_FONT = (FONT, 12)
+LIST_HEAD_FONT = (FONT, 11, "bold")
 
 
 def _row_image(root, bg, line, inset=0):
@@ -94,11 +96,11 @@ def _setup_list_style(root, st):
             pass  # ya existía
     st.layout(LIST_STYLE + ".Row", [(elem, {"sticky": "nswe"})])
     st.configure(LIST_STYLE, background=c(CARD), fieldbackground=c(CARD), foreground=c(TEXT),
-                 rowheight=ROW_HEIGHT, borderwidth=0, font=(FONT, 10))
+                 rowheight=ROW_HEIGHT, borderwidth=0, font=LIST_FONT, indent=6)
     st.map(LIST_STYLE, background=[("selected", c(ACCENT))], foreground=[("selected", "#ffffff")])
     st.layout(LIST_STYLE, [("Treeview.treearea", {"sticky": "nswe"})])
     st.configure(LIST_STYLE + ".Heading", background=c(CARD2), foreground=c(MUTED), relief="flat",
-                 font=(FONT, 10, "bold"), padding=(6, 8))
+                 font=LIST_HEAD_FONT, padding=(8, 10))
     st.map(LIST_STYLE + ".Heading", background=[("active", c(BORDER))])
 
 
@@ -164,6 +166,43 @@ def _faster_scrollable_frames():
 
 
 _faster_scrollable_frames()
+
+
+def check_images(root, size=20):
+    """Casillas dibujadas (marcada / desmarcada) para las tablas, nítidas y del tamaño pedido.
+    Se dibujan 4 veces más grandes y se reducen con suavizado para que la marca quede limpia."""
+    from PIL import Image, ImageDraw, ImageTk
+    mode = "dark" if ctk.get_appearance_mode() == "Dark" else "light"
+    cache = getattr(root, "_pcmc_checks", None)
+    if cache is None:
+        cache = {}
+        root._pcmc_checks = cache
+    key = (mode, size)
+    if key in cache:
+        return cache[key]
+    k = 4
+    s = size * k
+    r = 5 * k
+
+    def rgb(h):
+        h = h.lstrip("#")
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    # Marcada: cuadro del color de acento con una marca blanca gruesa
+    on = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(on)
+    d.rounded_rectangle([k, k, s - k, s - k], radius=r, fill=rgb(c(ACCENT)) + (255,))
+    d.line([(s * 0.26, s * 0.52), (s * 0.43, s * 0.69), (s * 0.75, s * 0.33)], fill=(255, 255, 255, 255),
+           width=int(2.6 * k), joint="curve")
+    # Desmarcada: cuadro vacío con borde bien visible
+    off = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(off)
+    border = rgb("#8b90a8" if mode == "dark" else "#8a90a6")
+    d.rounded_rectangle([k, k, s - k, s - k], radius=r, fill=rgb(c(CARD)) + (255,), outline=border + (255,),
+                        width=int(1.8 * k))
+    imgs = (ImageTk.PhotoImage(on.resize((size, size), Image.LANCZOS), master=root),
+            ImageTk.PhotoImage(off.resize((size, size), Image.LANCZOS), master=root))
+    cache[key] = imgs
+    return imgs
 
 
 class Loading(ctk.CTkFrame):
