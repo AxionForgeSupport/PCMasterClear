@@ -562,4 +562,38 @@ EN = {
         "{name} is still installed (was the uninstall cancelled?). No leftovers were searched for.",
     "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.":
         "When the uninstaller finishes, the program looks for the leftovers (folders in Program Files, AppData and ProgramData, and orphaned shortcuts) and shows you the list so you can choose what to delete. With \"Find leftovers\" you can do the same for an app you uninstalled earlier.",
+
+    # --- v1.0.5: apps de Windows (Microsoft Store)
+    "Apps de Windows": "Windows apps",
+    "Buscar app...": "Search app...",
+    "App": "App",
+    "Sistema": "System",
+    "{n} apps": "{n} apps",
+    "Elige una app": "Choose an app",
+    "Selecciona una sola app de la lista.": "Select a single app from the list.",
+    "¿Desinstalar {name}?": "Uninstall {name}?",
+    "Desinstalando {name}...": "Uninstalling {name}...",
+    "Desinstalar app de Windows: {name}": "Uninstall Windows app: {name}",
+    "No se pudo desinstalar": "Couldn't uninstall",
+    "Windows no pudo desinstalar «{name}». Puede que esté abierta o que sea necesaria para el sistema. No se cambió nada.":
+        "Windows couldn't uninstall \"{name}\". It may be open or required by the system. Nothing was changed.",
+    "{name} se desinstaló.": "{name} was uninstalled.",
+    "No se pudo desinstalar {name}.": "Couldn't uninstall {name}.",
+    "Aplicaciones de la Microsoft Store instaladas para tu usuario. Las apps importantes del sistema no aparecen aquí. Si desinstalas una, la puedes volver a instalar desde la Microsoft Store.":
+        "Microsoft Store apps installed for your user. Important system apps don't appear here. If you uninstall one, you can reinstall it from the Microsoft Store.",
+    "Esta app se puede volver a instalar desde la Microsoft Store.": "This app can be reinstalled from the Microsoft Store.",
+    "Se desinstala solo para tu usuario.": "It's uninstalled only for your user.",
+    "Es una app de Windows": "This is a Windows app",
+    "«{name}» es parte de Windows. Algunas funciones podrían dejar de estar disponibles hasta que la vuelvas a instalar desde la Microsoft Store. ¿Desinstalarla igual?":
+        "\"{name}\" is part of Windows. Some features might stop being available until you reinstall it from the Microsoft Store. Uninstall it anyway?",
+    "Sí, desinstalar": "Yes, uninstall",
+    "DESINSTALADA": "UNINSTALLED",
+    "Desinstalada solo para el usuario actual (Remove-AppxPackage)": "Uninstalled for the current user only (Remove-AppxPackage)",
+    "datos de la app que quedaron": "app data left behind",
+    "Las marcadas como «Sistema» son de Windows: piden una confirmación extra antes de desinstalarlas.":
+        "Apps marked \"System\" belong to Windows: they ask for an extra confirmation before uninstalling.",
+    "Muestra las aplicaciones de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con un buscador. Las apps importantes del sistema (como la Microsoft Store o la Seguridad de Windows) no aparecen.":
+        "Shows the Microsoft Store apps installed for your user, sorted by name, with a search box. Important system apps (like the Microsoft Store or Windows Security) don't appear.",
+    "«Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la Microsoft Store. Después se buscan sus residuos, igual que con los programas clásicos.":
+        "\"Uninstall\" removes it only for your user: you can reinstall it from the Microsoft Store. Afterwards its leftovers are searched for, just like with classic programs.",
 }

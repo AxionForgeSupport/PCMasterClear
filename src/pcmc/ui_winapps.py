@@ -1,0 +1,135 @@
+"""Pantalla APPS DE WINDOWS: apps de la Microsoft Store (UWP) del usuario actual."""
+import customtkinter as ctk
+
+from . import apps as apps_mod
+from . import history, winapps
+from .i18n import _
+from .ui_common import (CARD, MUTED, TEXT, YELLOW, PageHeader, Worker, ask, button, c, font, info, make_tree,
+                        tk_text_safe)
+from .ui_leftovers import LeftoversFlow
+from .util import fmt_size
+
+
+class WinAppsPage(ctk.CTkFrame):
+    def __init__(self, parent, app):
+        super().__init__(parent, fg_color="transparent")
+        self.app = app
+        self.worker = Worker(self)
+        self.apps = []
+        self.visible = []
+        self.busy = False
+        PageHeader(self, _("Apps de Windows"),
+                   _("Aplicaciones de la Microsoft Store instaladas para tu usuario. Las apps importantes del sistema "
+                     "no aparecen aquí. Si desinstalas una, la puedes volver a instalar desde la Microsoft Store.")
+                   ).pack(fill="x")
+        tb = ctk.CTkFrame(self, fg_color="transparent")
+        tb.pack(fill="x", pady=(10, 8))
+        self.search = ctk.CTkEntry(tb, width=280, height=36, placeholder_text=_("Buscar app..."), font=font(13),
+                                   fg_color=CARD, text_color=TEXT)
+        self.search.pack(side="left")
+        self.search.bind("<KeyRelease>", lambda e: self.fill())
+        button(tb, "↻ " + _("Actualizar"), self.load, "ghost", width=120).pack(side="left", padx=6)
+        self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
+        self.status.pack(side="left", padx=10)
+        self.btn = button(tb, "🗑 " + _("Desinstalar"), self.uninstall, "danger", width=150)
+        self.btn.pack(side="right")
+        f, self.tree = make_tree(self, ("name", "pub", "ver", "size", "kind"),
+                                 (_("App"), _("Editor"), _("Versión"), _("Tamaño"), _("Tipo")),
+                                 (340, 230, 140, 100, 90), anchors=("w", "w", "w", "e", "w"), stretch_col="name")
+        f.pack(fill="both", expand=True)
+        self.tree.tag_configure("sys", foreground=c(YELLOW))
+        self.tree.bind("<Double-1>", lambda e: self.uninstall())
+        ctk.CTkLabel(self, text=_("Las marcadas como «Sistema» son de Windows: piden una confirmación extra antes de "
+                                  "desinstalarlas."), font=font(11), text_color=MUTED).pack(anchor="w", pady=6)
+        self.loaded = False
+
+    def theme_changed(self):
+        self.tree.tag_configure("sys", foreground=c(YELLOW))
+
+    def on_show(self):
+        if not self.loaded:
+            self.load()
+
+    def load(self):
+        self.loaded = True
+        self.status.configure(text=_("Cargando..."))
+        self.worker.start(winapps.list_apps, self._loaded, lambda e: self.status.configure(text=_("Error: {e}", e=e)))
+
+    def _loaded(self, apps):
+        self.apps = apps
+        self.fill()
+        self.status.configure(text=_("{n} apps", n=len(apps)) + " · " + _("calculando tamaños..."))
+
+        def sizes():
+            for a in apps:
+                a.size = winapps.folder_size(a.location)
+            return True
+        self.worker.start(sizes, lambda _r: (self.fill(), self.status.configure(text=_("{n} apps", n=len(apps)))))
+
+    def fill(self):
+        q = self.search.get().strip().lower()
+        self.tree.delete(*self.tree.get_children())
+        self.visible = []
+        for a in self.apps:
+            if q and q not in a.display.lower() and q not in a.name.lower():
+                continue
+            i = len(self.visible)
+            self.visible.append(a)
+            self.tree.insert("", "end", iid=str(i), tags=("sys",) if a.system else (), values=(
+                tk_text_safe(a.display), tk_text_safe(a.publisher), a.version,
+                fmt_size(a.size) if a.size else "—", _("Sistema") if a.system else _("App")))
+
+    def uninstall(self):
+        if self.busy:
+            return
+        sel = self.tree.selection()
+        if len(sel) != 1:
+            info(self, _("Elige una app"), _("Selecciona una sola app de la lista."))
+            return
+        a = self.visible[int(sel[0])]
+        if not ask(self, _("¿Desinstalar {name}?", name=a.display),
+                   f"{a.display}\n{a.publisher}\n\n" + _("Esta app se puede volver a instalar desde la Microsoft Store.") +
+                   "\n" + _("Se desinstala solo para tu usuario."), yes=_("Desinstalar"), danger=True):
+            return
+        if a.system and not ask(self, _("Es una app de Windows"),
+                                _("«{name}» es parte de Windows. Algunas funciones podrían dejar de estar disponibles "
+                                  "hasta que la vuelvas a instalar desde la Microsoft Store. ¿Desinstalarla igual?",
+                                  name=a.display), yes=_("Sí, desinstalar"), danger=True):
+            return
+        self.busy = True
+        self.btn.configure(state="disabled")
+        self.status.configure(text=_("Desinstalando {name}...", name=a.display))
+
+        def work():
+            ok, detail = winapps.uninstall(a)
+            slog = history.SessionLog("apps_de_windows")
+            slog.write(_("Desinstalar app de Windows: {name}", name=a.display))
+            slog.write(f"{a.full_name}  ({a.publisher})")
+            slog.write((_("DESINSTALADA") if ok else _("NO SE PUDO ({why})", why=detail.strip()[:300])))
+            slog.close()
+            history.add_entry("Apps de Windows", 0, [{"nombre": a.display, "liberado": 0, "borrados": 1 if ok else 0,
+                                                      "saltados": 0 if ok else 1}], 1 if ok else 0, 0 if ok else 1,
+                              slog.path, None, extra=_("Desinstalada solo para el usuario actual (Remove-AppxPackage)"))
+            return ok
+        self.worker.start(work, lambda ok: self._done(a, ok), lambda e: self._done(a, False))
+
+    def _done(self, a, ok):
+        self.busy = False
+        self.btn.configure(state="normal")
+        self.app.refresh_history()
+        if not ok:
+            self.status.configure(text=_("No se pudo desinstalar {name}.", name=a.display))
+            info(self, _("No se pudo desinstalar"),
+                 _("Windows no pudo desinstalar «{name}». Puede que esté abierta o que sea necesaria para el "
+                   "sistema. No se cambió nada.", name=a.display))
+            return
+        self.status.configure(text=_("{name} se desinstaló.", name=a.display))
+        extra = []
+        data = winapps.data_folder(a)
+        if data:
+            extra.append((data, _("datos de la app que quedaron")))
+        try:
+            classic = apps_mod.list_apps()
+        except Exception:
+            classic = []
+        LeftoversFlow(self, self.worker, a.display, a.publisher, "", classic, extra=extra).start()

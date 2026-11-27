@@ -92,11 +92,11 @@ class LeftoversDialog(ctk.CTkToplevel):
 class LeftoversFlow:
     """Escanear → mostrar → (confirmar) → punto de restauración → eliminar → historial."""
 
-    def __init__(self, page, worker, app_name, publisher="", location="", installed=()):
+    def __init__(self, page, worker, app_name, publisher="", location="", installed=(), extra=()):
         self.page = page
         self.worker = worker
         self.app_name = app_name
-        self.scanner = leftovers.Scanner(app_name, publisher, location, installed)
+        self.scanner = leftovers.Scanner(app_name, publisher, location, installed, extra=extra)
 
     def set_status(self, text):
         try:

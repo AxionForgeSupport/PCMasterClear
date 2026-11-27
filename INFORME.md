@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.4: qué hace y cómo se usa
+# PC Master Clear 1.0.5: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
@@ -24,6 +24,8 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 **5. Apps:** muestra los programas instalados, del más pesado al más liviano, con un buscador. "Desinstalar" abre el desinstalador normal de ese programa.
 
 **Residuos tras desinstalar (en Apps):** cuando el desinstalador termina, el programa busca automáticamente lo que esa app dejó: carpetas en Archivos de programa, AppData y ProgramData, carpetas con su nombre en Documentos, y accesos directos huérfanos en el Escritorio y en el menú Inicio. Después te muestra la lista con casillas (todas marcadas) y el total. Puedes desmarcar lo que quieras conservar y presionar "Eliminar seleccionados". Antes de borrar te pide confirmación y crea un punto de restauración. Lo eliminado se envía a la Papelera y queda anotado en el Historial. Con el botón "Buscar residuos" puedes hacer lo mismo con una app que desinstalaste antes. El programa nunca marca carpetas genéricas o compartidas (Microsoft, Windows, Common Files, Google, NVIDIA, etc.) ni carpetas de otros programas que siguen instalados, y no toca el registro de Windows.
+
+**Apps de Windows:** debajo de Apps en el menú. Muestra las apps de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con buscador, editor, versión y tamaño. Las apps críticas del sistema (Microsoft Store, barra de tareas y menú Inicio, Seguridad de Windows, librerías como VCLibs, UI.Xaml o .NET) no aparecen nunca. Las que son de Windows aparecen marcadas como "Sistema" y piden una confirmación extra. "Desinstalar" pide confirmación y quita la app solo para tu usuario (se puede reinstalar desde la Tienda). Luego busca sus residuos, igual que con los programas clásicos. Todo queda en el Historial.
 
 **6. Restauración:** muestra tus puntos de restauración. Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva). También tiene un botón para abrir "Restaurar sistema" de Windows.
 

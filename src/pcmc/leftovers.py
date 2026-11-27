@@ -182,7 +182,9 @@ def _lnk_target(path):
 class Scanner:
     """Busca residuos de una app. `installed` = apps que siguen instaladas (para no tocar lo suyo)."""
 
-    def __init__(self, app_name, publisher="", install_location="", installed=(), bases=None, shortcut_dirs=None):
+    def __init__(self, app_name, publisher="", install_location="", installed=(), bases=None, shortcut_dirs=None,
+                 extra=()):
+        self.extra = list(extra)  # [(ruta, motivo)] residuos exactos ya conocidos (p. ej. datos de una app de la Tienda)
         self.app_name = app_name
         self.publisher = publisher or ""
         self.install_location = install_location or ""
@@ -284,6 +286,9 @@ class Scanner:
                     any(safety.is_within(loc, b) for bs in self.bases.values() for b in bs if b) and \
                     not any(safety.norm(loc) == safety.norm(b) for bs in self.bases.values() for b in bs if b):
                 add(loc, _("carpeta"), _("carpeta de instalación del programa"))
+        for p, reason in self.extra:
+            if p and os.path.isdir(p) and not safety.is_reparse(p) and not self._used_by_other(p):
+                add(p, _("carpeta"), reason)
         self._scan_shortcuts(add)
         found.sort(key=lambda x: x.size, reverse=True)
         return found
