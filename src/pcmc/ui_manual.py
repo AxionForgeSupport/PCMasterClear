@@ -47,6 +47,9 @@ SECTIONS = [
     ("📦", "Apps", [
         "Muestra las aplicaciones instaladas, de la que más ocupa a la que menos, con un buscador.",
         "«Desinstalar» abre el desinstalador normal de Windows para ese programa. Solo tienes que seguir sus pasos.",
+        "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de "
+        "programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué "
+        "eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.",
     ]),
     ("🛟", "Restauración", [
         "Muestra los puntos de restauración del sistema. Con un punto puedes regresar la PC a como estaba ese día. "

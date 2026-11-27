@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.3: qué hace y cómo se usa
+# PC Master Clear 1.0.4: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
@@ -22,6 +22,8 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 **4. Inicio:** muestra los programas que arrancan con Windows, con su impacto y lo que hace cada uno. "Desactivar" funciona igual que en el Administrador de tareas: no borra nada y lo puedes volver a activar.
 
 **5. Apps:** muestra los programas instalados, del más pesado al más liviano, con un buscador. "Desinstalar" abre el desinstalador normal de ese programa.
+
+**Residuos tras desinstalar (en Apps):** cuando el desinstalador termina, el programa busca automáticamente lo que esa app dejó: carpetas en Archivos de programa, AppData y ProgramData, carpetas con su nombre en Documentos, y accesos directos huérfanos en el Escritorio y en el menú Inicio. Después te muestra la lista con casillas (todas marcadas) y el total. Puedes desmarcar lo que quieras conservar y presionar "Eliminar seleccionados". Antes de borrar te pide confirmación y crea un punto de restauración. Lo eliminado se envía a la Papelera y queda anotado en el Historial. Con el botón "Buscar residuos" puedes hacer lo mismo con una app que desinstalaste antes. El programa nunca marca carpetas genéricas o compartidas (Microsoft, Windows, Common Files, Google, NVIDIA, etc.) ni carpetas de otros programas que siguen instalados, y no toca el registro de Windows.
 
 **6. Restauración:** muestra tus puntos de restauración. Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva). También tiene un botón para abrir "Restaurar sistema" de Windows.
 

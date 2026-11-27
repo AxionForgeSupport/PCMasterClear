@@ -6,11 +6,12 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from . import apps as apps_mod
-from . import disk, duplicates, history, restore, startup
+from . import disk, duplicates, history, leftovers, restore, startup
 from . import i18n
 from .i18n import _, num
 from .ui_common import (ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
                         font, info, make_tree, tk_text_safe)
+from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
 
 
@@ -450,6 +451,7 @@ class AppsPage(ctk.CTkFrame):
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
         self.status.pack(side="left", padx=10)
         button(tb, "🗑 " + _("Desinstalar"), self.uninstall, "danger", width=150).pack(side="right")
+        button(tb, "🔎 " + _("Buscar residuos"), self.find_leftovers, "ghost", width=160).pack(side="right", padx=6)
         f, self.tree = make_tree(self, ("name", "size", "pub", "ver"),
                                  (_("Programa"), _("Tamaño"), _("Editor"), _("Versión")),
                                  (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name")
@@ -502,11 +504,44 @@ class AppsPage(ctk.CTkFrame):
                    yes=_("Abrir desinstalador"), danger=True):
             return
         try:
-            apps_mod.uninstall(a)
-            self.status.configure(text=_("Se abrió el desinstalador de {name}. Al terminar, presiona «Actualizar».",
-                                         name=a.name))
+            proc = apps_mod.uninstall(a)
         except Exception as e:  # noqa: BLE001
             info(self, _("No se pudo abrir el desinstalador"), str(e))
+            return
+        self.status.configure(text=_("Esperando a que termine el desinstalador de {name}...", name=a.name))
+
+        def wait():
+            def still():
+                return any(x.key == a.key and x.name == a.name for x in apps_mod.list_apps())
+            leftovers.wait_for_uninstaller(proc, still_installed=still)
+            return apps_mod.list_apps()
+        self.worker.start(wait, lambda now: self._after_uninstall(a, now))
+
+    def _after_uninstall(self, a, now_installed):
+        """Cuando el desinstalador se cierra: si la app ya no está, buscar sus residuos."""
+        self.apps = now_installed
+        self.fill()
+        still = any(x.key == a.key and x.name == a.name for x in now_installed)
+        if still:
+            self.status.configure(text=_("{name} sigue instalada (¿se canceló la desinstalación?). No se buscaron "
+                                         "residuos.", name=a.name))
+            return
+        LeftoversFlow(self, self.worker, a.name, a.publisher, a.location, now_installed).start()
+
+    def find_leftovers(self):
+        """Buscar residuos de una app que ya se desinstaló antes (sin usar este programa)."""
+        name = ask_app_name(self)
+        if not name:
+            return
+        installed = self.apps or apps_mod.list_apps()
+        same = [x for x in installed if leftovers.name_matches(x.name, name) or leftovers.norm(x.name) ==
+                leftovers.norm(name)]
+        if same:
+            info(self, _("Esa app sigue instalada"),
+                 _("«{name}» todavía está instalada. Desinstálala primero con el botón «Desinstalar»; al terminar se "
+                   "buscarán sus residuos automáticamente.", name=same[0].name))
+            return
+        LeftoversFlow(self, self.worker, name, "", "", installed).start()
 
 
 # =================================================================== RESTAURACIÓN

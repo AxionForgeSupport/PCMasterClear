@@ -516,4 +516,50 @@ EN = {
     "No se dieron los permisos. Puedes intentarlo otra vez cuando quieras.": "Permission was not granted. You can try again whenever you like.",
     "Para limpiar, PC Master Clear necesita permisos de administrador (para crear el punto de restauración y limpiar carpetas de Windows).":
         "To clean, PC Master Clear needs administrator permission (to create the restore point and clean Windows folders).",
+
+    # --- v1.0.4: residuos tras desinstalar
+    "Residuos": "Leftovers",
+    "coincide con el nombre de la app": "matches the app's name",
+    "coincide con el editor": "matches the publisher",
+    "no pasó la revisión de seguridad": "didn't pass the safety check",
+    "carpeta": "folder",
+    "archivo": "file",
+    "acceso directo": "shortcut",
+    "carpeta de instalación del programa": "the program's install folder",
+    "acceso directo huérfano": "orphaned shortcut",
+    "carpeta del menú Inicio sin programa": "Start menu folder with no program",
+    "Buscar residuos": "Find leftovers",
+    "Residuos de {name}": "Leftovers of {name}",
+    "Buscando residuos de {name}...": "Looking for leftovers of {name}...",
+    "Se encontraron {n} residuos de {name}": "Found {n} leftovers of {name}",
+    "Eliminando residuos...": "Removing leftovers...",
+    "Residuos eliminados": "Leftovers removed",
+    "Nombre de la app": "App name",
+    "Motivo": "Reason",
+    "Ruta   (clic en ☑ para desmarcar)": "Path   (click ☑ to uncheck)",
+    "Eliminar seleccionados": "Delete selected",
+    "Seleccionado: {n} elementos · {size}": "Selected: {n} items · {size}",
+    "¿Eliminar los residuos?": "Delete the leftovers?",
+    "Se eliminarán {n} elementos ({size}). Se enviarán a la Papelera de reciclaje y antes se creará un punto de restauración.":
+        "{n} items ({size}) will be deleted. They'll be sent to the Recycle Bin, and a restore point will be created first.",
+    "No se encontraron residuos de {name}": "No leftovers of {name} were found",
+    "Sin residuos": "No leftovers",
+    "No se eliminó nada.": "Nothing was deleted.",
+    "Buscar": "Search",
+    "Eliminar": "Delete",
+    "Escribe el nombre de una app que ya desinstalaste (por ejemplo: «Zoom» o «Spotify»). Se buscarán las carpetas y accesos directos que dejó.":
+        "Type the name of an app you already uninstalled (for example: \"Zoom\" or \"Spotify\"). The folders and shortcuts it left behind will be searched for.",
+    "Estas carpetas y archivos quedaron en tu PC después de desinstalar. Desmarca lo que quieras conservar. Lo eliminado se envía a la Papelera de reciclaje.":
+        "These folders and files were left on your PC after uninstalling. Uncheck anything you want to keep. Deleted items go to the Recycle Bin.",
+    "Para eliminar residuos con seguridad, PC Master Clear crea antes un punto de restauración, y para eso necesita permisos de administrador.":
+        "To remove leftovers safely, PC Master Clear first creates a restore point, and that requires administrator permission.",
+    "Escribe un nombre más largo (al menos 3 letras).": "Type a longer name (at least 3 letters).",
+    "Esperando a que termine el desinstalador de {name}...": "Waiting for the {name} uninstaller to finish...",
+    "Esa app sigue instalada": "That app is still installed",
+    "«{name}» todavía está instalada. Desinstálala primero con el botón «Desinstalar»; al terminar se buscarán sus residuos automáticamente.":
+        "\"{name}\" is still installed. Uninstall it first with the \"Uninstall\" button; its leftovers will be searched for automatically when it's done.",
+    "{name} sigue instalada (¿se canceló la desinstalación?). No se buscaron residuos.":
+        "{name} is still installed (was the uninstall cancelled?). No leftovers were searched for.",
+    "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.":
+        "When the uninstaller finishes, the program looks for the leftovers (folders in Program Files, AppData and ProgramData, and orphaned shortcuts) and shows you the list so you can choose what to delete. With \"Find leftovers\" you can do the same for an app you uninstalled earlier.",
 }
