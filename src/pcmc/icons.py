@@ -271,6 +271,113 @@ def d_save(p):
     p.line((4, 15.5), (4, 20), (20, 20), (20, 15.5))
 
 
+# ------------------------------------------------- v1.0.10: dibujos literales (se entienden sin texto)
+def d_broom(p):              # Limpieza / Limpiar: escoba (palo + cabezal de cerdas)
+    p.line((20.5, 3.5), (13.2, 10.8))                       # palo
+    p.line((10.6, 9.2), (14.8, 13.4))                       # atadura del cabezal
+    p.line((10.6, 9.2), (3.2, 14.6), (9.4, 20.8), (14.8, 13.4))   # cerdas en abanico
+    p.line((6.2, 15.6), (8.8, 13.0))                        # líneas de cerdas
+    p.line((8.4, 17.8), (11.2, 15.2))
+
+
+def d_hdd(p):                # Disco: disco duro con su plato y el brazo lector
+    p.rrect(3.5, 2.5, 20.5, 21.5, 2.5)                      # carcasa
+    p.circle(12, 10.5, 5.5)                                 # plato
+    p.circle(12, 10.5, 1.2, fill=True)                      # eje
+    p.line((17.5, 19), (14.2, 12.6))                        # brazo lector
+    p.circle(17.5, 19, 1.0, fill=True)
+    p.circle(6.5, 19, 0.8, fill=True)                       # tornillos
+    p.circle(6.5, 5.5, 0.8, fill=True)
+    p.circle(17.5, 5.5, 0.8, fill=True)
+
+
+def d_docs(p):               # Duplicados: dos documentos iguales, uno sobre otro
+    # documento de atrás (solo lo que se ve)
+    p.line((6, 16.5), (4.5, 16.5), (4.5, 2.5), (12, 2.5), (14.5, 5), (14.5, 6.5))
+    # documento de adelante con la esquina doblada
+    p.line((9.5, 7), (16.5, 7), (19.5, 10), (19.5, 21.5), (9.5, 21.5), closed=True)
+    p.line((16.5, 7), (16.5, 10), (19.5, 10))
+    p.line((12, 14), (17, 14))
+    p.line((12, 17.5), (17, 17.5))
+
+
+def d_power(p):              # Inicio: botón de encendido
+    p.arc(12, 13, 8, -50, 230)
+    p.line((12, 2.5), (12, 11.5))
+
+
+def d_grid(p):               # Apps: cuadrícula de aplicaciones
+    for x, y in ((3.5, 3.5), (13.5, 3.5), (3.5, 13.5), (13.5, 13.5)):
+        p.rrect(x, y, x + 7, y + 7, 2)
+
+
+def d_window(p):             # Apps de Windows: ventana con el logo de 4 cuadros
+    p.rrect(2.5, 3.5, 21.5, 20.5, 2.5)
+    p.line((2.5, 8), (21.5, 8))
+    p.circle(5.6, 5.8, 0.75, fill=True)
+    p.circle(8.2, 5.8, 0.75, fill=True)
+    for x, y in ((7.2, 10.4), (13.2, 10.4), (7.2, 15.4), (13.2, 15.4)):
+        p.rrect(x, y, x + 3.6, y + 3.0, 0.3, fill=True)
+
+
+def d_restore(p):            # Restauración: reloj con flecha hacia atrás
+    pts = p.arc(12, 12.5, 8.5, 205, 520)
+    p.line((3.2, 4.5), (3.6, 9.4), (8.4, 9))                # flecha (punta en L)
+    p.line(pts[0], (3.6, 9.4))
+    p.line((12, 7.8), (12, 12.5), (15.3, 14.5))             # agujas
+
+
+def d_history(p):            # Historial: lista + reloj
+    p.line((3, 5.5), (14, 5.5))
+    p.line((3, 10.5), (10.5, 10.5))
+    p.line((3, 15.5), (7.5, 15.5))
+    p.circle(16, 16, 5.5)
+    p.line((16, 13.2), (16, 16), (18, 17.4))
+
+
+def d_book(p):               # Manual: libro abierto con renglones
+    p.line((12, 6.5), (12, 20.5))
+    p.line((12, 6.5), (9.5, 4.5), (2.5, 4.5), (2.5, 17.5), (9.5, 17.5), (12, 20.5))
+    p.line((12, 6.5), (14.5, 4.5), (21.5, 4.5), (21.5, 17.5), (14.5, 17.5), (12, 20.5))
+    p.line((5.2, 8.5), (9.2, 8.5))
+    p.line((5.2, 12), (9.2, 12))
+    p.line((14.8, 8.5), (18.8, 8.5))
+    p.line((14.8, 12), (18.8, 12))
+
+
+def d_folder_open(p):        # Abrir ubicación: carpeta abierta
+    p.line((2.5, 19.5), (2.5, 4.5), (8.5, 4.5), (10.5, 7), (18.5, 7), (18.5, 10))
+    p.line((2.5, 19.5), (6, 10), (21.5, 10), (18, 19.5), closed=True)
+
+
+def d_folder_plus(p):        # Agregar carpeta
+    p.line((2.5, 19), (2.5, 5), (9, 5), (11, 7.5), (21.5, 7.5), (21.5, 19), closed=True)
+    p.line((12, 10.5), (12, 16.5))
+    p.line((9, 13.5), (15, 13.5))
+
+
+def d_clock_plus(p):         # Crear punto de restauración: reloj con +
+    p.circle(10, 13.5, 7.5)
+    p.line((10, 9.8), (10, 13.5), (12.8, 15.2))
+    p.line((18.5, 2.5), (18.5, 9.5))
+    p.line((15, 6), (22, 6))
+
+
+def d_uninstall(p):          # Desinstalar: caja (programa) con flecha hacia afuera / tacho
+    p.line((3.5, 6.5), (20.5, 6.5))
+    p.line((9, 6.5), (9.5, 3.5), (14.5, 3.5), (15, 6.5))
+    p.line((5.5, 6.5), (6.5, 20.5), (17.5, 20.5), (18.5, 6.5))
+    p.line((10, 10.5), (10, 16.5))
+    p.line((14, 10.5), (14, 16.5))
+
+
+def d_search_file(p):        # Buscar residuos: documento con lupa
+    p.line((13, 20.5), (4.5, 20.5), (4.5, 2.5), (12.5, 2.5), (16.5, 6.5), (16.5, 9))
+    p.line((12.5, 2.5), (12.5, 6.5), (16.5, 6.5))
+    p.circle(15, 15, 3.8)
+    p.line((17.8, 17.8), (21, 21))
+
+
 DRAW = {
     "clean": d_sparkles, "sparkles": d_sparkles, "broom": d_broom, "disk": d_disk, "dup": d_copies,
     "startup": d_power, "apps": d_grid, "winapps": d_window, "restore": d_restore, "history": d_history,
@@ -278,6 +385,14 @@ DRAW = {
     "folder": d_folder, "plus": d_plus, "check": d_check, "x": d_x, "warning": d_warning, "shield": d_shield,
     "globe": d_globe, "palette": d_palette, "moon": d_moon, "sun": d_sun, "bulb": d_bulb, "save": d_save,
 }
+
+# v1.0.10: cada opción con un dibujo literal de su función
+DRAW.update({
+    "clean": d_broom, "broom": d_broom, "disk": d_hdd, "dup": d_docs, "startup": d_power, "apps": d_grid,
+    "winapps": d_window, "restore": d_restore, "history": d_history, "manual": d_book, "settings": d_gear,
+    "folder": d_folder_open, "folder_plus": d_folder_plus, "clock_plus": d_clock_plus,
+    "search_file": d_search_file, "trash": d_uninstall,
+})
 
 _cache = {}
 

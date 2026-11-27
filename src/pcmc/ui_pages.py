@@ -205,7 +205,7 @@ class DupPage(ctk.CTkFrame):
         top.grid_columnconfigure(0, weight=1)
         self.folders = duplicates.default_folders()
         self._show_folders()
-        button(top, _("Agregar carpeta"), self.add, "ghost", width=150, height=30, icon="plus").grid(row=1, column=1, padx=6)
+        button(top, _("Agregar carpeta"), self.add, "ghost", width=150, height=30, icon="folder_plus").grid(row=1, column=1, padx=6)
         button(top, _("Quitar todas"), self.clear_folders, "ghost", width=150, height=30).grid(row=2, column=1, padx=6)
         self.btn = button(top, _("Buscar duplicados"), self.start, "primary", width=190, height=64, icon="search")
         self.btn.grid(row=1, column=2, rowspan=2, padx=(6, 14), pady=(0, 10))
@@ -456,7 +456,7 @@ class AppsPage(ctk.CTkFrame):
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
         self.status.pack(side="left", padx=10)
         button(tb, _("Desinstalar"), self.uninstall, "danger", width=150, icon="trash").pack(side="right")
-        button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=160, icon="search").pack(side="right", padx=6)
+        button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=170, icon="search_file").pack(side="right", padx=6)
         f, self.tree = make_tree(self, ("name", "size", "pub", "ver"),
                                  (_("Programa"), _("Tamaño"), _("Editor"), _("Versión")),
                                  (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name",
@@ -573,7 +573,7 @@ class RestorePage(ctk.CTkFrame):
                                               "mal, puedes regresar la PC a como estaba. Aquí ves y administras esos "
                                               "puntos.")).pack(fill="x")
         tb = _toolbar(self)
-        self.btn_new = button(tb, _("Crear punto ahora"), self.create, "green", width=180, icon="plus")
+        self.btn_new = button(tb, _("Crear punto ahora"), self.create, "green", width=190, icon="clock_plus")
         self.btn_new.pack(side="left")
         button(tb, _("Borrar seleccionado"), self.delete, "danger", width=190, icon="trash").pack(side="left", padx=6)
         button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
