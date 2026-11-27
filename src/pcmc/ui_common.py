@@ -53,12 +53,57 @@ def setup_styles(root):
                  font=(FONT, 10, "bold"), padding=(6, 6))
     st.map("Treeview.Heading", background=[("active", c(BORDER))])
     st.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    _setup_list_style(root, st)
 
 
-def make_tree(parent, columns, headings, widths, show="headings", anchors=None, stretch_col=None):
-    """Crea una tabla con barra de desplazamiento. Devuelve (frame, tree)."""
+# Línea divisoria entre filas (listas de Apps y Apps de Windows). Colores por tema:
+# oscuro: gris azulado apenas más claro que el fondo; claro: gris suave apenas más oscuro.
+ROW_LINE = ("#e4e6ee", "#2f3342")
+ROW_INSET = 10   # margen a los lados de la línea, para un aspecto más fino
+LIST_STYLE = "Apps.Treeview"
+
+
+def _row_image(root, bg, line, inset):
+    w, h = inset * 2 + 4, 6
+    img = tk.PhotoImage(master=root, width=w, height=h)
+    img.put(bg, to=(0, 0, w, h))
+    if line:
+        img.put(line, to=(inset, h - 1, w - inset, h))
+    return img
+
+
+def _setup_list_style(root, st):
+    """Estilo de lista con una línea fina entre cada fila y filas más altas."""
+    mode = "dark" if ctk.get_appearance_mode() == "Dark" else "light"
+    elem = f"PCMCRow{mode}.row"
+    cache = getattr(root, "_pcmc_row_imgs", None)
+    if cache is None:
+        cache = {}
+        root._pcmc_row_imgs = cache  # mantener las imágenes vivas
+    if mode not in cache:
+        normal = _row_image(root, c(CARD), c(ROW_LINE), ROW_INSET)
+        selected = _row_image(root, c(ACCENT), None, ROW_INSET)
+        cache[mode] = (normal, selected)
+        try:
+            st.element_create(elem, "image", normal, ("selected", selected),
+                              border=(ROW_INSET, 2, ROW_INSET, 2), sticky="nsew")
+        except tk.TclError:
+            pass  # ya existía
+    st.layout(LIST_STYLE + ".Row", [(elem, {"sticky": "nswe"})])
+    st.configure(LIST_STYLE, background=c(CARD), fieldbackground=c(CARD), foreground=c(TEXT),
+                 rowheight=38, borderwidth=0, font=(FONT, 10))
+    st.map(LIST_STYLE, background=[("selected", c(ACCENT))], foreground=[("selected", "#ffffff")])
+    st.layout(LIST_STYLE, [("Treeview.treearea", {"sticky": "nswe"})])
+    st.configure(LIST_STYLE + ".Heading", background=c(CARD2), foreground=c(MUTED), relief="flat",
+                 font=(FONT, 10, "bold"), padding=(6, 8))
+    st.map(LIST_STYLE + ".Heading", background=[("active", c(BORDER))])
+
+
+def make_tree(parent, columns, headings, widths, show="headings", anchors=None, stretch_col=None, style=None):
+    """Crea una tabla con barra de desplazamiento. Devuelve (frame, tree).
+    style=LIST_STYLE: lista con línea divisoria entre filas."""
     frame = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10)
-    tree = ttk.Treeview(frame, columns=columns, show=show, selectmode="extended")
+    tree = ttk.Treeview(frame, columns=columns, show=show, selectmode="extended", style=style or "Treeview")
     for i, col in enumerate(columns):
         tree.heading(col, text=headings[i])
         tree.column(col, width=widths[i], anchor=(anchors[i] if anchors else "w"),

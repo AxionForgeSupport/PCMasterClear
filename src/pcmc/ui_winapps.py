@@ -4,7 +4,7 @@ import customtkinter as ctk
 from . import apps as apps_mod
 from . import history, winapps
 from .i18n import _
-from .ui_common import (CARD, MUTED, TEXT, YELLOW, PageHeader, Worker, ask, button, c, font, info, make_tree,
+from .ui_common import (LIST_STYLE, CARD, MUTED, TEXT, YELLOW, PageHeader, Worker, ask, button, c, font, info, make_tree,
                         tk_text_safe)
 from .ui_leftovers import LeftoversFlow
 from .util import fmt_size
@@ -35,7 +35,8 @@ class WinAppsPage(ctk.CTkFrame):
         self.btn.pack(side="right")
         f, self.tree = make_tree(self, ("name", "pub", "ver", "size", "kind"),
                                  (_("App"), _("Editor"), _("Versión"), _("Tamaño"), _("Tipo")),
-                                 (340, 230, 140, 100, 90), anchors=("w", "w", "w", "e", "w"), stretch_col="name")
+                                 (340, 230, 140, 100, 90), anchors=("w", "w", "w", "e", "w"), stretch_col="name",
+                                 style=LIST_STYLE)
         f.pack(fill="both", expand=True)
         self.tree.tag_configure("sys", foreground=c(YELLOW))
         self.tree.bind("<Double-1>", lambda e: self.uninstall())

@@ -9,7 +9,7 @@ from . import apps as apps_mod
 from . import disk, duplicates, history, leftovers, restore, startup
 from . import i18n
 from .i18n import _, num
-from .ui_common import (ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
+from .ui_common import (LIST_STYLE, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
                         font, info, make_tree, tk_text_safe)
 from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
@@ -454,7 +454,8 @@ class AppsPage(ctk.CTkFrame):
         button(tb, "🔎 " + _("Buscar residuos"), self.find_leftovers, "ghost", width=160).pack(side="right", padx=6)
         f, self.tree = make_tree(self, ("name", "size", "pub", "ver"),
                                  (_("Programa"), _("Tamaño"), _("Editor"), _("Versión")),
-                                 (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name")
+                                 (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name",
+                                 style=LIST_STYLE)
         f.pack(fill="both", expand=True)
         self.loaded = False
 
