@@ -1,0 +1,462 @@
+"""Pantalla principal: LIMPIEZA."""
+import os
+import time
+from datetime import datetime
+from tkinter import filedialog
+
+import customtkinter as ctk
+
+from . import cleaner, history, restore
+from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, MUTED, RED, TEXT, YELLOW, Worker, ask, button,
+                        font, info, make_tree, tk_text_safe)
+from .util import disk_free, fmt_size, open_in_explorer
+
+
+class CategoryRow(ctk.CTkFrame):
+    def __init__(self, parent, cat, on_view, on_change):
+        super().__init__(parent, fg_color=CARD, corner_radius=10)
+        self.cat = cat
+        self.var = ctk.BooleanVar(value=cat.default)
+        self.grid_columnconfigure(1, weight=1)
+        self.chk = ctk.CTkCheckBox(self, text="", variable=self.var, width=24, checkbox_width=22, checkbox_height=22,
+                                   fg_color=ACCENT, hover_color=ACCENT, border_color=BORDER,
+                                   command=on_change)
+        self.chk.grid(row=0, column=0, rowspan=2, padx=(12, 4), pady=10)
+        title = cat.name + ("  ⚠" if cat.warning else "")
+        ctk.CTkLabel(self, text=title, font=font(14, "bold"), text_color=TEXT, anchor="w").grid(
+            row=0, column=1, sticky="w", pady=(8, 0))
+        self.desc = ctk.CTkLabel(self, text=cat.desc, font=font(11), text_color=MUTED, anchor="w", justify="left",
+                                 wraplength=300)
+        self.desc.grid(row=1, column=1, sticky="w", pady=(0, 8))
+        self.size = ctk.CTkLabel(self, text="—", font=font(14, "bold"), text_color=MUTED, width=150, anchor="e")
+        self.size.grid(row=0, column=2, padx=(6, 6), pady=(8, 0), sticky="e")
+        self.view = ctk.CTkButton(self, text="Ver lista", width=80, height=24, font=font(11), fg_color=CARD2,
+                                  hover_color=BORDER, command=lambda: on_view(cat))
+        self.view.grid(row=1, column=2, padx=(6, 12), pady=(0, 8), sticky="e")
+
+    def refresh(self):
+        c = self.cat
+        if not c.scanned:
+            self.size.configure(text="—", text_color=MUTED)
+            return
+        if c.id == "dism":
+            self.size.configure(text="Se mide al limpiar", text_color=YELLOW)
+        elif c.size == 0 and not c.items:
+            self.size.configure(text="0 MB, nada que limpiar", text_color=MUTED)
+        else:
+            self.size.configure(text=fmt_size(c.size), text_color=GREEN)
+        d = c.desc + (f"\n{c.note}" if c.note and c.id != "dism" else "")
+        self.desc.configure(text=d)
+
+
+def show_item_list(parent, title, groups, warnings=None, confirm_text=None):
+    """Ventana con la lista EXACTA de lo que se va a borrar.
+    groups = [(nombre, [Item])]. Si confirm_text, muestra botón de confirmar y devuelve True/False."""
+    dlg = ctk.CTkToplevel(parent)
+    dlg.title(title)
+    dlg.configure(fg_color=BG)
+    dlg.geometry("980x640")
+    dlg.transient(parent.winfo_toplevel())
+    res = {"v": False}
+    total = sum(sum(i.size for i in items) for _, items in groups)
+    count = sum(len(items) for _, items in groups)
+    ctk.CTkLabel(dlg, text=title, font=font(19, "bold"), text_color=TEXT).pack(anchor="w", padx=20, pady=(16, 2))
+    ctk.CTkLabel(dlg, text=f"{count:,} elementos".replace(",", ".") + f" · {fmt_size(total)}" +
+                 "   (haz doble clic en una categoría para ver cada archivo)",
+                 font=font(12), text_color=MUTED).pack(anchor="w", padx=20)
+    frame, tree = make_tree(dlg, ("size",), ("Tamaño",), (120, 760), show="tree headings", anchors=("e",))
+    tree.heading("#0", text="Qué se borra")
+    frame.pack(fill="both", expand=True, padx=20, pady=10)
+    lazy = {}
+    for name, items in groups:
+        nid = tree.insert("", "end", text=f"{name}  ({len(items):,} elementos)".replace(",", "."),
+                          values=(fmt_size(sum(i.size for i in items)),))
+        if items:
+            tree.insert(nid, "end", text="cargando...")
+            lazy[nid] = items
+
+    def on_open(_e=None):
+        nid = tree.focus()
+        if nid in lazy:
+            items = lazy.pop(nid)
+            tree.delete(*tree.get_children(nid))
+            for it in sorted(items, key=lambda i: i.size, reverse=True):
+                tree.insert(nid, "end", text=tk_text_safe(it.display), values=(fmt_size(it.size),))
+    tree.bind("<<TreeviewOpen>>", on_open)
+
+    agree = ctk.BooleanVar(value=not warnings)
+    bottom = ctk.CTkFrame(dlg, fg_color="transparent")
+    bottom.pack(fill="x", padx=20, pady=(0, 16))
+    if warnings:
+        wbox = ctk.CTkFrame(dlg, fg_color="#2a1d22", corner_radius=10)
+        wbox.pack(fill="x", padx=20, pady=(0, 10), before=bottom)
+        for w in warnings:
+            ctk.CTkLabel(wbox, text="⚠ " + w, font=font(12), text_color="#ffb3bd", justify="left",
+                         wraplength=900, anchor="w").pack(anchor="w", padx=14, pady=(8, 0))
+        ctk.CTkCheckBox(wbox, text="Entiendo lo anterior y quiero continuar", variable=agree, font=font(12, "bold"),
+                        fg_color=RED, hover_color=RED, command=lambda: upd()).pack(anchor="w", padx=14, pady=10)
+
+    def export():
+        p = filedialog.asksaveasfilename(parent=dlg, defaultextension=".txt", initialfile="lista_a_borrar.txt",
+                                         filetypes=[("Texto", "*.txt")])
+        if not p:
+            return
+        with open(p, "w", encoding="utf-8") as f:
+            for name, items in groups:
+                f.write(f"== {name} ({len(items)} elementos, {fmt_size(sum(i.size for i in items))})\n")
+                for it in items:
+                    f.write(f"{fmt_size(it.size):>10}  {it.display}\n")
+        info(dlg, "Lista guardada", p)
+
+    def done(v):
+        res["v"] = v
+        dlg.grab_release()
+        dlg.destroy()
+
+    button(bottom, "Guardar lista en archivo", export, "ghost", width=200).pack(side="left")
+    if confirm_text:
+        btn = button(bottom, confirm_text, lambda: done(True), "green", width=220, height=42, big=True)
+        btn.pack(side="right")
+        button(bottom, "Cancelar", lambda: done(False), "ghost", width=120, height=42).pack(side="right", padx=10)
+
+        def upd():
+            btn.configure(state="normal" if agree.get() else "disabled")
+        upd()
+    else:
+        def upd():
+            pass
+        button(bottom, "Cerrar", lambda: done(False), "ghost", width=120).pack(side="right")
+    dlg.protocol("WM_DELETE_WINDOW", lambda: done(False))
+    dlg.after(80, dlg.grab_set)
+    dlg.after(90, dlg.focus_force)
+    parent.wait_window(dlg)
+    return res["v"]
+
+
+class CleanPage(ctk.CTkFrame):
+    def __init__(self, parent, app):
+        super().__init__(parent, fg_color="transparent")
+        self.app = app
+        self.worker = Worker(self)
+        self.cats = cleaner.all_categories()
+        self.busy = False
+        self._cancel = False
+
+        # --- Encabezado: espacio total + botones grandes
+        top = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
+        top.pack(fill="x", pady=(0, 12))
+        left = ctk.CTkFrame(top, fg_color="transparent")
+        left.pack(side="left", padx=20, pady=14)
+        ctk.CTkLabel(left, text="Espacio que puedes liberar", font=font(13), text_color=MUTED).pack(anchor="w")
+        self.total = ctk.CTkLabel(left, text="Presiona «Analizar»", font=font(30, "bold"), text_color=TEXT)
+        self.total.pack(anchor="w")
+        self.free_lbl = ctk.CTkLabel(left, text=f"Libre ahora en C: {fmt_size(disk_free())}", font=font(12),
+                                     text_color=MUTED)
+        self.free_lbl.pack(anchor="w")
+        self.btn_clean = button(top, "🧹  Limpiar", self.on_clean, "green", width=190, height=56, big=True)
+        self.btn_clean.pack(side="right", padx=(8, 20), pady=14)
+        self.btn_scan = button(top, "🔍  Analizar", self.on_scan, "primary", width=190, height=56, big=True)
+        self.btn_scan.pack(side="right", padx=8, pady=14)
+
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True)
+        body.grid_columnconfigure(0, weight=3)
+        body.grid_columnconfigure(1, weight=2)
+        body.grid_rowconfigure(0, weight=1)
+
+        # --- Izquierda: categorías
+        lw = ctk.CTkFrame(body, fg_color="transparent")
+        lw.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        sel = ctk.CTkFrame(lw, fg_color="transparent")
+        sel.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(sel, text="Categorías", font=font(15, "bold"), text_color=TEXT).pack(side="left")
+        ctk.CTkButton(sel, text="Ninguna", width=70, height=24, font=font(11), fg_color=CARD2, hover_color=BORDER,
+                      command=lambda: self.select_all(False)).pack(side="right")
+        ctk.CTkButton(sel, text="Recomendadas", width=100, height=24, font=font(11), fg_color=CARD2,
+                      hover_color=BORDER, command=self.select_default).pack(side="right", padx=6)
+        self.scroll = ctk.CTkScrollableFrame(lw, fg_color="transparent")
+        self.scroll.pack(fill="both", expand=True)
+        self.rows = []
+        for c in self.cats:
+            r = CategoryRow(self.scroll, c, self.on_view, self.update_total)
+            r.pack(fill="x", pady=4, padx=(0, 6))
+            self.rows.append(r)
+
+        # --- Derecha: progreso y registro en vivo
+        rw = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
+        rw.grid(row=0, column=1, sticky="nsew")
+        self.status = ctk.CTkLabel(rw, text="Listo", font=font(15, "bold"), text_color=TEXT, anchor="w",
+                                   justify="left", wraplength=380)
+        self.status.pack(fill="x", padx=16, pady=(14, 4))
+        self.progress = ctk.CTkProgressBar(rw, progress_color=GREEN, fg_color=CARD2, height=12)
+        self.progress.set(0)
+        self.progress.pack(fill="x", padx=16, pady=(0, 8))
+        ctk.CTkLabel(rw, text="Registro en vivo", font=font(12), text_color=MUTED).pack(anchor="w", padx=16)
+        self.log_box = ctk.CTkTextbox(rw, fg_color="#15161c", text_color="#c9cbd8", font=ctk.CTkFont("Consolas", 11),
+                                      wrap="none")
+        self.log_box.pack(fill="both", expand=True, padx=12, pady=(4, 8))
+        self.log_box.configure(state="disabled")
+        brow = ctk.CTkFrame(rw, fg_color="transparent")
+        brow.pack(fill="x", padx=12, pady=(0, 12))
+        self.btn_cancel = button(brow, "Detener", self.on_cancel, "danger", width=100, height=30)
+        self.btn_logs = button(brow, "Ver registros guardados", lambda: open_in_explorer(history.LOG_DIR), "ghost",
+                               width=180, height=30)
+        self.btn_logs.pack(side="right")
+        self._log_lines = []
+        self.log("Bienvenido. Presiona «Analizar» para ver cuánto espacio puedes liberar.")
+        self.log("Nada se borra hasta que revises la lista y presiones «Limpiar».")
+
+    # ------------------------------------------------------------ utilidades
+    def _set_status(self, text):
+        self.status.configure(text=text)
+
+    def log(self, line):
+        self.log_box.configure(state="normal")
+        self.log_box.insert("end", tk_text_safe(line) + "\n")
+        lines = int(self.log_box.index("end-1c").split(".")[0])
+        if lines > 4000:
+            self.log_box.delete("1.0", f"{lines - 3000}.0")
+        self.log_box.see("end")
+        self.log_box.configure(state="disabled")
+
+    def selected(self):
+        return [r.cat for r in self.rows if r.var.get()]
+
+    def select_all(self, v):
+        for r in self.rows:
+            r.var.set(v)
+        self.update_total()
+
+    def select_default(self):
+        for r in self.rows:
+            r.var.set(r.cat.default)
+        self.update_total()
+
+    def update_total(self):
+        if not any(c.scanned for c in self.cats):
+            return
+        total = sum(c.size for c in self.selected())
+        self.total.configure(text=fmt_size(total) if total else "0 MB")
+
+    def set_busy(self, b):
+        self.busy = b
+        st = "disabled" if b else "normal"
+        self.btn_scan.configure(state=st)
+        self.btn_clean.configure(state=st if self.app.admin else "disabled")
+        for r in self.rows:
+            r.chk.configure(state=st)
+        if b:
+            self.btn_cancel.pack(side="left")
+        else:
+            self.btn_cancel.pack_forget()
+
+    def on_cancel(self):
+        self._cancel = True
+        self.status.configure(text="Deteniendo...")
+
+    # ------------------------------------------------------------ analizar
+    def on_scan(self):
+        if self.busy:
+            return
+        self.set_busy(True)
+        self._cancel = False
+        self.progress.set(0)
+        self.log("— Analizando —")
+        cats = list(self.cats)
+
+        def work():
+            seen = set()
+            for n, c in enumerate(cats):
+                if self._cancel:
+                    break
+                self.worker.post(self._set_status, f"Analizando: {c.name}...")
+                try:
+                    c.scan(seen)
+                except Exception as e:  # noqa: BLE001
+                    c.items, c.scanned, c.note = [], True, f"Error al analizar: {e}"
+                self.worker.post(self._scan_step, n + 1, len(cats), c)
+
+        self.worker.start(work, lambda _r: self._scan_done(), lambda e: self._scan_done(str(e)))
+
+    def _scan_step(self, n, total, c):
+        self.progress.set(n / total)
+        self.rows[self.cats.index(c)].refresh()
+        if c.id == "dism":
+            self.log(f"{c.name}: se medirá al limpiar")
+        else:
+            self.log(f"{c.name}: " + (fmt_size(c.size) if c.items else "0 MB, nada que limpiar"))
+        self.update_total()
+
+    def _scan_done(self, err=None):
+        self.set_busy(False)
+        self.free_lbl.configure(text=f"Libre ahora en C: {fmt_size(disk_free())}")
+        self.status.configure(text="Análisis terminado. Revisa las categorías y presiona «Limpiar»." if not err
+                              else f"Error: {err}")
+        self.log("Análisis terminado.")
+
+    def on_view(self, cat):
+        if not cat.scanned:
+            info(self, "Primero analiza", "Presiona «Analizar» para ver qué hay en esta categoría.")
+            return
+        show_item_list(self, cat.name, [(cat.name, cat.items)])
+
+    # ------------------------------------------------------------ limpiar
+    def on_clean(self):
+        if self.busy:
+            return
+        if not self.app.admin:
+            info(self, "Se necesita administrador",
+                 "Para limpiar, PC Master Clear necesita permisos de administrador (para crear el punto de "
+                 "restauración y limpiar carpetas de Windows). Cierra y vuelve a abrir el programa aceptando el aviso.")
+            return
+        cats = [c for c in self.selected() if c.scanned and c.items]
+        if not any(c.scanned for c in self.cats):
+            info(self, "Primero analiza", "Presiona «Analizar» antes de limpiar.")
+            return
+        if not cats:
+            info(self, "Nada que limpiar", "Las categorías elegidas no tienen nada que limpiar.")
+            return
+        warnings = [c.warning.replace("\n\n", " ").replace("\n", " ") for c in cats if c.warning]
+        ok = show_item_list(self, "Esto es exactamente lo que se va a borrar",
+                            [(c.name, c.items) for c in cats], warnings=warnings, confirm_text="🧹  Limpiar ahora")
+        if not ok:
+            self.log("Limpieza cancelada. No se borró nada.")
+            return
+        self.start_clean(cats)
+
+    def start_clean(self, cats, enable_protection=False):
+        self.set_busy(True)
+        self._cancel = False
+        self.progress.set(0)
+        free_before = disk_free()
+
+        def work():
+            # 1) Punto de restauración SIEMPRE antes de limpiar
+            if enable_protection:
+                self.worker.post(self.log, "Activando la Protección del sistema en C:...")
+                restore.enable_protection()
+            self.worker.post(self._set_status, "Creando punto de restauración...")
+            self.worker.post(self.log, "Creando punto de restauración del sistema (puede tardar 1-2 minutos)...")
+            ok, msg, point = restore.create_point()
+            if not ok:
+                return ("no_restore", msg)
+            pdesc = f"#{point['seq']} {point['desc']} ({point['date']:%d/%m/%Y %H:%M})" if point.get("date") else str(point["seq"])
+            self.worker.post(self.log, f"Punto de restauración creado: {pdesc}")
+            # 2) Limpiar cada categoría
+            slog = history.SessionLog("limpieza")
+            slog.write(f"Punto de restauración: {pdesc}")
+            slog.write(f"Espacio libre antes: {fmt_size(free_before)}")
+            summary = []
+            total_items = sum(len(c.items) for c in cats) or 1
+            done_items = 0
+            all_deleted, all_skipped = 0, 0
+            for c in cats:
+                if self._cancel:
+                    break
+                self.worker.post(self._set_status, f"Limpiando: {c.name}...")
+                self.worker.post(self.log, f"— {c.name} —")
+                slog.write(f"\n### {c.name}")
+                base = done_items
+                n_items = len(c.items)
+
+                def prog(i, n, base=base):
+                    if i % 25 == 0:
+                        self.worker.post(self.progress.set, min(1.0, (base + i) / total_items))
+
+                def lg(line):
+                    self.worker.post(self.log, line)
+
+                try:
+                    r = c.clean(lg, prog, lambda: self._cancel)
+                except Exception as e:  # noqa: BLE001
+                    r = cleaner.CleanResult()
+                    r.skipped.append((c.name, f"error: {e}"))
+                    self.worker.post(self.log, f"Error en {c.name}: {e}")
+                for p, s in r.deleted:
+                    slog.write(f"BORRADO  {fmt_size(s):>10}  {p}")
+                for p, why in r.skipped:
+                    slog.write(f"SALTADO  ({why})  {p}")
+                done_items = base + n_items
+                all_deleted += len(r.deleted)
+                all_skipped += len(r.skipped)
+                summary.append({"nombre": c.name, "liberado": r.freed, "borrados": len(r.deleted),
+                                "saltados": len(r.skipped)})
+            free_after = disk_free()
+            freed = sum(s["liberado"] for s in summary)
+            slog.write(f"\nEspacio libre después: {fmt_size(free_after)}")
+            slog.write(f"Total liberado: {fmt_size(freed)} · {all_deleted} borrados · {all_skipped} saltados")
+            slog.close()
+            history.add_entry("Limpieza", freed, summary, all_deleted, all_skipped, slog.path, pdesc,
+                              extra=f"Libre antes {fmt_size(free_before)}, después {fmt_size(free_after)}"
+                                    + (" · Detenida por el usuario" if self._cancel else ""))
+            return ("ok", summary, freed, free_before, free_after, slog.path, pdesc)
+
+        self.worker.start(work, self._clean_done, lambda e: self._clean_failed(str(e)))
+
+    def _clean_failed(self, err):
+        self.set_busy(False)
+        self.status.configure(text=f"Error: {err}")
+        self.log(f"Error: {err}")
+
+    def _clean_done(self, r):
+        self.set_busy(False)
+        if r[0] == "no_restore":
+            msg = r[1]
+            self.status.configure(text="No se limpió nada: no se pudo crear el punto de restauración.")
+            self.log("No se pudo crear el punto de restauración. NO se borró nada.")
+            cats = [c for c in self.selected() if c.scanned and c.items]
+            if not restore.protection_enabled():
+                if ask(self, "Protección del sistema desactivada",
+                       "Para limpiar con seguridad, PC Master Clear crea antes un punto de restauración, pero la "
+                       "«Protección del sistema» está desactivada en C:.\n\n¿Quieres activarla (usa hasta 5% del "
+                       "disco) y continuar con la limpieza?", yes="Activar y continuar"):
+                    self.start_clean(cats, enable_protection=True)
+            else:
+                info(self, "No se pudo crear el punto de restauración",
+                     "Por seguridad no se borró nada.\n\nDetalle: " + tk_text_safe(msg[-400:]))
+            return
+        _, summary, freed, fb, fa, logpath, pdesc = r
+        self.progress.set(1)
+        self.status.configure(text=f"¡Listo! Liberaste {fmt_size(freed)}")
+        self.log(f"=== Limpieza terminada: {fmt_size(freed)} liberados ===")
+        self.free_lbl.configure(text=f"Libre ahora en C: {fmt_size(fa)}")
+        self.app.refresh_history()
+        SummaryDialog(self, summary, freed, fb, fa, logpath, pdesc)
+        # Volver a analizar para que los números queden al día
+        for c in self.cats:
+            c.scanned = False
+            c.items = []
+        for row in self.rows:
+            row.refresh()
+        self.total.configure(text="Presiona «Analizar»")
+
+
+class SummaryDialog(ctk.CTkToplevel):
+    def __init__(self, parent, summary, freed, fb, fa, logpath, pdesc):
+        super().__init__(parent)
+        self.title("Resumen de la limpieza")
+        self.configure(fg_color=BG)
+        self.geometry("720x560")
+        self.transient(parent.winfo_toplevel())
+        ctk.CTkLabel(self, text="✨ Limpieza terminada", font=font(22, "bold"), text_color=TEXT).pack(
+            anchor="w", padx=22, pady=(18, 2))
+        ctk.CTkLabel(self, text=f"Espacio liberado: {fmt_size(freed)}", font=font(28, "bold"),
+                     text_color=GREEN).pack(anchor="w", padx=22)
+        ctk.CTkLabel(self, text=f"Espacio libre en C:  antes {fmt_size(fb)}  →  ahora {fmt_size(fa)}",
+                     font=font(13), text_color=MUTED).pack(anchor="w", padx=22, pady=(2, 0))
+        ctk.CTkLabel(self, text=f"Punto de restauración creado antes de limpiar: {pdesc}", font=font(12),
+                     text_color=MUTED, wraplength=660, justify="left").pack(anchor="w", padx=22, pady=(2, 8))
+        frame, tree = make_tree(self, ("cat", "freed", "del", "skip"),
+                                ("Categoría", "Liberado", "Borrados", "Saltados (en uso)"),
+                                (300, 110, 90, 130), anchors=("w", "e", "e", "e"), stretch_col="cat")
+        frame.pack(fill="both", expand=True, padx=22, pady=6)
+        for s in summary:
+            tree.insert("", "end", values=(s["nombre"], fmt_size(s["liberado"]), s["borrados"], s["saltados"]))
+        ctk.CTkLabel(self, text="Los archivos que estaban en uso se saltaron sin cerrar ningún programa. "
+                                "Todo quedó anotado en el registro.", font=font(12), text_color=MUTED,
+                     wraplength=660, justify="left").pack(anchor="w", padx=22, pady=(4, 0))
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=14)
+        button(row, "Ver registro detallado", lambda: os.startfile(logpath), "ghost", width=200).pack(side="left")
+        button(row, "Cerrar", self.destroy, "primary", width=120).pack(side="right")
+        self.after(80, self.focus_force)

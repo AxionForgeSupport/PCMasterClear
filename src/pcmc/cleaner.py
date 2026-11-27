@@ -1,0 +1,641 @@
+"""Módulo de LIMPIEZA: categorías, análisis y borrado seguro."""
+import fnmatch
+import glob
+import os
+import shutil
+import stat
+import sys
+import time
+from dataclasses import dataclass, field
+
+from . import safety
+from .util import disk_free, powershell, run
+
+SYSROOT = os.environ.get("SystemRoot", r"C:\Windows")
+SYSDRIVE = os.environ.get("SystemDrive", "C:") + "\\"
+LOCAL = os.environ.get("LOCALAPPDATA", os.path.expanduser(r"~\AppData\Local"))
+ROAMING = os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming"))
+PROGRAMDATA = os.environ.get("ProgramData", r"C:\ProgramData")
+LOCALLOW = os.path.join(os.path.dirname(LOCAL), "LocalLow")
+
+# Carpeta interna del propio programa (cuando corre como .exe). Nunca se toca.
+OWN_TEMP = getattr(sys, "_MEIPASS", None)
+
+TEMP_MIN_AGE = 60 * 60  # se saltan temporales modificados en la última hora
+
+
+@dataclass
+class Item:
+    path: str
+    size: int
+    kind: str = "file"  # file | tree | recycle | action
+    label: str = ""  # texto a mostrar (si es distinto de la ruta)
+
+    @property
+    def display(self):
+        return self.label or self.path
+
+
+@dataclass
+class CleanResult:
+    freed: int = 0
+    deleted: list = field(default_factory=list)  # (ruta, tamaño)
+    skipped: list = field(default_factory=list)  # (ruta, motivo)
+    notes: list = field(default_factory=list)
+
+
+def _reason(e: OSError) -> str:
+    w = getattr(e, "winerror", None)
+    if w == 32 or w == 33:
+        return "en uso por otro programa"
+    if w == 5 or isinstance(e, PermissionError):
+        return "acceso denegado (en uso o protegido)"
+    if w == 2 or w == 3:
+        return "ya no existe"
+    return str(e)
+
+
+def walk_files(root, min_age=0, exclude_dirs=(), patterns=None):
+    """Recorre archivos dentro de 'root' SIN seguir enlaces ni junctions."""
+    now = time.time()
+    if not os.path.isdir(root) or safety.is_reparse(root):
+        return
+    excl = [safety.norm(x) for x in exclude_dirs if x]
+    stack = [root]
+    while stack:
+        d = stack.pop()
+        try:
+            it = os.scandir(d)
+        except OSError:
+            continue
+        with it:
+            for e in it:
+                try:
+                    if safety.is_reparse(e):
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        nd = safety.norm(e.path)
+                        if any(safety.is_within(nd, x) for x in excl):
+                            continue
+                        stack.append(e.path)
+                    elif e.is_file(follow_symlinks=False):
+                        if patterns and not any(fnmatch.fnmatch(e.name.lower(), p) for p in patterns):
+                            continue
+                        st = e.stat(follow_symlinks=False)
+                        if min_age and now - st.st_mtime < min_age:
+                            continue
+                        yield e.path, st.st_size
+                except OSError:
+                    continue
+
+
+def tree_size(root):
+    total, count = 0, 0
+    for _, s in walk_files(root):
+        total += s
+        count += 1
+    return total, count
+
+
+def _remove_empty_dirs(roots):
+    """Quita carpetas vacías DENTRO de las rutas de limpieza (nunca la raíz)."""
+    for root in roots:
+        if not os.path.isdir(root) or safety.is_reparse(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+            if safety.norm(dirpath) == safety.norm(root):
+                continue
+            if OWN_TEMP and safety.is_within(dirpath, OWN_TEMP):
+                continue
+            if safety.is_reparse(dirpath) or safety.is_personal(dirpath):
+                continue
+            try:
+                os.rmdir(dirpath)  # solo funciona si está vacía
+            except OSError:
+                pass
+
+
+def delete_file(path) -> tuple[bool, str]:
+    try:
+        os.remove(path)
+        return True, ""
+    except PermissionError as e:
+        # Puede ser de solo lectura: quitamos el atributo y reintentamos una vez
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            os.remove(path)
+            return True, ""
+        except OSError:
+            return False, _reason(e)
+    except FileNotFoundError:
+        return True, "ya no existía"
+    except OSError as e:
+        return False, _reason(e)
+
+
+class Category:
+    id = ""
+    name = ""
+    desc = ""
+    default = True
+    warning = ""  # si tiene texto, se pide confirmación extra
+    min_age = 0
+    patterns = None
+
+    def __init__(self):
+        self.items: list[Item] = []
+        self.note = ""
+        self.scanned = False
+
+    # Rutas raíz donde esta categoría tiene permiso de borrar
+    def roots(self) -> list:
+        return []
+
+    def exclude_dirs(self):
+        return [OWN_TEMP] if OWN_TEMP else []
+
+    @property
+    def size(self):
+        return sum(i.size for i in self.items)
+
+    def scan(self, seen: set):
+        self.items = []
+        self.note = ""
+        for r in self.roots():
+            if os.path.isfile(r):
+                key = safety.norm(r)
+                if key in seen or safety.is_reparse(r):
+                    continue
+                seen.add(key)
+                try:
+                    self.items.append(Item(r, os.path.getsize(r)))
+                except OSError:
+                    pass
+                continue
+            for p, s in walk_files(r, self.min_age, self.exclude_dirs(), self.patterns):
+                key = safety.norm(p)
+                if key in seen:
+                    continue
+                seen.add(key)
+                self.items.append(Item(p, s))
+        self.scanned = True
+
+    def before_clean(self, log):
+        pass
+
+    def after_clean(self, log):
+        pass
+
+    def clean(self, log, progress, cancelled) -> CleanResult:
+        res = CleanResult()
+        roots = self.roots()
+        self.before_clean(log)
+        try:
+            for n, it in enumerate(self.items):
+                if cancelled():
+                    res.notes.append("Cancelado por el usuario")
+                    break
+                progress(n, len(self.items))
+                p = it.path
+                # Re-verificación de seguridad justo antes de borrar
+                if not safety.safe_for_cleaning(p, roots) or (OWN_TEMP and safety.is_within(p, OWN_TEMP)):
+                    res.skipped.append((p, "fuera de las rutas permitidas (protegido)"))
+                    continue
+                if not os.path.lexists(p):
+                    continue
+                if safety.is_reparse(p):
+                    res.skipped.append((p, "es un enlace, no se toca"))
+                    continue
+                ok, why = delete_file(p)
+                if ok:
+                    res.freed += it.size
+                    res.deleted.append((p, it.size))
+                    log(f"Borrado: {p}")
+                else:
+                    res.skipped.append((p, why))
+                    log(f"Saltado ({why}): {p}")
+            _remove_empty_dirs([r for r in roots if os.path.isdir(r)])
+        finally:
+            self.after_clean(log)
+        return res
+
+
+# ---------------------------------------------------------------- categorías
+
+class WinTemp(Category):
+    id = "win_temp"
+    name = "Archivos temporales de Windows"
+    desc = r"C:\Windows\Temp y la carpeta temporal de tu usuario (%TEMP%)."
+    min_age = TEMP_MIN_AGE
+
+    def roots(self):
+        r = [os.path.join(SYSROOT, "Temp")]
+        t = os.path.abspath(os.environ.get("TEMP", ""))
+        if t and safety.norm(t) != safety.norm(os.path.join(LOCAL, "Temp")):
+            r.append(t)
+        return r
+
+
+class AppTemp(Category):
+    id = "app_temp"
+    name = "Archivos temporales de aplicaciones"
+    desc = r"%LOCALAPPDATA%\Temp: restos que dejan los programas e instaladores."
+    min_age = TEMP_MIN_AGE
+
+    def roots(self):
+        return [os.path.join(LOCAL, "Temp")]
+
+
+class Prefetch(Category):
+    id = "prefetch"
+    name = "Prefetch"
+    desc = "Datos de arranque rápido de programas. Windows los vuelve a crear; la primera vez algunos programas abren un poco más lento."
+    default = False
+    patterns = ["*.pf"]
+
+    def roots(self):
+        return [os.path.join(SYSROOT, "Prefetch")]
+
+
+class RecycleBin(Category):
+    id = "recycle"
+    name = "Papelera de reciclaje"
+    desc = "Vacía la Papelera. Lo que está ahí ya no se podrá recuperar."
+
+    def roots(self):
+        out = []
+        for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            p = f"{letter}:\\$Recycle.Bin"
+            if os.path.isdir(p):
+                out.append(p)
+        return out
+
+    def scan(self, seen):
+        self.items = []
+        self.note = ""
+        try:
+            import pythoncom
+            import win32com.client
+            pythoncom.CoInitialize()
+            sh = win32com.client.Dispatch("Shell.Application")
+            folder = sh.NameSpace(10)
+            for item in folder.Items():
+                try:
+                    path = item.Path
+                    size = int(item.Size or 0)
+                    if item.IsFolder:
+                        size = tree_size(path)[0] if os.path.isdir(path) else size
+                    origin = folder.GetDetailsOf(item, 1) or ""
+                    label = os.path.join(origin, item.Name) if origin else item.Name
+                    self.items.append(Item(path, size, "recycle", f"{label}   [{path}]"))
+                    seen.add(safety.norm(path))
+                except Exception:
+                    continue
+        except Exception as e:  # noqa: BLE001
+            self.note = f"No se pudo leer la Papelera: {e}"
+        self.scanned = True
+
+    def clean(self, log, progress, cancelled):
+        res = CleanResult()
+        roots = self.roots()
+        for n, it in enumerate(self.items):
+            if cancelled():
+                break
+            progress(n, len(self.items))
+            p = it.path
+            if not safety.safe_for_cleaning(p, roots) or not os.path.lexists(p):
+                continue
+            try:
+                if os.path.isdir(p) and not safety.is_reparse(p):
+                    shutil.rmtree(p)
+                else:
+                    os.remove(p)
+                # El archivo $I guarda el nombre original; se borra junto al $R
+                base = os.path.basename(p)
+                if base.upper().startswith("$R"):
+                    info = os.path.join(os.path.dirname(p), "$I" + base[2:])
+                    if os.path.isfile(info):
+                        os.remove(info)
+                res.freed += it.size
+                res.deleted.append((it.display, it.size))
+                log(f"Borrado de la Papelera: {it.display}")
+            except OSError as e:
+                res.skipped.append((it.display, _reason(e)))
+                log(f"Saltado ({_reason(e)}): {it.display}")
+        return res
+
+
+def _chromium_profiles(user_data):
+    if not os.path.isdir(user_data):
+        return []
+    out = []
+    for e in os.scandir(user_data):
+        if e.is_dir(follow_symlinks=False) and os.path.isfile(os.path.join(e.path, "Preferences")):
+            out.append(e.path)
+    return out
+
+
+CHROMIUM_CACHE_DIRS = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
+                       "DawnWebGPUCache", r"Service Worker\CacheStorage", r"Service Worker\ScriptCache"]
+CHROMIUM_ROOT_CACHE = ["ShaderCache", "GrShaderCache", "GraphiteDawnCache"]
+BROWSERS = {
+    "Chrome": os.path.join(LOCAL, r"Google\Chrome\User Data"),
+    "Edge": os.path.join(LOCAL, r"Microsoft\Edge\User Data"),
+}
+
+
+def _running(names):
+    try:
+        import psutil
+        found = set()
+        for p in psutil.process_iter(["name"]):
+            n = (p.info.get("name") or "").lower()
+            if n in names:
+                found.add(names[n])
+        return sorted(found)
+    except Exception:
+        return []
+
+
+BROWSER_EXES = {"chrome.exe": "Chrome", "msedge.exe": "Edge", "firefox.exe": "Firefox"}
+
+
+class BrowserCache(Category):
+    id = "browsers"
+    name = "Caché de navegadores"
+    desc = "Caché de Chrome, Edge y Firefox. NO toca cookies, contraseñas, historial ni marcadores."
+
+    def roots(self):
+        r = []
+        for ud in BROWSERS.values():
+            for prof in _chromium_profiles(ud):
+                r += [os.path.join(prof, d) for d in CHROMIUM_CACHE_DIRS]
+            r += [os.path.join(ud, d) for d in CHROMIUM_ROOT_CACHE]
+        for prof in glob.glob(os.path.join(LOCAL, r"Mozilla\Firefox\Profiles\*")):
+            r += [os.path.join(prof, d) for d in ("cache2", "startupCache", "thumbnails", "jumpListCache")]
+        return [x for x in r if os.path.isdir(x)]
+
+    def scan(self, seen):
+        super().scan(seen)
+        run_now = _running(BROWSER_EXES)
+        if run_now:
+            self.note = "Abiertos: " + ", ".join(run_now) + ". Ciérralos para limpiar más."
+
+
+class BrowserCookies(Category):
+    id = "cookies"
+    name = "Cookies de navegadores (opcional)"
+    desc = "Borra las cookies de Chrome, Edge y Firefox: se cerrará tu sesión en las páginas web. Las contraseñas guardadas NO se tocan."
+    default = False
+    warning = ("Vas a borrar las COOKIES de tus navegadores.\n\nEsto cierra tu sesión en todas las páginas "
+               "(correo, redes sociales, bancos...) y tendrás que volver a entrar.\n"
+               "Tus contraseñas guardadas NO se borran.")
+
+    def roots(self):
+        r = []
+        for ud in BROWSERS.values():
+            for prof in _chromium_profiles(ud):
+                for f in (r"Network\Cookies", r"Network\Cookies-journal", "Cookies", "Cookies-journal"):
+                    r.append(os.path.join(prof, f))
+        for prof in glob.glob(os.path.join(ROAMING, r"Mozilla\Firefox\Profiles\*")):
+            for f in ("cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm"):
+                r.append(os.path.join(prof, f))
+        return [x for x in r if os.path.isfile(x)]
+
+    def scan(self, seen):
+        super().scan(seen)
+        run_now = _running(BROWSER_EXES)
+        if run_now:
+            self.note = "Abiertos: " + ", ".join(run_now) + ". Ciérralos antes."
+
+
+def _service_running(name):
+    try:
+        import psutil
+        return psutil.win_service_get(name).status() == "running"
+    except Exception:
+        return False
+
+
+class WindowsUpdate(Category):
+    id = "winupdate"
+    name = "Restos de Windows Update"
+    desc = r"Descargas ya instaladas en C:\Windows\SoftwareDistribution\Download. Se detiene el servicio de Windows Update mientras se limpia."
+
+    def roots(self):
+        return [os.path.join(SYSROOT, r"SoftwareDistribution\Download")]
+
+    def before_clean(self, log):
+        log("Deteniendo el servicio Windows Update (wuauserv)...")
+        run(["net", "stop", "wuauserv"], timeout=120)
+        run(["net", "stop", "bits"], timeout=120)
+
+    def after_clean(self, log):
+        log("Arrancando de nuevo el servicio Windows Update...")
+        run(["net", "start", "bits"], timeout=120)
+        code, _ = run(["net", "start", "wuauserv"], timeout=120)
+        if _service_running("wuauserv"):
+            log("Servicio Windows Update en marcha otra vez.")
+        else:
+            log(f"Aviso: no se pudo confirmar que Windows Update arrancó (código {code}). Windows lo inicia solo cuando lo necesita.")
+
+
+class WinLogs(Category):
+    id = "logs"
+    name = "Archivos de registro (logs)"
+    desc = r"Registros de Windows en C:\Windows\Logs, incluidos los registros CBS."
+    min_age = 24 * 60 * 60
+
+    def roots(self):
+        return [os.path.join(SYSROOT, "Logs")]
+
+    def exclude_dirs(self):
+        return super().exclude_dirs() + [os.path.join(SYSROOT, r"Logs\MeasuredBoot")]
+
+
+class MemoryDumps(Category):
+    id = "dumps"
+    name = "Volcados de memoria y minidumps"
+    desc = r"Archivos que Windows guarda cuando hay una pantalla azul (C:\Windows\Minidump, MEMORY.DMP)."
+
+    def roots(self):
+        r = [os.path.join(SYSROOT, "Minidump"), os.path.join(SYSROOT, "MEMORY.DMP")]
+        r += glob.glob(os.path.join(SYSROOT, "LiveKernelReports", "**", "*.dmp"), recursive=True)
+        return [x for x in r if os.path.exists(x)]
+
+
+class ThumbCache(Category):
+    id = "thumbs"
+    name = "Caché de miniaturas e iconos"
+    desc = "Miniaturas de fotos y videos e IconCache.db. Windows las vuelve a crear. Algunas están en uso por el Explorador y se saltan."
+
+    def roots(self):
+        exp = os.path.join(LOCAL, r"Microsoft\Windows\Explorer")
+        r = glob.glob(os.path.join(exp, "thumbcache_*.db")) + glob.glob(os.path.join(exp, "iconcache_*.db"))
+        r.append(os.path.join(LOCAL, "IconCache.db"))
+        return [x for x in r if os.path.isfile(x)]
+
+
+class ShaderCache(Category):
+    id = "shaders"
+    name = "Caché de sombreadores DirectX"
+    desc = "Caché de gráficos (DirectX, NVIDIA, AMD, Intel). Se vuelve a generar al jugar."
+
+    def roots(self):
+        r = [os.path.join(LOCAL, "D3DSCache"),
+             os.path.join(LOCAL, r"NVIDIA\DXCache"), os.path.join(LOCAL, r"NVIDIA\GLCache"),
+             os.path.join(LOCALLOW, r"NVIDIA\PerDriverVersion\DXCache"),
+             os.path.join(LOCAL, r"AMD\DxCache"), os.path.join(LOCAL, r"AMD\DxcCache"),
+             os.path.join(LOCAL, r"AMD\GLCache"), os.path.join(LOCAL, r"AMD\VkCache"),
+             os.path.join(LOCALLOW, r"Intel\ShaderCache")]
+        return [x for x in r if os.path.isdir(x)]
+
+
+class DeliveryOpt(Category):
+    id = "delivery"
+    name = "Optimización de entrega"
+    desc = "Archivos de actualizaciones que Windows comparte con otras PCs. Se pueden borrar sin problema."
+    roots_list = [
+        os.path.join(SYSROOT, r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"),
+        os.path.join(SYSROOT, r"SoftwareDistribution\DeliveryOptimization"),
+    ]
+
+    def roots(self):
+        return [x for x in self.roots_list if os.path.isdir(x)]
+
+    def _ask_windows(self, log):
+        log("Pidiendo a Windows que borre la caché de Optimización de entrega...")
+        powershell("Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue", timeout=300)
+
+    def clean(self, log, progress, cancelled):
+        self._ask_windows(log)
+        res = CleanResult()
+        # Lo que Windows ya borró cuenta como liberado; el resto lo borramos nosotros
+        pending = []
+        for it in self.items:
+            if os.path.lexists(it.path):
+                pending.append(it)
+            else:
+                res.freed += it.size
+                res.deleted.append((it.path, it.size))
+        self.items = pending
+        sub = Category.clean(self, log, progress, cancelled)
+        res.freed += sub.freed
+        res.deleted += sub.deleted
+        res.skipped += sub.skipped
+        return res
+
+
+class OldWindows(Category):
+    id = "oldwin"
+    name = "Instalaciones antiguas de Windows"
+    desc = r"Windows.old, $Windows.~BT y $Windows.~WS. Si los borras ya no podrás volver a la versión anterior de Windows."
+    default = False
+    warning = ("Vas a borrar la instalación ANTERIOR de Windows (Windows.old y carpetas de actualización).\n\n"
+               "Después ya NO podrás volver a la versión anterior de Windows desde Configuración.\n"
+               "Tu Windows actual y tus archivos no se tocan.")
+    folders = ["Windows.old", "$Windows.~BT", "$Windows.~WS"]
+
+    def roots(self):
+        return [os.path.join(SYSDRIVE, f) for f in self.folders if os.path.isdir(os.path.join(SYSDRIVE, f))]
+
+    def scan(self, seen):
+        self.items = []
+        self.note = ""
+        for r in self.roots():
+            if safety.is_reparse(r):
+                continue
+            size, count = tree_size(r)
+            self.items.append(Item(r, size, "tree", f"{r}   (carpeta completa: {count:,} archivos)".replace(",", ".")))
+            seen.add(safety.norm(r))
+        self.scanned = True
+
+    def clean(self, log, progress, cancelled):
+        res = CleanResult()
+        for n, it in enumerate(self.items):
+            if cancelled():
+                break
+            progress(n, len(self.items))
+            p = it.path
+            if safety.norm(os.path.dirname(p)) != safety.norm(SYSDRIVE) or \
+                    os.path.basename(p) not in self.folders or safety.is_reparse(p):
+                res.skipped.append((p, "ruta no permitida"))
+                continue
+            before = disk_free(SYSDRIVE)
+            log(f"Tomando permisos de {p} (puede tardar)...")
+            run(["icacls", p, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"], timeout=3600)
+            run(["icacls", p, "/grant", "*S-1-5-32-544:F", "/T", "/C", "/Q"], timeout=3600)
+            log(f"Borrando {p}...")
+
+            def onerr(func, path, exc):  # noqa: ARG001
+                try:
+                    os.chmod(path, stat.S_IWRITE)
+                    func(path)
+                except OSError as e:
+                    res.skipped.append((path, _reason(e)))
+
+            shutil.rmtree(p, onexc=onerr)
+            freed = max(0, disk_free(SYSDRIVE) - before)
+            if not os.path.exists(p):
+                res.freed += it.size
+                res.deleted.append((p, it.size))
+                log(f"Borrada la carpeta {p}")
+            else:
+                left, _ = tree_size(p)
+                res.freed += max(0, it.size - left)
+                res.deleted.append((p + " (parcial)", max(0, it.size - left)))
+                log(f"Borrada en parte: {p} (quedan archivos protegidos). Liberado medido: {freed} bytes")
+        return res
+
+
+class CrashReports(Category):
+    id = "crash"
+    name = "Informes de errores y bloqueos"
+    desc = "Informes que se guardan cuando un programa se cierra solo (Reporte de errores de Windows y CrashDumps)."
+
+    def roots(self):
+        wer = os.path.join(PROGRAMDATA, r"Microsoft\Windows\WER")
+        r = [os.path.join(wer, d) for d in ("ReportArchive", "ReportQueue", "Temp")]
+        lw = os.path.join(LOCAL, r"Microsoft\Windows\WER")
+        r += [os.path.join(lw, d) for d in ("ReportArchive", "ReportQueue", "Temp")]
+        r.append(os.path.join(LOCAL, "CrashDumps"))
+        return [x for x in r if os.path.isdir(x)]
+
+
+class ComponentStore(Category):
+    id = "dism"
+    name = "Limpieza del almacén de componentes (DISM)"
+    desc = "Quita versiones viejas de componentes de Windows que ya fueron reemplazadas. Puede tardar de 5 a 30 minutos."
+    default = False
+    warning = ("Se ejecutará: DISM /Online /Cleanup-Image /StartComponentCleanup\n\n"
+               "Es seguro y lo hace el propio Windows, pero puede tardar de 5 a 30 minutos. "
+               "No apagues la PC mientras tanto.")
+
+    def scan(self, seen):
+        self.items = [Item("DISM /Online /Cleanup-Image /StartComponentCleanup", 0, "action",
+                           "Acción: DISM /Online /Cleanup-Image /StartComponentCleanup (el tamaño se mide al terminar)")]
+        self.note = "El tamaño se mide al terminar"
+        self.scanned = True
+
+    def clean(self, log, progress, cancelled):
+        res = CleanResult()
+        progress(0, 1)
+        before = disk_free(SYSDRIVE)
+        log("Ejecutando DISM (puede tardar varios minutos, no cierres el programa)...")
+        exe = os.path.join(SYSROOT, r"System32\Dism.exe")
+        code, out = run([exe, "/Online", "/Cleanup-Image", "/StartComponentCleanup"], timeout=3 * 3600)
+        freed = max(0, disk_free(SYSDRIVE) - before)
+        if code == 0:
+            res.freed = freed
+            res.deleted.append(("DISM StartComponentCleanup", freed))
+            log(f"DISM terminó bien.")
+        else:
+            res.skipped.append(("DISM StartComponentCleanup", f"DISM devolvió el código {code}"))
+            log(f"DISM terminó con código {code}: {out[-300:]}")
+        return res
+
+
+def all_categories():
+    return [WinTemp(), AppTemp(), Prefetch(), RecycleBin(), BrowserCache(), BrowserCookies(),
+            WindowsUpdate(), WinLogs(), MemoryDumps(), ThumbCache(), ShaderCache(), DeliveryOpt(),
+            OldWindows(), CrashReports(), ComponentStore()]
