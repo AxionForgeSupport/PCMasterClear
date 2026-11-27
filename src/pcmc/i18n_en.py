@@ -603,4 +603,8 @@ EN = {
 
     # --- v1.0.8
     "Ruta   (clic en la casilla para desmarcar)": "Path   (click the box to uncheck)",
+
+    # --- v1.0.9
+    "Grupo / archivo   (clic en la casilla para marcar)": "Group / file   (click the box to mark)",
+    "Marca con la casilla las copias que quieras borrar.": "Check the box of the copies you want to delete.",
 }

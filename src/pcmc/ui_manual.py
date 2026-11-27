@@ -2,10 +2,10 @@
 import customtkinter as ctk
 
 from .i18n import _
-from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, font
+from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, font, icon_label
 
 SECTIONS = [
-    ("🧹", "Limpieza", [
+    ("clean", "Limpieza", [
         "Es la pantalla principal. Encuentra y borra archivos que no sirven y ocupan espacio:",
         "• Archivos temporales de Windows y de las aplicaciones\n"
         "• Prefetch (datos de arranque rápido de programas)\n"
@@ -26,44 +26,44 @@ SECTIONS = [
         "Nada se borra sin que veas antes la lista. Antes de limpiar se crea un punto de restauración, "
         "por si quieres regresar la PC a como estaba. Al terminar verás un resumen con el espacio liberado.",
     ]),
-    ("💽", "Disco", [
+    ("disk", "Disco", [
         "Muestra qué carpetas y archivos ocupan más espacio en tu disco, de mayor a menor, y los 100 archivos "
         "más grandes. Así sabes dónde se te está yendo el espacio.",
         "Puedes abrir la ubicación de un archivo o borrarlo, de uno en uno. Lo que borras se envía a la Papelera. "
         "Los archivos de Windows y de los programas instalados están bloqueados.",
     ]),
-    ("📑", "Duplicados", [
+    ("dup", "Duplicados", [
         "Busca archivos repetidos comparando su contenido (con un código llamado hash), no solo el nombre. "
         "Dos fotos con distinto nombre pero idénticas se detectan como duplicadas.",
         "Tú eliges cuáles borrar. El programa NUNCA borra todas las copias: siempre deja al menos una. "
         "«Marcar copias extra» deja la copia más antigua de cada grupo. Lo borrado va a la Papelera.",
     ]),
-    ("🚀", "Inicio", [
+    ("startup", "Inicio", [
         "Lista los programas que se abren solos al encender la PC, con su impacto en el arranque (alto, medio o "
         "bajo) y una línea que explica qué hace cada uno.",
         "Desactivar los que no usas hace que Windows arranque más rápido. No se borra nada: puedes volver a "
         "activarlos cuando quieras.",
     ]),
-    ("📦", "Apps", [
+    ("apps", "Apps", [
         "Muestra las aplicaciones instaladas, de la que más ocupa a la que menos, con un buscador.",
         "«Desinstalar» abre el desinstalador normal de Windows para ese programa. Solo tienes que seguir sus pasos.",
         "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de "
         "programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué "
         "eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.",
     ]),
-    ("🪟", "Apps de Windows", [
+    ("winapps", "Apps de Windows", [
         "Muestra las aplicaciones de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con un "
         "buscador. Las apps importantes del sistema (como la Microsoft Store o la Seguridad de Windows) no aparecen.",
         "«Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la Microsoft Store. Después "
         "se buscan sus residuos, igual que con los programas clásicos.",
     ]),
-    ("🛟", "Restauración", [
+    ("restore", "Restauración", [
         "Muestra los puntos de restauración del sistema. Con un punto puedes regresar la PC a como estaba ese día. "
         "Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva).",
         "Antes de cada limpieza el programa crea uno automáticamente. Si la «Protección del sistema» está apagada, "
         "te ofrece activarla con un clic.",
     ]),
-    ("🕘", "Historial", [
+    ("history", "Historial", [
         "Registro de cada limpieza: la fecha, lo que se borró y cuánto espacio se liberó.",
         "Con «Ver registro» abres la lista detallada de cada archivo borrado o saltado.",
     ]),
@@ -93,7 +93,7 @@ class ManualPage(ctk.CTkFrame):
         for icon, title, paras in SECTIONS:
             card = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
             card.pack(fill="x", pady=6, padx=(0, 8))
-            ctk.CTkLabel(card, text=f"{icon}  {_(title)}", font=font(19, "bold"), text_color=TEXT).pack(
+            icon_label(card, _(title), icon, 24, "accent", font=font(19, "bold"), text_color=TEXT).pack(
                 anchor="w", padx=20, pady=(14, 4))
             for p in paras:
                 p = _(p)
@@ -105,17 +105,17 @@ class ManualPage(ctk.CTkFrame):
 
         card = ctk.CTkFrame(body, fg_color=SAFE_BG, corner_radius=14, border_width=1, border_color=GREEN)
         card.pack(fill="x", pady=(10, 6), padx=(0, 8))
-        ctk.CTkLabel(card, text="🛡  " + _("Tu seguridad"), font=font(19, "bold"), text_color=GREEN).pack(
+        icon_label(card, _("Tu seguridad"), "shield", 24, "safe", font=font(19, "bold"), text_color=GREEN).pack(
             anchor="w", padx=20, pady=(14, 6))
         for rule in SAFETY:
-            ctk.CTkLabel(card, text="✔  " + _(rule), font=font(13), text_color=TEXT, justify="left", anchor="w",
-                         wraplength=860).pack(anchor="w", fill="x", padx=20, pady=3)
+            icon_label(card, _(rule), "check", 18, "safe", font=font(13), text_color=TEXT, justify="left",
+                       anchor="w", wraplength=860).pack(anchor="w", fill="x", padx=20, pady=3)
         ctk.CTkFrame(card, height=10, fg_color="transparent").pack()
 
         tip = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
         tip.pack(fill="x", pady=6, padx=(0, 8))
-        ctk.CTkLabel(tip, text="💡  " + _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."),
-                     font=font(13), text_color=MUTED, wraplength=860, justify="left").pack(anchor="w", padx=20,
+        icon_label(tip, _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."), "bulb",
+                   20, "warn", font=font(13), text_color=MUTED, wraplength=860, justify="left").pack(anchor="w", padx=20,
                                                                                           pady=14)
 
     def on_show(self):

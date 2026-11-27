@@ -4,10 +4,10 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-from . import cleaner, history, restore
+from . import cleaner, history, icons, restore
 from .i18n import _, num
 from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, LOG_BG, LOG_TEXT, MUTED, RED, TEXT, WARN_BG,
-                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, font, info, make_tree, small_button,
+                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, icon_label, font, info, make_tree, small_button,
                         tk_text_safe)
 from .util import disk_free, fmt_size, open_in_explorer, relaunch_as_admin
 
@@ -26,8 +26,12 @@ class CategoryRow(ctk.CTkFrame):
                                    fg_color=ACCENT, hover_color=ACCENT, border_color=BORDER,
                                    command=on_change)
         self.chk.grid(row=0, column=0, rowspan=2, padx=(12, 4), pady=10)
-        title = _(cat.name) + ("  ⚠" if cat.warning else "")
-        ctk.CTkLabel(self, text=title, font=font(14, "bold"), text_color=TEXT, anchor="w").grid(
+        title = _(cat.name) + ("  " if cat.warning else "")
+        self.title_lbl = ctk.CTkLabel(self, text=title, font=font(14, "bold"), text_color=TEXT, anchor="w",
+                                      justify="left", wraplength=220,
+                                      image=icons.icon("warning", 16, "warn") if cat.warning else None,
+                                      compound="right")
+        self.title_lbl.grid(
             row=0, column=1, sticky="w", pady=(8, 0))
         self.desc = ctk.CTkLabel(self, text=_(cat.desc), font=font(11), text_color=MUTED, anchor="w", justify="left",
                                  wraplength=300)
@@ -36,6 +40,16 @@ class CategoryRow(ctk.CTkFrame):
         self.size.grid(row=0, column=2, padx=(6, 6), pady=(8, 0), sticky="e")
         self.view = small_button(self, _("Ver lista"), lambda: on_view(cat))
         self.view.grid(row=1, column=2, padx=(6, 12), pady=(0, 8), sticky="e")
+        self._wrap = 0
+        self.bind("<Configure>", self._fit_text)
+
+    def _fit_text(self, event=None):
+        """Ajusta el ancho del texto al espacio real de la fila (así nada queda cortado)."""
+        w = max(140, self.winfo_width() - self.size.winfo_reqwidth() - 70)
+        if abs(w - self._wrap) > 4:
+            self._wrap = w
+            self.title_lbl.configure(wraplength=w - 24)
+            self.desc.configure(wraplength=w)
 
     def refresh(self):
         c = self.cat
@@ -53,7 +67,7 @@ class CategoryRow(ctk.CTkFrame):
         self.desc.configure(text=d)
 
 
-def show_item_list(parent, title, groups, warnings=None, confirm_text=None):
+def show_item_list(parent, title, groups, warnings=None, confirm_text=None, confirm_icon=None):
     """Ventana con la lista EXACTA de lo que se va a borrar.
     groups = [(nombre, [Item])]. Si confirm_text, muestra botón de confirmar y devuelve True/False."""
     dlg = ctk.CTkToplevel(parent)
@@ -95,7 +109,7 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None):
         wbox = ctk.CTkFrame(dlg, fg_color=WARN_BG, corner_radius=10)
         wbox.pack(fill="x", padx=20, pady=(0, 10), before=bottom)
         for w in warnings:
-            ctk.CTkLabel(wbox, text="⚠ " + w, font=font(12), text_color=WARN_TEXT, justify="left",
+            icon_label(wbox, w, "warning", 18, "danger", font=font(12), text_color=WARN_TEXT, justify="left",
                          wraplength=900, anchor="w").pack(anchor="w", padx=14, pady=(8, 0))
         ctk.CTkCheckBox(wbox, text=_("Entiendo lo anterior y quiero continuar"), variable=agree,
                         font=font(12, "bold"), text_color=TEXT, fg_color=RED, hover_color=RED,
@@ -122,7 +136,8 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None):
 
     button(bottom, _("Guardar lista en archivo"), export, "ghost", width=200).pack(side="left")
     if confirm_text:
-        btn = button(bottom, confirm_text, lambda: done(True), "green", width=220, height=42, big=True)
+        btn = button(bottom, confirm_text, lambda: done(True), "green", width=220, height=42, big=True,
+                     icon=confirm_icon)
         btn.pack(side="right")
         button(bottom, _("Cancelar"), lambda: done(False), "ghost", width=120, height=42).pack(side="right", padx=10)
 
@@ -159,9 +174,9 @@ class CleanPage(ctk.CTkFrame):
         self.total.pack(anchor="w")
         self.free_lbl = ctk.CTkLabel(left, text=self._free_text(disk_free()), font=font(12), text_color=MUTED)
         self.free_lbl.pack(anchor="w")
-        self.btn_clean = button(top, "🧹  " + _("Limpiar"), self.on_clean, "green", width=190, height=56, big=True)
+        self.btn_clean = button(top, _("Limpiar"), self.on_clean, "green", width=190, height=56, big=True, icon="broom")
         self.btn_clean.pack(side="right", padx=(8, 20), pady=14)
-        self.btn_scan = button(top, "🔍  " + _("Analizar"), self.on_scan, "primary", width=190, height=56, big=True)
+        self.btn_scan = button(top, _("Analizar"), self.on_scan, "primary", width=190, height=56, big=True, icon="search")
         self.btn_scan.pack(side="right", padx=8, pady=14)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
@@ -333,7 +348,7 @@ class CleanPage(ctk.CTkFrame):
         warnings = [_(cat.warning).replace("\n\n", " ").replace("\n", " ") for cat in cats if cat.warning]
         ok = show_item_list(self, _("Esto es exactamente lo que se va a borrar"),
                             [(_(cat.name), cat.items) for cat in cats], warnings=warnings,
-                            confirm_text="🧹  " + _("Limpiar ahora"))
+                            confirm_text=_("Limpiar ahora"), confirm_icon="broom")
         if not ok:
             self.log(_("Limpieza cancelada. No se borró nada."))
             return
@@ -501,7 +516,8 @@ class SummaryDialog(ctk.CTkToplevel):
         self.configure(fg_color=BG)
         self.geometry("720x560")
         self.transient(parent.winfo_toplevel())
-        ctk.CTkLabel(self, text="✨ " + _("Limpieza terminada"), font=font(22, "bold"), text_color=TEXT).pack(
+        icon_label(self, _("Limpieza terminada"), "sparkles", 26, "accent", font=font(22, "bold"),
+                   text_color=TEXT).pack(
             anchor="w", padx=22, pady=(18, 2))
         ctk.CTkLabel(self, text=_("Espacio liberado: {size}", size=fmt_size(freed)), font=font(28, "bold"),
                      text_color=GREEN).pack(anchor="w", padx=22)

@@ -6,6 +6,7 @@ from tkinter import ttk
 
 import customtkinter as ctk
 
+from . import icons
 from .i18n import _
 
 # Cada color es (modo claro, modo oscuro). customtkinter elige solo según el tema activo.
@@ -365,8 +366,8 @@ def confirm_risk(parent):
     """Confirmación explícita para limpiar SIN punto de restauración."""
     dlg = _dialog(parent, _("Limpiar sin punto de restauración"))
     res = {"v": False}
-    ctk.CTkLabel(dlg, text="⚠ " + _("Limpiar sin punto de restauración"), font=font(18, "bold"),
-                 text_color=RED).pack(anchor="w", padx=24, pady=(20, 6))
+    icon_label(dlg, _("Limpiar sin punto de restauración"), "warning", 22, "danger", font=font(18, "bold"),
+               text_color=RED).pack(anchor="w", padx=24, pady=(20, 6))
     ctk.CTkLabel(dlg, text=_("Sin un punto de restauración, si algo sale mal después de la limpieza NO podrás "
                              "regresar la PC a como estaba con «Restaurar sistema».\n\nLa limpieza sigue las mismas "
                              "reglas de siempre: solo borra lo que viste en la lista y nunca toca tus archivos "
@@ -410,12 +411,15 @@ class PageHeader(ctk.CTkFrame):
                      wraplength=900).pack(anchor="w", pady=(2, 0))
 
 
+ICON_COLOR = {"primary": "white", "green": "on_green", "danger": "white", "ghost": "text"}
+
+
 def small_button(parent, text, command, width=80, height=24):
     return ctk.CTkButton(parent, text=text, width=width, height=height, font=font(11), fg_color=CARD2,
                          hover_color=BORDER, text_color=TEXT, command=command)
 
 
-def button(parent, text, command, kind="primary", width=150, height=38, big=False):
+def button(parent, text, command, kind="primary", width=150, height=38, big=False, icon=None):
     colors = {
         "primary": (ACCENT, ACCENT_HOVER, "#ffffff", ("#ddd6ff", "#3b2f7a")),
         "green": (GREEN, GREEN_HOVER, ("#ffffff", "#0d0e12"), ("#c9f0e1", "#1d6b52")),
@@ -424,7 +428,16 @@ def button(parent, text, command, kind="primary", width=150, height=38, big=Fals
     }[kind]
     return ctk.CTkButton(parent, text=text, command=command, fg_color=colors[0], hover_color=colors[1],
                          width=width, height=height, corner_radius=10, text_color=colors[2],
-                         text_color_disabled=colors[3], font=font(16 if big else 13, "bold"))
+                         text_color_disabled=colors[3], font=font(16 if big else 13, "bold"),
+                         image=icons.icon(icon, 22 if big else 18, ICON_COLOR[kind]) if icon else None,
+                         compound="left")
+
+
+def icon_label(parent, text, icon, size=20, color="text", **kw):
+    """Etiqueta con icono a la izquierda (mismo estilo de iconos en toda la app)."""
+    return ctk.CTkLabel(parent, text=("  " + text) if (text and icon) else (text or ""),
+                        image=icons.icon(icon, size, color) if icon else None,
+                        compound="left", **kw)
 
 
 def tk_text_safe(s: str) -> str:

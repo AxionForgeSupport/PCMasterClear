@@ -5,7 +5,7 @@ import customtkinter as ctk
 
 from . import history, leftovers, restore
 from .i18n import _, num
-from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, font,
+from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, font, icon_label,
                         info, make_tree, tk_text_safe)
 from .util import fmt_size, relaunch_as_admin
 
@@ -23,8 +23,8 @@ class LeftoversDialog(ctk.CTkToplevel):
         self.geometry("1100x680")
         self.minsize(820, 480)
         self.transient(parent.winfo_toplevel())
-        ctk.CTkLabel(self, text="🧹 " + _("Residuos de {name}", name=tk_text_safe(app_name)), font=font(22, "bold"),
-                     text_color=TEXT).pack(anchor="w", padx=26, pady=(22, 6))
+        icon_label(self, _("Residuos de {name}", name=tk_text_safe(app_name)), "broom", 26, "accent",
+                   font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26, pady=(22, 6))
         ctk.CTkLabel(self, text=_("Estas carpetas y archivos quedaron en tu PC después de desinstalar. Desmarca lo que "
                                   "quieras conservar. Lo eliminado se envía a la Papelera de reciclaje."),
                      font=font(14), text_color=MUTED, wraplength=1040, justify="left").pack(anchor="w", padx=26,
@@ -43,7 +43,7 @@ class LeftoversDialog(ctk.CTkToplevel):
         bottom.pack(fill="x", padx=26, pady=(0, 22))
         self.total = ctk.CTkLabel(bottom, text="", font=font(15, "bold"), text_color=TEXT)
         self.total.pack(side="left")
-        self.btn = button(bottom, "🗑 " + _("Eliminar seleccionados"), self._delete, "danger", width=220, height=42)
+        self.btn = button(bottom, _("Eliminar seleccionados"), self._delete, "danger", width=220, height=42, icon="trash")
         self.btn.pack(side="right")
         button(bottom, _("Cancelar"), self._cancel, "ghost", width=120, height=42).pack(side="right", padx=10)
         self._upd()

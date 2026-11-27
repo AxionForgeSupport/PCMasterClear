@@ -3,7 +3,7 @@ import sys
 
 import customtkinter as ctk
 
-from . import i18n
+from . import i18n, icons
 from .i18n import _
 from .ui_clean import CleanPage
 from .ui_common import ACCENT, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
@@ -13,19 +13,19 @@ from .ui_settings import SettingsPage
 from .ui_winapps import WinAppsPage
 from .util import APP_NAME, APP_VERSION, is_admin, relaunch_as_admin, resource_path
 
-# (clave, icono, texto en español, pantalla)
+# (clave, icono (ver icons.py), texto en español, pantalla)
 PAGES = [
-    ("clean", "🧹", "Limpieza", CleanPage),
-    ("disk", "💽", "Disco", DiskPage),
-    ("dup", "📑", "Duplicados", DupPage),
-    ("startup", "🚀", "Inicio", StartupPage),
-    ("apps", "📦", "Apps", AppsPage),
-    ("winapps", "🪟", "Apps de Windows", WinAppsPage),
-    ("restore", "🛟", "Restauración", RestorePage),
-    ("history", "🕘", "Historial", HistoryPage),
-    ("manual", "📖", "Manual de usuario", ManualPage),
+    ("clean", "clean", "Limpieza", CleanPage),
+    ("disk", "disk", "Disco", DiskPage),
+    ("dup", "dup", "Duplicados", DupPage),
+    ("startup", "startup", "Inicio", StartupPage),
+    ("apps", "apps", "Apps", AppsPage),
+    ("winapps", "winapps", "Apps de Windows", WinAppsPage),
+    ("restore", "restore", "Restauración", RestorePage),
+    ("history", "history", "Historial", HistoryPage),
+    ("manual", "manual", "Manual de usuario", ManualPage),
 ]
-SETTINGS = ("settings", "⚙", "Configuración", SettingsPage)
+SETTINGS = ("settings", "settings", "Configuración", SettingsPage)
 
 
 def _set_icon(win):
@@ -64,7 +64,7 @@ class App(ctk.CTk):
         side.grid_propagate(False)
         side.pack_propagate(False)
         self.side = side
-        ctk.CTkLabel(side, text="✨", font=font(34)).pack(pady=(22, 0))
+        ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(24, 4))
         ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
         ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 18))
         self.nav = {}
@@ -80,7 +80,8 @@ class App(ctk.CTk):
         ctk.CTkLabel(side, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
                      font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
         if not self.admin:
-            ctk.CTkLabel(side, text="⚠ " + _("Sin administrador:\nsolo puedes ver, no limpiar"),
+            ctk.CTkLabel(side, text=_("Sin administrador:\nsolo puedes ver, no limpiar"),
+                         image=icons.icon("warning", 18, "warn"), compound="top",
                          font=font(11, "bold"), text_color=YELLOW, justify="center").pack(side="bottom", pady=4)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
@@ -89,9 +90,11 @@ class App(ctk.CTk):
         self.current = None
 
     def _nav_button(self, parent, key, icon, label):
-        return ctk.CTkButton(parent, text=f"{icon}  {_(label)}", anchor="w", height=42, corner_radius=10,
-                             font=font(14), fg_color="transparent", hover_color=CARD2, text_color=TEXT,
-                             command=lambda k=key: self.show(k))
+        b = ctk.CTkButton(parent, text="  " + _(label), anchor="w", height=42, corner_radius=10,
+                          font=font(14), fg_color="transparent", hover_color=CARD2, text_color=TEXT,
+                          image=icons.icon(icon, 20, "text"), compound="left", command=lambda k=key: self.show(k))
+        b._pcmc_icon = icon
+        return b
 
     def rebuild(self, page="clean"):
         """Vuelve a armar toda la ventana (al cambiar de idioma)."""
@@ -125,7 +128,8 @@ class App(ctk.CTk):
         self.current = key
         for k, b in self.nav.items():
             b.configure(fg_color=ACCENT if k == key else "transparent",
-                        text_color="#ffffff" if k == key else TEXT)
+                        text_color="#ffffff" if k == key else TEXT,
+                        image=icons.icon(b._pcmc_icon, 20, "white" if k == key else "text"))
         if hasattr(p, "on_show"):
             p.on_show()
 
@@ -144,7 +148,8 @@ def admin_gate() -> bool | None:
     w.resizable(False, False)
     _set_icon(w)
     w.after(300, lambda: _set_icon(w))
-    ctk.CTkLabel(w, text="✨ PC Master Clear", font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26,
+    ctk.CTkLabel(w, text="  PC Master Clear", image=icons.icon("sparkles", 28, "accent"), compound="left",
+                 font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26,
                                                                                            pady=(22, 4))
     ctk.CTkLabel(w, text=_("Se necesitan permisos de administrador"), font=font(15, "bold"), text_color=ACCENT).pack(
         anchor="w", padx=26)

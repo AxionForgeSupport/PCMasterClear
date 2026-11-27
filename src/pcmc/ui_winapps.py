@@ -28,10 +28,10 @@ class WinAppsPage(ctk.CTkFrame):
                                    fg_color=CARD, text_color=TEXT)
         self.search.pack(side="left")
         self.search.bind("<KeyRelease>", lambda e: self.fill())
-        button(tb, "↻ " + _("Actualizar"), self.load, "ghost", width=120).pack(side="left", padx=6)
+        button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
         self.status.pack(side="left", padx=10)
-        self.btn = button(tb, "🗑 " + _("Desinstalar"), self.uninstall, "danger", width=150)
+        self.btn = button(tb, _("Desinstalar"), self.uninstall, "danger", width=150, icon="trash")
         self.btn.pack(side="right")
         f, self.tree = make_tree(self, ("name", "pub", "ver", "size", "kind"),
                                  (_("App"), _("Editor"), _("Versión"), _("Tamaño"), _("Tipo")),
