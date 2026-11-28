@@ -679,6 +679,19 @@ EN = {
         "These apps are part of Windows. Some features may stop being available until you reinstall them from the Microsoft Store. Uninstall them anyway?",
     "Estas apps se pueden volver a instalar desde la Microsoft Store.": "These apps can be reinstalled from the Microsoft Store.",
     "Se desinstalan solo para tu usuario.": "They're uninstalled only for your user.",
+    # --- Manual: limpieza programada (1.0.17)
+    'Limpieza programada':
+        'Scheduled cleanup',
+    'Hace la limpieza sola, en el horario que elijas, sin abrir el programa. Se activa en Configuración → «Limpieza programada»: enciende el interruptor, elige la frecuencia y presiona «Guardar».':
+        'It cleans by itself, at the time you choose, without opening the program. Turn it on in Settings → "Scheduled cleanup": switch it on, choose the frequency and press "Save".',
+    '• Frecuencia: Diaria, Semanal (eliges el día de la semana) o Mensual (eliges el día del mes, del 1 al 28). En todos los casos eliges la hora y los minutos.\n• Categorías: solo aparecen las 18 seguras, para limpiar sin nadie delante. Marca las que quieras. Nunca se limpian solas las cookies, el archivo de hibernación, las instalaciones antiguas de Windows ni DISM.':
+        '• Frequency: Daily, Weekly (you choose the day of the week) or Monthly (you choose the day of the month, from 1 to 28). In every case you choose the hour and minutes.\n• Categories: only the 18 safe ones appear, so they can be cleaned with nobody watching. Check the ones you want. Cookies, the hibernation file, old Windows installations and DISM are never cleaned automatically.',
+    'A la hora programada el programa se abre solo, en silencio y sin ventana. Antes de borrar crea un punto de restauración, igual que la limpieza normal. Si no puede crearlo, no borra nada. Limpia solo lo que marcaste y guarda el resultado en el Historial para que lo revises después.':
+        "At the scheduled time the program opens by itself, silently and without a window. Before deleting anything it creates a restore point, just like the normal cleanup. If it can't create one, it deletes nothing. It cleans only what you checked and saves the result in the History so you can review it later.",
+    'Si el navegador está abierto, se salta su caché para no tocar archivos en uso.':
+        'If the browser is open, its cache is skipped so files in use are not touched.',
+    'La tarea solo corre con tu sesión abierta: si cierras sesión o la PC está apagada a esa hora, no se limpia. Para desactivarla, apaga el interruptor y presiona «Guardar»: la tarea de Windows se borra.':
+        'The task only runs while your session is open: if you sign out or the PC is off at that time, nothing is cleaned. To turn it off, switch it off and press "Save": the Windows task is deleted.',
     # --- v1.0.18: donación
     "Apoyar el proyecto":
         "Support the project",
