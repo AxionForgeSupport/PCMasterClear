@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.16: qué hace y cómo se usa
+# PC Master Clear 1.0.17: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
@@ -39,6 +39,16 @@ Abajo del todo en el menú, separado por una línea, está **⚙ Configuración*
 - **Mostrar aviso de permisos de administrador:** viene encendido. Si lo apagas (o marcas "No mostrar de nuevo" en el aviso al abrir), el programa ya no muestra esa explicación y Windows pide el permiso directamente. Esto no cambia la seguridad: se sigue creando el punto de restauración y siempre verás la lista antes de borrar.
 
 Los ajustes se guardan en `C:\ProgramData\PCMasterClear\configuracion.json` (o en `%LOCALAPPDATA%\PCMasterClear` si no hay permiso) y se mantienen al volver a abrir el programa.
+
+## Limpieza programada
+Sirve para que PC Master Clear limpie sola, en el horario que elijas, sin abrir el programa.
+
+- **Dónde se activa:** en **⚙ Configuración**, en la tarjeta «Limpieza programada». Enciende el interruptor, elige la frecuencia y presiona **Guardar**. Al guardar, el programa crea (o actualiza) la tarea de Windows «PC Master Clear - Limpieza programada». Si la apagas y guardas, la tarea se borra. Para programarla hace falta abrir el programa como administrador.
+- **Frecuencia:** Diaria, Semanal (eliges el día de la semana) o Mensual (eliges el día del mes, del 1 al 28). En todos los casos eliges la hora y los minutos.
+- **Categorías:** solo aparecen las 18 seguras, para limpiar sin nadie delante: temporales de Windows y de aplicaciones, Prefetch, Papelera, caché de navegadores, logs, miniaturas, caché de sombreadores, Optimización de entrega, informes de errores, caché de Steam, Discord, Spotify, Zoom, Teams, la Tienda, OneDrive, temporales de internet y caché de Office. Nunca se limpian solas las cookies, el archivo de hibernación, las instalaciones antiguas de Windows ni DISM.
+- **Qué pasa a la hora programada:** el programa se abre solo, en silencio y sin ventana. Antes de borrar crea un punto de restauración, igual que la limpieza normal; si no puede crearlo, no borra nada. Limpia solo las categorías que marcaste. Si un navegador está abierto, se salta su caché. No muestra ningún diálogo y se cierra al terminar.
+- **Historial:** el resultado queda en el Historial como «Limpieza programada», con el espacio liberado, lo borrado y lo saltado, para que lo revises después.
+- **Solo con la sesión abierta:** la tarea corre solo cuando tu sesión de Windows está iniciada. Si cierras sesión o la PC está apagada a esa hora, no se limpia.
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.

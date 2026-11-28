@@ -67,6 +67,21 @@ SECTIONS = [
         "Registro de cada limpieza: la fecha, lo que se borró y cuánto espacio se liberó.",
         "Con «Ver registro» abres la lista detallada de cada archivo borrado o saltado.",
     ]),
+    ("clock_plus", "Limpieza programada", [
+        "Hace la limpieza sola, en el horario que elijas, sin abrir el programa. Se activa en "
+        "Configuración → «Limpieza programada»: enciende el interruptor, elige la frecuencia y presiona «Guardar».",
+        "• Frecuencia: Diaria, Semanal (eliges el día de la semana) o Mensual (eliges el día del mes, del 1 al 28). "
+        "En todos los casos eliges la hora y los minutos.\n"
+        "• Categorías: solo aparecen las 18 seguras, para limpiar sin nadie delante. Marca las que quieras. "
+        "Nunca se limpian solas las cookies, el archivo de hibernación, las instalaciones antiguas de Windows "
+        "ni DISM.",
+        "A la hora programada el programa se abre solo, en silencio y sin ventana. Antes de borrar crea un punto "
+        "de restauración, igual que la limpieza normal. Si no puede crearlo, no borra nada. Limpia solo lo que "
+        "marcaste y guarda el resultado en el Historial para que lo revises después.",
+        "Si el navegador está abierto, se salta su caché para no tocar archivos en uso.",
+        "La tarea solo corre con tu sesión abierta: si cierras sesión o la PC está apagada a esa hora, no se limpia. "
+        "Para desactivarla, apaga el interruptor y presiona «Guardar»: la tarea de Windows se borra.",
+    ]),
 ]
 
 SAFETY = [
