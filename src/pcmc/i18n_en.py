@@ -649,4 +649,34 @@ EN = {
 
     # --- v1.0.14
     "No se dieron los permisos. Puedes intentarlo otra vez.": "Permission was not granted. You can try again.",
+
+    # --- v1.0.15: desinstalar varios a la vez
+    "Selecciona al menos un programa.": "Select at least one program.",
+    "Selecciona al menos una app.": "Select at least one app.",
+    "¿Desinstalar {n} programas?": "Uninstall {n} programs?",
+    "¿Desinstalar {n} apps?": "Uninstall {n} apps?",
+    "Se abrirá el desinstalador normal de cada programa, uno por uno y en este orden. Sigue sus pasos para terminar cada uno.":
+        "Each program's normal uninstaller will open, one by one and in this order. Follow its steps to finish each one.",
+    "Desinstalar todos": "Uninstall all",
+    "Desinstalando {i} de {n}: {name}...": "Uninstalling {i} of {n}: {name}...",
+    "no se pudo abrir el desinstalador ({e})": "couldn't open the uninstaller ({e})",
+    "sigue instalado (¿se canceló la desinstalación?)": "still installed (was the uninstall canceled?)",
+    "Listo: se desinstalaron {ok} de {n} programas.": "Done: {ok} of {n} programs were uninstalled.",
+    "Listo: se desinstalaron {ok} de {n} apps.": "Done: {ok} of {n} apps were uninstalled.",
+    "Se desinstalaron ({n}):": "Uninstalled ({n}):",
+    "Quedaron instalados ({n}):": "Still installed ({n}):",
+    "No se pudieron desinstalar ({n}):": "Couldn't be uninstalled ({n}):",
+    "Puede que estén abiertas o que sean necesarias para el sistema.": "They may be open or needed by the system.",
+    "Ahora se buscarán los residuos de los programas que se desinstalaron.":
+        "Now the leftovers of the uninstalled programs will be searched for.",
+    "Ahora se buscarán los residuos de las apps que se desinstalaron.":
+        "Now the leftovers of the uninstalled apps will be searched for.",
+    "Resumen de la desinstalación": "Uninstall summary",
+    "No se puede desinstalar": "Can't uninstall",
+    "Las apps seleccionadas son partes protegidas de Windows.": "The selected apps are protected parts of Windows.",
+    "Son apps de Windows": "These are Windows apps",
+    "Estas apps son parte de Windows. Algunas funciones podrían dejar de estar disponibles hasta que las vuelvas a instalar desde la Microsoft Store. ¿Desinstalarlas igual?":
+        "These apps are part of Windows. Some features may stop being available until you reinstall them from the Microsoft Store. Uninstall them anyway?",
+    "Estas apps se pueden volver a instalar desde la Microsoft Store.": "These apps can be reinstalled from the Microsoft Store.",
+    "Se desinstalan solo para tu usuario.": "They're uninstalled only for your user.",
 }

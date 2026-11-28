@@ -99,11 +99,18 @@ class LeftoversDialog(ctk.CTkToplevel):
 class LeftoversFlow:
     """Escanear → mostrar → (confirmar) → punto de restauración → eliminar → historial."""
 
-    def __init__(self, page, worker, app_name, publisher="", location="", installed=(), extra=()):
+    def __init__(self, page, worker, app_name, publisher="", location="", installed=(), extra=(), on_done=None):
         self.page = page
         self.worker = worker
         self.app_name = app_name
+        # v1.0.15: on_done(seguir) se llama al terminar el flujo (para encadenar varias apps desinstaladas)
+        self.on_done = on_done
         self.scanner = leftovers.Scanner(app_name, publisher, location, installed, extra=extra)
+
+    def _finish(self, go_on=True):
+        if self.on_done:
+            cb, self.on_done = self.on_done, None
+            cb(go_on)
 
     def set_status(self, text):
         try:
@@ -114,13 +121,15 @@ class LeftoversFlow:
     # 1) Escaneo
     def start(self):
         self.set_status(_("Buscando residuos de {name}...", name=self.app_name))
-        self.worker.start(self.scanner.scan, self._scanned, lambda e: self.set_status(_("Error: {e}", e=e)))
+        self.worker.start(self.scanner.scan, self._scanned,
+                          lambda e: (self.set_status(_("Error: {e}", e=e)), self._finish()))
 
     def _scanned(self, items):
         if not items:
             self.set_status(_("No se encontraron residuos de {name}", name=self.app_name))
             info(self.page, _("Sin residuos"), _("No se encontraron residuos de {name}", name=self.app_name))
             self.page.load()
+            self._finish()
             return
         self.set_status(_("Se encontraron {n} residuos de {name}", n=len(items), name=self.app_name))
         dlg = LeftoversDialog(self.page, self.app_name, items)
@@ -128,6 +137,7 @@ class LeftoversFlow:
         if not dlg.result:
             self.set_status(_("No se eliminó nada."))
             self.page.load()
+            self._finish()
             return
         self.chosen = dlg.result
         if not self.page.app.admin:
@@ -138,7 +148,9 @@ class LeftoversFlow:
                    yes=_("Abrir como administrador")):
                 if relaunch_as_admin():
                     self.page.app.destroy()
+                    return
             self.set_status(_("No se eliminó nada."))
+            self._finish(False)  # sin administrador no se puede borrar ninguno: no seguir preguntando
             return
         self._restore_then_delete("normal")
 
@@ -181,6 +193,7 @@ class LeftoversFlow:
             self._restore_then_delete("no_point")
         else:
             self.set_status(_("No se eliminó nada."))
+            self._finish()
 
     # 3) Eliminar y anotar
     def _delete(self, pdesc):
@@ -206,7 +219,8 @@ class LeftoversFlow:
                               extra=_("Enviado a la Papelera de reciclaje (se puede recuperar)"))
             return done, failed, freed
         self.set_status(_("Eliminando residuos..."))
-        self.worker.start(work, self._deleted)
+        self.worker.start(work, self._deleted,
+                          lambda e: (self.set_status(_("Error: {e}", e=e)), self._finish()))
 
     def _deleted(self, r):
         done, failed, freed = r
@@ -217,6 +231,7 @@ class LeftoversFlow:
         self.set_status(msg.replace("\n", " "))
         info(self.page, _("Residuos eliminados"), msg)
         self.page.load()
+        self._finish()
 
 
 def ask_app_name(parent):

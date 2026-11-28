@@ -445,6 +445,7 @@ class AppsPage(ctk.CTkFrame):
         self.app = app
         self.worker = Worker(self)
         self.apps = []
+        self.busy = False
         PageHeader(self, _("Apps"), _("Programas instalados, de mayor a menor tamaño. Puedes desinstalar el que "
                                       "elijas con su desinstalador normal de Windows.")).pack(fill="x")
         tb = _toolbar(self)
@@ -455,7 +456,8 @@ class AppsPage(ctk.CTkFrame):
         button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
         self.status.pack(side="left", padx=10)
-        button(tb, _("Desinstalar"), self.uninstall, "danger", width=150, icon="trash").pack(side="right")
+        self.btn_uninstall = button(tb, _("Desinstalar"), self.uninstall, "danger", width=150, icon="trash")
+        self.btn_uninstall.pack(side="right")
         button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=170, icon="search_file").pack(side="right", padx=6)
         f, self.tree = make_tree(self, ("name", "size", "pub", "ver"),
                                  (_("Programa"), _("Tamaño"), _("Editor"), _("Versión")),
@@ -505,40 +507,108 @@ class AppsPage(ctk.CTkFrame):
             self.tree.insert("", "end", iid=str(i), values=(tk_text_safe(a.name), fmt_size(a.size) if a.size else "—",
                                                             tk_text_safe(a.publisher), a.version))
 
+    @staticmethod
+    def _is_installed(a, installed):
+        return any(x.key == a.key and x.name == a.name for x in installed)
+
     def uninstall(self):
+        """v1.0.15: desinstala TODOS los programas seleccionados (Ctrl+clic / Mayús+clic), uno por uno."""
+        if self.busy:
+            return
         sel = self.tree.selection()
-        if len(sel) != 1:
-            info(self, _("Elige un programa"), _("Selecciona un solo programa de la lista."))
+        if not sel:
+            info(self, _("Elige un programa"), _("Selecciona al menos un programa."))
             return
-        a = self.apps[int(sel[0])]
-        if not ask(self, _("¿Desinstalar?"), f"{a.name}\n{a.publisher}\n\n" +
-                   _("Se abrirá el desinstalador normal de este programa. Sigue sus pasos para terminar."),
-                   yes=_("Abrir desinstalador"), danger=True):
+        chosen = [self.apps[int(s)] for s in sel]
+        if len(chosen) == 1:
+            a = chosen[0]
+            msg_title = _("¿Desinstalar?")
+            msg = f"{a.name}\n{a.publisher}\n\n" + _("Se abrirá el desinstalador normal de este programa. Sigue sus "
+                                                      "pasos para terminar.")
+            yes = _("Abrir desinstalador")
+        else:
+            msg_title = _("¿Desinstalar {n} programas?", n=len(chosen))
+            msg = "\n".join("• " + a.name for a in chosen) + "\n\n" + \
+                _("Se abrirá el desinstalador normal de cada programa, uno por uno y en este orden. Sigue sus pasos "
+                  "para terminar cada uno.")
+            yes = _("Desinstalar todos")
+        if not ask(self, msg_title, msg, yes=yes, danger=True):
             return
+        self.busy = True
+        self.btn_uninstall.configure(state="disabled")
+        self._queue = chosen
+        self._removed, self._kept = [], []
+        self._last_installed = self.apps
+        self._uninstall_next(0)
+
+    def _uninstall_next(self, i):
+        """Abre el desinstalador del programa i, espera a que se cierre y pasa al siguiente."""
+        if i >= len(self._queue):
+            self._uninstall_finished()
+            return
+        a, n = self._queue[i], len(self._queue)
+        if n > 1:
+            self.status.configure(text=_("Desinstalando {i} de {n}: {name}...", i=i + 1, n=n, name=a.name))
         try:
             proc = apps_mod.uninstall(a)
         except Exception as e:  # noqa: BLE001
-            info(self, _("No se pudo abrir el desinstalador"), str(e))
+            self._kept.append((a, _("no se pudo abrir el desinstalador ({e})", e=e)))
+            if n == 1:
+                info(self, _("No se pudo abrir el desinstalador"), str(e))
+            self._uninstall_next(i + 1)
             return
-        self.status.configure(text=_("Esperando a que termine el desinstalador de {name}...", name=a.name))
+        if n == 1:
+            self.status.configure(text=_("Esperando a que termine el desinstalador de {name}...", name=a.name))
 
         def wait():
-            def still():
-                return any(x.key == a.key and x.name == a.name for x in apps_mod.list_apps())
-            leftovers.wait_for_uninstaller(proc, still_installed=still)
+            leftovers.wait_for_uninstaller(proc, still_installed=lambda: self._is_installed(a, apps_mod.list_apps()))
             return apps_mod.list_apps()
-        self.worker.start(wait, lambda now: self._after_uninstall(a, now))
 
-    def _after_uninstall(self, a, now_installed):
-        """Cuando el desinstalador se cierra: si la app ya no está, buscar sus residuos."""
-        self.apps = now_installed
-        self.fill()
-        still = any(x.key == a.key and x.name == a.name for x in now_installed)
-        if still:
-            self.status.configure(text=_("{name} sigue instalada (¿se canceló la desinstalación?). No se buscaron "
-                                         "residuos.", name=a.name))
+        def done(now):
+            self._last_installed = now
+            self.apps = now
+            self.fill()
+            if self._is_installed(a, now):
+                self._kept.append((a, _("sigue instalado (¿se canceló la desinstalación?)")))
+            else:
+                self._removed.append(a)
+            self._uninstall_next(i + 1)
+
+        def failed(e):
+            self._kept.append((a, str(e)))
+            self._uninstall_next(i + 1)
+        self.worker.start(wait, done, failed)
+
+    def _uninstall_finished(self):
+        """Resumen y luego búsqueda de residuos de los que SÍ se desinstalaron (uno tras otro)."""
+        removed, kept, n = self._removed, self._kept, len(self._queue)
+        if n == 1:
+            if kept:
+                self.status.configure(text=_("{name} sigue instalada (¿se canceló la desinstalación?). No se buscaron "
+                                             "residuos.", name=kept[0][0].name))
+        else:
+            self.status.configure(text=_("Listo: se desinstalaron {ok} de {n} programas.", ok=len(removed), n=n))
+            parts = []
+            if removed:
+                parts.append(_("Se desinstalaron ({n}):", n=len(removed)) + "\n" +
+                             "\n".join("• " + a.name for a in removed))
+            if kept:
+                parts.append(_("Quedaron instalados ({n}):", n=len(kept)) + "\n" +
+                             "\n".join(f"• {a.name}: {why}" for a, why in kept))
+            if removed:
+                parts.append(_("Ahora se buscarán los residuos de los programas que se desinstalaron."))
+            info(self, _("Resumen de la desinstalación"), "\n\n".join(parts))
+        self._leftovers_chain(removed, self._last_installed, 0)
+
+    def _leftovers_chain(self, removed, installed, k):
+        if k >= len(removed):
+            self.busy = False
+            self.btn_uninstall.configure(state="normal")
             return
-        LeftoversFlow(self, self.worker, a.name, a.publisher, a.location, now_installed).start()
+        a = removed[k]
+        LeftoversFlow(self, self.worker, a.name, a.publisher, a.location, installed,
+                      on_done=lambda go_on: self._leftovers_chain(removed, installed,
+                                                                  k + 1 if go_on else len(removed))).start()
 
     def find_leftovers(self):
         """Buscar residuos de una app que ya se desinstaló antes (sin usar este programa)."""
