@@ -78,7 +78,7 @@ class App(ctk.CTk):
         self.nav[key] = self._nav_button(side, key, icon, label)
         self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(3, 14))
         # Donar: no es una pantalla (no va en self.nav), solo abre el enlace en el navegador
-        self.donate_btn = self._nav_button(side, "donate", "heart", "Donar")
+        self.donate_btn = self._nav_button(side, "donate", "heart", "Donar para el cafecito")
         self.donate_btn.configure(command=lambda: webbrowser.open(DONATE_URL))
         self.donate_btn.pack(side="bottom", fill="x", padx=12, pady=(4, 3))
         ctk.CTkFrame(side, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16, pady=(6, 4))

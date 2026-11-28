@@ -84,7 +84,7 @@ SECTIONS = [
     ]),
     ("globe", "Donar", [
         "PC Master Clear es gratis y todas sus funciones están disponibles sin pagar.",
-        "Si quieres apoyar el proyecto, en Configuración → «Apoyar el proyecto» está el botón «Donar con PayPal». Solo abre la página de PayPal en tu navegador.",
+        "Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal. El botón «Donar para el cafecito» está en el menú lateral, siempre visible, y también en Configuración → «Apoyar el proyecto». Solo abre la página de PayPal en tu navegador.",
         "La donación es voluntaria: el programa funciona igual si no donas.",
     ]),
 ]

@@ -695,16 +695,18 @@ EN = {
     # --- v1.0.18: donación
     "Apoyar el proyecto":
         "Support the project",
-    "El programa es gratis. Si quieres apoyar el proyecto, puedes donar por PayPal.":
-        "The program is free. If you'd like to support the project, you can donate via PayPal.",
-    "Donar con PayPal":
-        "Donate with PayPal",
+    "El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal.":
+        "The program is free. If you'd like to support the project, you can buy me a coffee via PayPal.",
+    "Donar para el cafecito":
+        "Donate for a coffee",
+    "Donar un cafecito":
+        "Donate a coffee",
     "Donar":
         "Donate",
     "PC Master Clear es gratis y todas sus funciones están disponibles sin pagar.":
         "PC Master Clear is free, and all its features are available without paying.",
-    "Si quieres apoyar el proyecto, en Configuración → «Apoyar el proyecto» está el botón «Donar con PayPal». Solo abre la página de PayPal en tu navegador.":
-        "If you'd like to support the project, the “Donate with PayPal” button is in Settings → “Support the project”. It only opens the PayPal page in your browser.",
+    "Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal. El botón «Donar para el cafecito» está en el menú lateral, siempre visible, y también en Configuración → «Apoyar el proyecto». Solo abre la página de PayPal en tu navegador.":
+        "If you'd like to support the project, you can buy me a coffee via PayPal. The “Donate for a coffee” button is in the side menu, always visible, and also in Settings → “Support the project”. It only opens the PayPal page in your browser.",
     "La donación es voluntaria: el programa funciona igual si no donas.":
         "Donating is voluntary: the program works the same if you don't donate.",
 }

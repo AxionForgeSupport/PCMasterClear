@@ -74,8 +74,8 @@ class SettingsPage(ctk.CTkFrame):
 
         # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
         card = self._card(_("Apoyar el proyecto"),
-                          _("El programa es gratis. Si quieres apoyar el proyecto, puedes donar por PayPal."), "globe")
-        button(card, _("Donar con PayPal"), self.on_donate, "primary", width=200, height=38).pack(
+                          _("El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal."), "globe")
+        button(card, _("Donar para el cafecito"), self.on_donate, "primary", width=200, height=38).pack(
             anchor="w", padx=20, pady=(4, 18))
 
     def on_donate(self):
