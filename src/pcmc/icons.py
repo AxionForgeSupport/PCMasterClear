@@ -378,6 +378,16 @@ def d_search_file(p):        # Buscar residuos: documento con lupa
     p.line((17.8, 17.8), (21, 21))
 
 
+def d_heart(p):              # Donar: corazón
+    pts = []
+    for i in range(48):
+        t = 2 * math.pi * i / 48
+        x = 16 * math.sin(t) ** 3
+        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        pts.append((12 + x * 0.56, 11.2 - y * 0.56))
+    p.line(*pts, closed=True)
+
+
 DRAW = {
     "clean": d_sparkles, "sparkles": d_sparkles, "broom": d_broom, "disk": d_disk, "dup": d_copies,
     "startup": d_power, "apps": d_grid, "winapps": d_window, "restore": d_restore, "history": d_history,
@@ -391,7 +401,7 @@ DRAW.update({
     "clean": d_broom, "broom": d_broom, "disk": d_hdd, "dup": d_docs, "startup": d_power, "apps": d_grid,
     "winapps": d_window, "restore": d_restore, "history": d_history, "manual": d_book, "settings": d_gear,
     "folder": d_folder_open, "folder_plus": d_folder_plus, "clock_plus": d_clock_plus,
-    "search_file": d_search_file, "trash": d_uninstall,
+    "search_file": d_search_file, "trash": d_uninstall, "heart": d_heart,
 })
 
 _cache = {}

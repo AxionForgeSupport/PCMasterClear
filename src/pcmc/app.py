@@ -1,5 +1,6 @@
 """Ventana principal de PC Master Clear."""
 import sys
+import webbrowser
 
 import customtkinter as ctk
 
@@ -9,7 +10,7 @@ from .ui_clean import CleanPage
 from .ui_common import ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
-from .ui_settings import SettingsPage
+from .ui_settings import DONATE_URL, SettingsPage
 from .ui_winapps import WinAppsPage
 from .util import APP_NAME, APP_VERSION, is_admin, relaunch_as_admin, resource_path
 
@@ -64,9 +65,9 @@ class App(ctk.CTk):
         side.grid_propagate(False)
         side.pack_propagate(False)
         self.side = side
-        ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(24, 4))
+        ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(10, 2))
         ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
-        ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 18))
+        ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 6))
         self.nav = {}
         for key, icon, label, _cls in PAGES:
             self.nav[key] = self._nav_button(side, key, icon, label)
@@ -75,7 +76,11 @@ class App(ctk.CTk):
         # Abajo del todo: Configuración, separada por una línea
         key, icon, label, _cls = SETTINGS
         self.nav[key] = self._nav_button(side, key, icon, label)
-        self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(4, 14))
+        self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(3, 14))
+        # Donar: no es una pantalla (no va en self.nav), solo abre el enlace en el navegador
+        self.donate_btn = self._nav_button(side, "donate", "heart", "Donar")
+        self.donate_btn.configure(command=lambda: webbrowser.open(DONATE_URL))
+        self.donate_btn.pack(side="bottom", fill="x", padx=12, pady=(4, 3))
         ctk.CTkFrame(side, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16, pady=(6, 4))
         ctk.CTkLabel(side, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
                      font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
