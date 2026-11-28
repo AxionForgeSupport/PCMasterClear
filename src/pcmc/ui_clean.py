@@ -44,12 +44,15 @@ class CategoryRow(ctk.CTkFrame):
         self.bind("<Configure>", self._fit_text)
 
     def _fit_text(self, event=None):
-        """Ajusta el ancho del texto al espacio real de la fila (así nada queda cortado)."""
-        w = max(140, self.winfo_width() - self.size.winfo_reqwidth() - 70)
-        if abs(w - self._wrap) > 4:
-            self._wrap = w
-            self.title_lbl.configure(wraplength=w - 24)
-            self.desc.configure(wraplength=w)
+        """Ajusta el ancho del texto al espacio real de la fila (así nada queda cortado).
+        Solo depende del ANCHO de la fila: así cambiar un texto no provoca una cadena de redibujos."""
+        width = self.winfo_width()
+        if abs(width - self._wrap) <= 4:
+            return
+        self._wrap = width
+        w = max(140, width - 150 - 76)  # 150 = columna del tamaño (ancho fijo)
+        self.title_lbl.configure(wraplength=w - 24)
+        self.desc.configure(wraplength=w)
 
     def refresh(self):
         c = self.cat
@@ -181,8 +184,10 @@ class CleanPage(ctk.CTkFrame):
 
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True)
-        body.grid_columnconfigure(0, weight=3)
-        body.grid_columnconfigure(1, weight=2)
+        # "uniform": el ancho de las columnas depende solo de la proporción 3:2, no del texto que muestran.
+        # Antes, cada cambio del estado ("Analizando: …") movía las columnas y redibujaba las 25 categorías.
+        body.grid_columnconfigure(0, weight=3, uniform="cuerpo")
+        body.grid_columnconfigure(1, weight=2, uniform="cuerpo")
         body.grid_rowconfigure(0, weight=1)
 
         # --- Izquierda: categorías

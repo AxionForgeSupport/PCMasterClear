@@ -63,8 +63,12 @@ def walk_files(root, min_age=0, exclude_dirs=(), patterns=None):
         return
     excl = [safety.norm(x) for x in exclude_dirs if x]
     stack = [root]
+    n = 0
     while stack:
         d = stack.pop()
+        n += 1
+        if n % 20 == 0:
+            time.sleep(0.002)  # cede el turno a la ventana para que nunca se trabe durante el análisis
         try:
             it = os.scandir(d)
         except OSError:
@@ -636,7 +640,228 @@ class ComponentStore(Category):
         return res
 
 
+# ============================================================== v1.0.13: limpieza profunda de programas
+# Cada categoría borra SOLO carpetas de caché/temporales conocidas. Nunca juegos, partidas guardadas,
+# mensajes, cuentas, contraseñas, grabaciones ni música descargada para escuchar sin conexión.
+
+def _existing(paths):
+    return [x for x in paths if x and os.path.isdir(x)]
+
+
+def _chromium_cache(base):
+    """Subcarpetas de caché de una app hecha con Chromium/Electron (nunca Local Storage ni cookies)."""
+    return [os.path.join(base, d) for d in ("Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache",
+                                            "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "ShaderCache",
+                                            r"Service Worker\CacheStorage", r"Service Worker\ScriptCache")]
+
+
+class _AppCache(Category):
+    """Caché de un programa: solo rutas de caché; avisa si el programa está abierto."""
+    exes = {}
+
+    def scan(self, seen):
+        super().scan(seen)
+        run_now = _running(self.exes)
+        if run_now and self.items:
+            self.note = _("Abiertos: {apps}. Ciérralos para limpiar más.", apps=", ".join(run_now))
+
+
+def _steam_dir():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            return os.path.normpath(winreg.QueryValueEx(k, "SteamPath")[0])
+    except OSError:
+        pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        d = os.path.join(pf86, "Steam")
+        return d if os.path.isdir(d) else ""
+
+
+class SteamCache(_AppCache):
+    id = "steam"
+    name = "Caché de Steam"
+    desc = "Caché web y temporales del cliente de Steam, registros y volcados de errores. Nunca toca los juegos instalados ni las partidas guardadas."
+    exes = {"steam.exe": "Steam", "steamwebhelper.exe": "Steam"}
+
+    def roots(self):
+        st = _steam_dir()
+        r = []
+        if st:
+            # Nunca steamapps (juegos) ni userdata (partidas y ajustes)
+            r += [os.path.join(st, r"appcache\httpcache"), os.path.join(st, "logs"), os.path.join(st, "dumps")]
+        hc = os.path.join(LOCAL, r"Steam\htmlcache")
+        r += _chromium_cache(hc) + _chromium_cache(os.path.join(hc, "Default"))
+        return _existing(r)
+
+
+class DiscordCache(_AppCache):
+    id = "discord"
+    name = "Caché de Discord"
+    desc = "Imágenes, archivos temporales y datos en caché de Discord. Nunca toca los mensajes ni la cuenta (no se cierra la sesión)."
+    exes = {"discord.exe": "Discord", "discordptb.exe": "Discord PTB", "discordcanary.exe": "Discord Canary"}
+
+    def roots(self):
+        r = []
+        for app in ("discord", "discordptb", "discordcanary"):
+            r += _chromium_cache(os.path.join(ROAMING, app))
+        return _existing(r)
+
+
+class SpotifyCache(_AppCache):
+    id = "spotify"
+    name = "Caché de Spotify"
+    desc = "Música y datos temporales que Spotify guarda al reproducir. Nunca toca la música descargada para escuchar sin conexión ni la cuenta."
+    exes = {"spotify.exe": "Spotify"}
+
+    def roots(self):
+        bases = [os.path.join(LOCAL, "Spotify")]
+        bases += glob.glob(os.path.join(LOCAL, "Packages", "SpotifyAB.SpotifyMusic_*", "LocalCache", "Spotify"))
+        r = []
+        for b in bases:
+            # "Data" es la caché de reproducción; las descargas sin conexión van en "Storage" y no se tocan
+            r.append(os.path.join(b, "Data"))
+            r += _chromium_cache(os.path.join(b, "Browser"))
+            r += _chromium_cache(os.path.join(b, "Default"))
+        return _existing(r)
+
+
+class ZoomCache(_AppCache):
+    id = "zoom"
+    name = "Caché de Zoom"
+    desc = "Archivos temporales y registros de Zoom. Nunca toca las grabaciones guardadas."
+    exes = {"zoom.exe": "Zoom"}
+
+    def roots(self):
+        z = os.path.join(ROAMING, "Zoom")
+        r = [os.path.join(z, "logs"), os.path.join(z, "Temp"), os.path.join(z, r"data\WebviewCache"),
+             os.path.join(z, r"data\WebviewCacheX86"), os.path.join(z, r"data\WebviewCacheX64")]
+        return _existing(r)
+
+
+class TeamsCache(_AppCache):
+    id = "teams"
+    name = "Caché de Microsoft Teams"
+    desc = "Archivos temporales y datos en caché de Teams (clásico y nuevo). Nunca toca los archivos ni los chats."
+    exes = {"teams.exe": "Teams", "ms-teams.exe": "Teams"}
+
+    def roots(self):
+        old = os.path.join(ROAMING, r"Microsoft\Teams")
+        r = _chromium_cache(old) + [os.path.join(old, "tmp")]
+        for pkg in glob.glob(os.path.join(LOCAL, "Packages", "MSTeams_*")):
+            web = os.path.join(pkg, r"LocalCache\Microsoft\MSTeams\EBWebView")
+            r += _chromium_cache(web) + _chromium_cache(os.path.join(web, "Default"))
+        return _existing(r)
+
+
+class Hibernation(Category):
+    id = "hiberfil"
+    name = "Archivo de hibernación"
+    desc = r"C:\hiberfil.sys: el archivo que Windows usa para hibernar. Al borrarlo se DESACTIVA la hibernación."
+    default = False
+    warning = ("Vas a borrar el archivo de hibernación (hiberfil.sys).\n\nPara eso se DESACTIVA la hibernación de "
+               "Windows: el equipo ya no podrá hibernar (y el «Inicio rápido» también se apaga). Puedes volver a "
+               "activarla con el comando «powercfg /hibernate on».")
+    path = os.path.join(SYSDRIVE, "hiberfil.sys")
+
+    def roots(self):
+        return [self.path]
+
+    def scan(self, seen):
+        self.items = []
+        self.note = ""
+        size = 0
+        try:
+            for e in os.scandir(SYSDRIVE):
+                if e.name.lower() == "hiberfil.sys":
+                    size = e.stat(follow_symlinks=False).st_size
+                    self.items.append(Item(e.path, size, "file", e.path + "   " + _("(se desactiva la hibernación)")))
+                    break
+        except OSError:
+            pass
+        self.scanned = True
+
+    def clean(self, log, progress, cancelled):
+        res = CleanResult()
+        if not self.items:
+            return res
+        progress(0, 1)
+        log(_("Desactivando la hibernación (powercfg /hibernate off)..."))
+        exe = os.path.join(SYSROOT, r"System32\powercfg.exe")
+        code, out = run([exe, "/hibernate", "off"], timeout=120)
+        gone = not any(e.name.lower() == "hiberfil.sys" for e in os.scandir(SYSDRIVE))
+        it = self.items[0]
+        if gone:
+            res.freed = it.size
+            res.deleted.append((it.path, it.size))
+            log(_("Hibernación desactivada y archivo borrado: {p}", p=it.path))
+        else:
+            res.skipped.append((it.path, _("Windows no quitó el archivo (código {code})", code=code)))
+            log(_("No se pudo desactivar la hibernación (código {code}).", code=code))
+        return res
+
+
+class StoreCache(Category):
+    id = "storecache"
+    name = "Caché de la Tienda de Windows"
+    desc = "Caché de la Microsoft Store (lo mismo que hace WSReset). Nunca toca las apps instaladas."
+
+    def roots(self):
+        r = []
+        for pkg in glob.glob(os.path.join(LOCAL, "Packages", "Microsoft.WindowsStore_*")):
+            r += [os.path.join(pkg, "LocalCache"), os.path.join(pkg, r"AC\INetCache"), os.path.join(pkg, "TempState")]
+        return _existing(r)
+
+
+class OneDriveCache(Category):
+    id = "onedrive"
+    name = "Caché de OneDrive"
+    desc = "Registros y archivos temporales de la app de OneDrive. Nunca toca tus archivos (siguen en la nube y en tu carpeta OneDrive)."
+
+    def roots(self):
+        od = os.path.join(LOCAL, r"Microsoft\OneDrive")
+        r = [os.path.join(od, "logs"), os.path.join(od, r"setup\logs")]
+        r += _chromium_cache(os.path.join(od, r"EBWebView\Default"))
+        return _existing(r)
+
+
+class InternetTemp(Category):
+    id = "inetcache"
+    name = "Archivos temporales de internet"
+    desc = r"Caché de internet de Windows (INetCache). Nunca toca contraseñas, cookies ni favoritos."
+
+    def roots(self):
+        return _existing([os.path.join(LOCAL, r"Microsoft\Windows\INetCache")])
+
+
+class OfficeCache(Category):
+    id = "office"
+    name = "Caché de Office"
+    desc = "Caché de complementos, servicios web y registros de Microsoft Office. Nunca toca tus documentos (por seguridad tampoco la caché de documentos en la nube con cambios sin subir)."
+
+    def _webviews(self):
+        off = os.path.join(LOCAL, r"Microsoft\Office")
+        return glob.glob(os.path.join(off, "1*.0", "Wef", "webview2"))
+
+    def roots(self):
+        off = os.path.join(LOCAL, r"Microsoft\Office")
+        r = []
+        for ver in glob.glob(os.path.join(off, "1*.0")):
+            # Wef: todo menos "webview2", que guarda la sesión de los complementos (Login Data, cookies)
+            wef = os.path.join(ver, "Wef")
+            if os.path.isdir(wef):
+                r += [e.path for e in os.scandir(wef) if e.name.lower() != "webview2"]
+            r += [os.path.join(ver, "WebServiceCache"), os.path.join(ver, "Floodgate")]
+        # De los perfiles web de los complementos, solo sus carpetas de caché
+        for wv in self._webviews():
+            for prof in glob.glob(os.path.join(wv, "*", "*", "EBWebView")):
+                r += _chromium_cache(prof) + _chromium_cache(os.path.join(prof, "Default"))
+        r += [os.path.join(off, "OTele"), os.path.join(off, "SolutionPackages")]
+        r.append(os.path.join(LOCAL, r"Microsoft\Windows\INetCache\Content.MSO"))
+        return [x for x in r if x and os.path.exists(x)]
+
+
 def all_categories():
-    return [WinTemp(), AppTemp(), Prefetch(), RecycleBin(), BrowserCache(), BrowserCookies(),
-            WindowsUpdate(), WinLogs(), MemoryDumps(), ThumbCache(), ShaderCache(), DeliveryOpt(),
-            OldWindows(), CrashReports(), ComponentStore()]
+    return [WinTemp(), AppTemp(), InternetTemp(), Prefetch(), RecycleBin(), BrowserCache(), BrowserCookies(),
+            SteamCache(), DiscordCache(), SpotifyCache(), ZoomCache(), TeamsCache(), OfficeCache(), OneDriveCache(),
+            StoreCache(), WindowsUpdate(), WinLogs(), MemoryDumps(), ThumbCache(), ShaderCache(), DeliveryOpt(),
+            Hibernation(), OldWindows(), CrashReports(), ComponentStore()]

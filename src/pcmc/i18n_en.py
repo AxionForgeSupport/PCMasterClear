@@ -607,4 +607,43 @@ EN = {
     # --- v1.0.9
     "Grupo / archivo   (clic en la casilla para marcar)": "Group / file   (click the box to mark)",
     "Marca con la casilla las copias que quieras borrar.": "Check the box of the copies you want to delete.",
+
+    # --- v1.0.13: limpieza profunda de programas
+    "Caché de Steam": "Steam cache",
+    "Caché web y temporales del cliente de Steam, registros y volcados de errores. Nunca toca los juegos instalados ni las partidas guardadas.":
+        "Steam client web cache and temporary files, logs and crash dumps. Never touches installed games or saved games.",
+    "Caché de Discord": "Discord cache",
+    "Imágenes, archivos temporales y datos en caché de Discord. Nunca toca los mensajes ni la cuenta (no se cierra la sesión).":
+        "Discord's cached images, temporary files and data. Never touches your messages or account (you stay signed in).",
+    "Caché de Spotify": "Spotify cache",
+    "Música y datos temporales que Spotify guarda al reproducir. Nunca toca la música descargada para escuchar sin conexión ni la cuenta.":
+        "Music and temporary data Spotify keeps while playing. Never touches music downloaded for offline listening or your account.",
+    "Caché de Zoom": "Zoom cache",
+    "Archivos temporales y registros de Zoom. Nunca toca las grabaciones guardadas.":
+        "Zoom temporary files and logs. Never touches saved recordings.",
+    "Caché de Microsoft Teams": "Microsoft Teams cache",
+    "Archivos temporales y datos en caché de Teams (clásico y nuevo). Nunca toca los archivos ni los chats.":
+        "Teams temporary files and cached data (classic and new). Never touches your files or chats.",
+    "Archivo de hibernación": "Hibernation file",
+    "C:\\hiberfil.sys: el archivo que Windows usa para hibernar. Al borrarlo se DESACTIVA la hibernación.":
+        "C:\\hiberfil.sys: the file Windows uses to hibernate. Deleting it TURNS OFF hibernation.",
+    "Vas a borrar el archivo de hibernación (hiberfil.sys).\n\nPara eso se DESACTIVA la hibernación de Windows: el equipo ya no podrá hibernar (y el «Inicio rápido» también se apaga). Puedes volver a activarla con el comando «powercfg /hibernate on».":
+        "You're about to delete the hibernation file (hiberfil.sys).\n\nTo do that, Windows hibernation is TURNED OFF: the computer will no longer be able to hibernate (and \"Fast startup\" is turned off too). You can turn it back on with the command \"powercfg /hibernate on\".",
+    "(se desactiva la hibernación)": "(hibernation will be turned off)",
+    "Desactivando la hibernación (powercfg /hibernate off)...": "Turning off hibernation (powercfg /hibernate off)...",
+    "Hibernación desactivada y archivo borrado: {p}": "Hibernation turned off and file deleted: {p}",
+    "No se pudo desactivar la hibernación (código {code}).": "Couldn't turn off hibernation (code {code}).",
+    "Windows no quitó el archivo (código {code})": "Windows didn't remove the file (code {code})",
+    "Caché de la Tienda de Windows": "Windows Store cache",
+    "Caché de la Microsoft Store (lo mismo que hace WSReset). Nunca toca las apps instaladas.":
+        "Microsoft Store cache (the same thing WSReset does). Never touches installed apps.",
+    "Caché de OneDrive": "OneDrive cache",
+    "Registros y archivos temporales de la app de OneDrive. Nunca toca tus archivos (siguen en la nube y en tu carpeta OneDrive).":
+        "Logs and temporary files of the OneDrive app. Never touches your files (they stay in the cloud and in your OneDrive folder).",
+    "Archivos temporales de internet": "Temporary internet files",
+    "Caché de internet de Windows (INetCache). Nunca toca contraseñas, cookies ni favoritos.":
+        "Windows internet cache (INetCache). Never touches passwords, cookies or favorites.",
+    "Caché de Office": "Office cache",
+    "Caché de complementos, servicios web y registros de Microsoft Office. Nunca toca tus documentos (por seguridad tampoco la caché de documentos en la nube con cambios sin subir).":
+        "Microsoft Office add-in, web service and log cache. Never touches your documents (for safety, not the cloud document cache with unsynced changes either).",
 }
