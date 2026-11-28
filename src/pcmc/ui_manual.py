@@ -82,6 +82,11 @@ SECTIONS = [
         "La tarea solo corre con tu sesión abierta: si cierras sesión o la PC está apagada a esa hora, no se limpia. "
         "Para desactivarla, apaga el interruptor y presiona «Guardar»: la tarea de Windows se borra.",
     ]),
+    ("globe", "Donar", [
+        "PC Master Clear es gratis y todas sus funciones están disponibles sin pagar.",
+        "Si quieres apoyar el proyecto, en Configuración → «Apoyar el proyecto» está el botón «Donar con PayPal». Solo abre la página de PayPal en tu navegador.",
+        "La donación es voluntaria: el programa funciona igual si no donas.",
+    ]),
 ]
 
 SAFETY = [

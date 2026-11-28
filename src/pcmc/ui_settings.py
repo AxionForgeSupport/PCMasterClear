@@ -1,10 +1,15 @@
 """Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador y limpieza programada."""
+import webbrowser
+
 import customtkinter as ctk
 
 from . import cleaner, i18n, programada
 from .i18n import _
 from .ui_common import (ACCENT, ACCENT_HOVER, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
                         PageHeader, button, font, icon_label, info)
+
+
+DONATE_URL = "https://paypal.me/ErickTavares"
 
 
 def _segmented(parent, values, current, command):
@@ -66,6 +71,15 @@ class SettingsPage(ctk.CTkFrame):
         ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                      _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                      font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w").pack(anchor="w", fill="x", pady=(8, 0))
+
+        # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
+        card = self._card(_("Apoyar el proyecto"),
+                          _("El programa es gratis. Si quieres apoyar el proyecto, puedes donar por PayPal."), "globe")
+        button(card, _("Donar con PayPal"), self.on_donate, "primary", width=200, height=38).pack(
+            anchor="w", padx=20, pady=(4, 18))
+
+    def on_donate(self):
+        webbrowser.open(DONATE_URL)
 
     def _card(self, title, subtitle, icon=None):
         card = ctk.CTkFrame(self.body, fg_color=CARD, corner_radius=14)
