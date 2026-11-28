@@ -1,9 +1,9 @@
-# PC Master Clear 1.0.13: qué hace y cómo se usa
+# PC Master Clear 1.0.14: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
 
-Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si eliges "Abrir solo para ver", puedes mirar todo, pero no limpiar.
+Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
 
 ## Los módulos (menú de la izquierda)
 

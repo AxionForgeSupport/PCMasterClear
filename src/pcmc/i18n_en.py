@@ -646,4 +646,7 @@ EN = {
     "Caché de Office": "Office cache",
     "Caché de complementos, servicios web y registros de Microsoft Office. Nunca toca tus documentos (por seguridad tampoco la caché de documentos en la nube con cambios sin subir).":
         "Microsoft Office add-in, web service and log cache. Never touches your documents (for safety, not the cloud document cache with unsynced changes either).",
+
+    # --- v1.0.14
+    "No se dieron los permisos. Puedes intentarlo otra vez.": "Permission was not granted. You can try again.",
 }

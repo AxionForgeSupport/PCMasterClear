@@ -143,7 +143,7 @@ class App(ctk.CTk):
 
 def admin_gate() -> bool | None:
     """Explica por qué se piden permisos y lanza el aviso de Windows (UAC).
-    Devuelve False para modo solo-ver, None para salir (o porque se reabrió como administrador)."""
+    Devuelve None: el programa se reabre como administrador, o se cerró este aviso."""
     res = {"v": None}
     w = ctk.CTk()
     w.title(APP_NAME)
@@ -183,16 +183,10 @@ def admin_gate() -> bool | None:
             res["v"] = None  # el programa se abre de nuevo como administrador
             w.destroy()
         else:
-            msg.configure(text=_("No se dieron los permisos. Puedes intentarlo otra vez o abrir el programa solo "
-                                 "para ver (sin limpiar)."))
+            msg.configure(text=_("No se dieron los permisos. Puedes intentarlo otra vez."))
 
-    def view_only():
-        remember()
-        res["v"] = False
-        w.destroy()
-    button(row, _("Continuar"), go, "primary", width=150, height=40).pack(side="right")
-    ctk.CTkButton(row, text=_("Abrir solo para ver"), command=view_only, fg_color="transparent",
-                  hover_color=BORDER, text_color=MUTED, font=font(12), width=150, height=40).pack(side="right", padx=8)
+    # v1.0.14: un solo botón, centrado (se quitó «Abrir solo para ver»)
+    button(row, _("Continuar"), go, "primary", width=170, height=40).pack(anchor="center")
     w.update_idletasks()
     x = (w.winfo_screenwidth() - w.winfo_reqwidth()) // 2
     y = (w.winfo_screenheight() - w.winfo_reqheight()) // 3
