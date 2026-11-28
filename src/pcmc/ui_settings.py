@@ -1,9 +1,10 @@
-"""Pantalla CONFIGURACIÓN: idioma y tema (claro/oscuro)."""
+"""Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador y limpieza programada."""
 import customtkinter as ctk
 
-from . import i18n
+from . import cleaner, i18n, programada
 from .i18n import _
-from .ui_common import TAB_SELECTED, TAB_SELECTED_HOVER, CARD, CARD2, MUTED, TEXT, PageHeader, font, icon_label, info
+from .ui_common import (ACCENT, ACCENT_HOVER, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
+                        PageHeader, button, font, icon_label, info)
 
 
 def _segmented(parent, values, current, command):
@@ -15,6 +16,15 @@ def _segmented(parent, values, current, command):
     return seg
 
 
+def _menu(parent, values, current, width):
+    menu = ctk.CTkOptionMenu(parent, values=values, width=width, height=36, font=font(13), dropdown_font=font(13),
+                             fg_color=CARD2, button_color=ACCENT, button_hover_color=ACCENT_HOVER,
+                             text_color=TEXT, dropdown_fg_color=CARD, dropdown_text_color=TEXT,
+                             dropdown_hover_color=CARD2)
+    menu.set(current)
+    return menu
+
+
 class SettingsPage(ctk.CTkFrame):
     def __init__(self, parent, app):
         super().__init__(parent, fg_color="transparent")
@@ -22,6 +32,10 @@ class SettingsPage(ctk.CTkFrame):
         PageHeader(self, _("Configuración"), _("Elige el idioma y los colores del programa. Los cambios se aplican "
                                                "al instante y se guardan para la próxima vez.")).pack(fill="x",
                                                                                                     pady=(0, 14))
+        # Todo lo de abajo va en un marco con barra de desplazamiento: así cabe en pantallas chicas.
+        self.body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.body.pack(fill="both", expand=True)
+
         # --- Idioma
         self.lang_names = {"es": "Español", "en": "English"}
         card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe")
@@ -46,12 +60,15 @@ class SettingsPage(ctk.CTkFrame):
                                            progress_color=("#6246ea", "#7c5cff"), switch_width=46, switch_height=24)
         self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
 
-        ctk.CTkLabel(self, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
+        # --- Limpieza programada
+        self._build_schedule()
+
+        ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                      _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                      font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w").pack(anchor="w", fill="x", pady=(8, 0))
 
     def _card(self, title, subtitle, icon=None):
-        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=14)
+        card = ctk.CTkFrame(self.body, fg_color=CARD, corner_radius=14)
         card.pack(fill="x", pady=6)
         icon_label(card, title, icon, 22, "accent", font=font(18, "bold"), text_color=TEXT).pack(
             anchor="w", padx=20, pady=(16, 2))
@@ -66,6 +83,141 @@ class SettingsPage(ctk.CTkFrame):
         i18n.save_settings(show_admin_notice=self.notice_var.get())
         self.notice_switch.configure(text=self._notice_text())
 
+    # ------------------------------------------------------------ limpieza programada
+    def _build_schedule(self):
+        cfg = programada.normalize(i18n.PROG)
+        card = self._card(_("Limpieza programada"),
+                          _("Limpia sola, en el horario que elijas, sin abrir el programa. Solo limpia las categorías "
+                            "seguras que marques aquí. Funciona si la PC está encendida y tu sesión iniciada a esa hora. "
+                            "Para programarla hace falta abrir el programa como administrador."), "clock_plus")
+
+        self.prog_var = ctk.BooleanVar(value=cfg["activa"])
+        self.prog_switch = ctk.CTkSwitch(card, text=self._prog_text(), variable=self.prog_var,
+                                         command=lambda: self.prog_switch.configure(text=self._prog_text()),
+                                         font=font(13, "bold"), text_color=TEXT,
+                                         progress_color=("#6246ea", "#7c5cff"), switch_width=46, switch_height=24)
+        self.prog_switch.pack(anchor="w", padx=20, pady=(4, 10))
+
+        # Frecuencia, día y hora
+        self.freq_names = {"diaria": _("Diaria"), "semanal": _("Semanal"), "mensual": _("Mensual")}
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(anchor="w", padx=20, pady=(0, 8))
+        self.freq_seg = _segmented(row, list(self.freq_names.values()), self.freq_names[cfg["frecuencia"]],
+                                   self._on_freq)
+        self.freq_seg.pack(side="left")
+
+        self.day_box = ctk.CTkFrame(row, fg_color="transparent")
+        ctk.CTkLabel(self.day_box, text=_("Día"), font=font(13, "bold"), text_color=TEXT).pack(side="left", padx=(18, 8))
+        self.day_menu = _menu(self.day_box, [""], "", 190)
+        self.day_menu.pack(side="left")
+
+        self.hour_box = ctk.CTkFrame(row, fg_color="transparent")
+        ctk.CTkLabel(self.hour_box, text=_("Hora"), font=font(13, "bold"), text_color=TEXT).pack(side="left", padx=(18, 8))
+        self.hour_menu = _menu(self.hour_box, [f"{h:02d}" for h in range(24)], f"{cfg['hora']:02d}", 90)
+        self.hour_menu.pack(side="left")
+        ctk.CTkLabel(self.hour_box, text=":", font=font(16, "bold"), text_color=TEXT).pack(side="left", padx=4)
+        self.min_menu = _menu(self.hour_box, [f"{m:02d}" for m in programada.MINUTES], f"{cfg['minuto']:02d}", 90)
+        self.min_menu.pack(side="left")
+        self.hour_box.pack(side="left")
+        self._show_day(cfg["frecuencia"], cfg["dia"])
+
+        # Categorías (solo las seguras)
+        ctk.CTkLabel(card, text=_("Categorías que se limpian solas"), font=font(13, "bold"),
+                     text_color=TEXT).pack(anchor="w", padx=20, pady=(6, 4))
+        names = {c.id: c.name for c in cleaner.all_categories()}
+        grid = ctk.CTkScrollableFrame(card, fg_color=CARD2, corner_radius=10, height=170)
+        grid.pack(fill="x", padx=20)
+        grid.grid_columnconfigure((0, 1), weight=1, uniform="cats")
+        self.cat_vars = {}
+        for i, cid in enumerate(programada.SAFE_IDS):
+            var = ctk.BooleanVar(value=cid in cfg["categorias"])
+            self.cat_vars[cid] = var
+            ctk.CTkCheckBox(grid, text=_(names[cid]), variable=var, font=font(13), text_color=TEXT,
+                            fg_color=ACCENT, hover_color=ACCENT, border_color=BORDER, checkbox_width=20,
+                            checkbox_height=20).grid(row=i // 2, column=i % 2, sticky="w", padx=12, pady=5)
+
+        # Guardar y estado
+        bottom = ctk.CTkFrame(card, fg_color="transparent")
+        bottom.pack(fill="x", padx=20, pady=(12, 16))
+        button(bottom, _("Guardar"), self.on_prog_save, "primary", width=170, height=38, icon="save").pack(side="left")
+        self.prog_status = ctk.CTkLabel(bottom, text=self._status_text(cfg), font=font(12), text_color=MUTED,
+                                        wraplength=600, justify="left")
+        self.prog_status.pack(side="left", padx=14)
+
+    def _prog_text(self):
+        return _("Encendida") if self.prog_var.get() else _("Apagada")
+
+    def _freq_key(self):
+        for key, label in self.freq_names.items():
+            if label == self.freq_seg.get():
+                return key
+        return "semanal"
+
+    def _day_values(self, freq):
+        if freq == "semanal":
+            return [_(d) for d in programada.DAY_NAMES]
+        if freq == "mensual":
+            return [str(d) for d in programada.MONTH_DAYS]
+        return []
+
+    def _show_day(self, freq, dia):
+        values = self._day_values(freq)
+        if not values:
+            self.day_box.pack_forget()
+            return
+        current = values[dia] if freq == "semanal" else str(dia)
+        self.day_menu.configure(values=values)
+        self.day_menu.set(current)
+        self.day_box.pack(side="left", before=self.hour_box)
+
+    def _on_freq(self, _value):
+        freq = self._freq_key()
+        self._show_day(freq, 0 if freq == "semanal" else 1)
+
+    def _status_text(self, cfg):
+        if not cfg["activa"]:
+            return _("Apagada. Presiona «Guardar» para quitar la tarea de Windows.")
+        hora = f"{cfg['hora']:02d}:{cfg['minuto']:02d}"
+        if cfg["frecuencia"] == "semanal":
+            cuando = _("Cada {d} a las {h}", d=_(programada.DAY_NAMES[cfg["dia"]]), h=hora)
+        elif cfg["frecuencia"] == "mensual":
+            cuando = _("El día {d} de cada mes a las {h}", d=cfg["dia"], h=hora)
+        else:
+            cuando = _("Todos los días a las {h}", h=hora)
+        return _("Programada: {c}.", c=cuando)
+
+    def _read_schedule_form(self):
+        freq = self._freq_key()
+        values = self._day_values(freq)
+        dia = 0
+        if freq in ("semanal", "mensual") and self.day_menu.get() in values:
+            dia = values.index(self.day_menu.get())
+            if freq == "mensual":
+                dia = programada.MONTH_DAYS[dia]
+        raw = {"activa": bool(self.prog_var.get()), "frecuencia": freq, "dia": dia,
+               "hora": int(self.hour_menu.get()), "minuto": int(self.min_menu.get()),
+               "categorias": [cid for cid, var in self.cat_vars.items() if var.get()]}
+        return programada.normalize(raw)
+
+    def on_prog_save(self):
+        cfg = self._read_schedule_form()
+        if cfg["activa"] and not cfg["categorias"]:
+            info(self, _("Falta una categoría"), _("Marca al menos una categoría para la limpieza programada."))
+            return
+        if cfg["activa"] and not self.app.admin:
+            info(self, _("Se necesita administrador"),
+                 _("Para programar la limpieza, abre PC Master Clear como administrador. Al abrirlo, el programa "
+                   "te explica cómo."))
+            return
+        ok, detail = programada.apply(cfg)
+        if not ok:
+            info(self, _("No se pudo programar la limpieza"),
+                 _("Windows no aceptó el cambio.") + ("\n\n" + detail if detail else ""))
+            return
+        i18n.save_settings(prog=cfg)
+        self.prog_status.configure(text=self._status_text(cfg))
+
+    # ------------------------------------------------------------ idioma y tema
     def _blocked(self):
         clean = self.app.pages.get("clean")
         if clean is not None and clean.busy:

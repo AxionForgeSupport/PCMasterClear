@@ -5,6 +5,7 @@ import os
 LANG = "es"
 THEME = "dark"
 SHOW_ADMIN_NOTICE = True  # mostrar el aviso de permisos de administrador al abrir
+PROG = {}  # ajustes de la limpieza programada (los valida programada.normalize)
 MISSING = set()  # textos sin traducción (para las pruebas)
 
 
@@ -39,7 +40,7 @@ def _paths():
 
 def load_settings():
     """Carga idioma y tema. Si hay dos archivos (admin y sin admin), usa el más reciente."""
-    global LANG, THEME, SHOW_ADMIN_NOTICE
+    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG
     best, best_t = None, -1
     for p in _paths():
         try:
@@ -54,19 +55,23 @@ def load_settings():
         LANG = best.get("idioma") if best.get("idioma") in ("es", "en") else "es"
         THEME = best.get("tema") if best.get("tema") in ("dark", "light") else "dark"
         SHOW_ADMIN_NOTICE = best.get("aviso_admin", True) is not False
+        prog = best.get("limpieza_programada")
+        PROG = dict(prog) if isinstance(prog, dict) else {}
     return LANG, THEME
 
 
-def save_settings(lang=None, theme=None, show_admin_notice=None):
+def save_settings(lang=None, theme=None, show_admin_notice=None, prog=None):
     """Guarda en C:\\ProgramData\\PCMasterClear, o en %LOCALAPPDATA%\\PCMasterClear si no se puede."""
-    global LANG, THEME, SHOW_ADMIN_NOTICE
+    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG
     if show_admin_notice is not None:
         SHOW_ADMIN_NOTICE = bool(show_admin_notice)
     if lang:
         LANG = lang
     if theme:
         THEME = theme
-    data = {"idioma": LANG, "tema": THEME, "aviso_admin": SHOW_ADMIN_NOTICE}
+    if prog is not None:
+        PROG = dict(prog)
+    data = {"idioma": LANG, "tema": THEME, "aviso_admin": SHOW_ADMIN_NOTICE, "limpieza_programada": PROG}
     for p in _paths():
         try:
             os.makedirs(os.path.dirname(p), exist_ok=True)
