@@ -315,8 +315,8 @@ class TestForzar(unittest.TestCase):
             destinos = {a_lnk: os.path.join(carpeta, "zebrafoo.exe"), b_lnk: r"C:\Otra\notas.exe"}
             fake = FakeWinreg({(HKCU, UN + r"\ZEB"): {"DisplayName": "Zebrafoo"}})
             enviados = []
-            # safety.is_within usa separadores de Windows: aquí se sustituye por una versión con «/» (solo prueba)
-            dentro = lambda p, r: p == r or p.startswith(r.rstrip("/") + "/")  # noqa: E731
+            # safety.is_within usa separadores de Windows: fuera de Windows se sustituye por una versión con «/»
+            dentro = safety.is_within if os.name == "nt" else lambda p, r: p == r or p.startswith(r.rstrip("/") + "/")  # noqa: E731
             with mock.patch.object(safety, "is_within", dentro):
                 res = self._run(fake, _app(location=carpeta), check_location=lambda p: True,
                                 to_bin=lambda p: (enviados.append(p) or (True, "")), shortcut_dirs=[atajos],
