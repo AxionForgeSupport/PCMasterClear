@@ -5,11 +5,43 @@ import customtkinter as ctk
 
 from . import cleaner, i18n, programada
 from .i18n import _
-from .ui_common import (ACCENT, ACCENT_HOVER, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
-                        PageHeader, button, font, icon_label, info)
+from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
+                        PageHeader, _show_modal, button, font, icon_label, info)
 
 
 DONATE_URL = "https://paypal.me/ErickTavares"
+
+# Texto de la política de privacidad (el mismo de PRIVACY.md, sin formato). Va incrustado en el programa
+# para que se vea también dentro del .exe.
+PRIVACY_ES = """Última actualización: 28 de noviembre de 2026.
+
+PC Master Clear es una aplicación gratuita y de código abierto para limpiar Windows. Esta política explica qué datos maneja la aplicación.
+
+1. No recopilamos ningún dato personal
+
+PC Master Clear no recopila, no almacena ni transmite ningún dato personal. La aplicación funciona 100% en local, sin conexión a internet. No tiene anuncios, no tiene rastreadores y no envía telemetría. No crea cuentas ni pide nombre, correo, ni ningún dato personal.
+
+2. Qué hace la aplicación en tu equipo
+
+La aplicación solo lee y elimina los archivos que tú seleccionas en tu propio equipo (archivos temporales, caché, duplicados, programas a desinstalar y demás categorías que tú marcas). Nada de eso sale de tu computadora: ningún archivo, nombre, ruta ni resultado se envía a ningún servidor.
+
+El historial de limpiezas y los registros se guardan solo en tu equipo (en la carpeta de datos del programa, C:\\ProgramData\\PCMasterClear). Puedes borrarlos cuando quieras: el botón «Carpeta de registros», en la pantalla Historial, abre la carpeta donde están los registros, y el historial (historial.json) está en la carpeta de datos, junto a ella.
+
+3. Enlaces externos
+
+El botón «Donar para el cafecito» abre la página de PayPal en tu navegador. PayPal es un servicio externo con su propia política de privacidad; PC Master Clear no recibe ningún dato de esa visita.
+
+4. Cambios a esta política
+
+Si esta política cambia, la nueva versión se publicará en este repositorio junto con la versión de la aplicación que la incluye.
+
+5. Contacto
+
+Si tienes preguntas sobre esta política, escríbenos a axionforge.support@gmail.com.
+"""
+
+PRIVACY_EN = ("PC Master Clear collects no personal data. It works 100% locally with no internet connection, "
+              "no ads, no trackers and no telemetry. Nothing leaves your computer.")
 
 
 def _segmented(parent, values, current, command):
@@ -78,8 +110,30 @@ class SettingsPage(ctk.CTkFrame):
         button(card, _("Donar para el cafecito"), self.on_donate, "primary", width=200, height=38).pack(
             anchor="w", padx=20, pady=(4, 18))
 
+        # --- Privacidad (la política completa; en inglés se muestra el resumen)
+        card = self._card(_("Privacidad"),
+                          _("PC Master Clear no recopila datos personales. Aquí puedes leer la política completa."),
+                          "shield")
+        button(card, _("Ver política de privacidad"), self.on_privacy, "ghost", width=260, height=38).pack(
+            anchor="w", padx=20, pady=(4, 18))
+
     def on_donate(self):
         webbrowser.open(DONATE_URL)
+
+    def on_privacy(self):
+        dlg = ctk.CTkToplevel(self.app)
+        dlg.title(_("Política de privacidad"))
+        dlg.configure(fg_color=BG)
+        dlg.geometry("720x620")
+        dlg.transient(self.app.winfo_toplevel())
+        ctk.CTkLabel(dlg, text=_("Política de privacidad"), font=font(20, "bold"), text_color=TEXT).pack(
+            anchor="w", padx=24, pady=(20, 8))
+        box = ctk.CTkTextbox(dlg, font=font(13), fg_color=CARD, text_color=TEXT, wrap="word")
+        box.pack(fill="both", expand=True, padx=24)
+        box.insert("1.0", PRIVACY_EN if i18n.LANG == "en" else PRIVACY_ES)
+        box.configure(state="disabled")
+        button(dlg, _("Cerrar"), dlg.destroy, "primary", width=140).pack(pady=16)
+        _show_modal(dlg, self.app, dlg.destroy)
 
     def _card(self, title, subtitle, icon=None):
         card = ctk.CTkFrame(self.body, fg_color=CARD, corner_radius=14)

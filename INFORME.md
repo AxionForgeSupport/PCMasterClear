@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.20: qué hace y cómo se usa
+# PC Master Clear 1.0.21: qué hace y cómo se usa
 
 **Programa:** `dist\PC Master Clear.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
@@ -52,6 +52,9 @@ Sirve para que PC Master Clear limpie sola, en el horario que elijas, sin abrir 
 
 ## Donación
 El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito: el botón **Donar para el cafecito** está en el menú lateral, siempre visible, y también en **⚙ Configuración**, en la tarjeta «Apoyar el proyecto». Los dos abren https://paypal.me/ErickTavares en tu navegador. La donación es voluntaria.
+
+## Privacidad
+En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver política de privacidad**. Muestra el texto completo de la política (o su resumen en inglés, si el programa está en inglés). La misma política está en el archivo `PRIVACY.md` del repositorio.
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.

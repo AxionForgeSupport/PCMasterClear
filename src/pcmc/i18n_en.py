@@ -709,4 +709,15 @@ EN = {
         "If you'd like to support the project, you can buy me a coffee via PayPal. The “Donate for a coffee” button is in the side menu, always visible, and also in Settings → “Support the project”. It only opens the PayPal page in your browser.",
     "La donación es voluntaria: el programa funciona igual si no donas.":
         "Donating is voluntary: the program works the same if you don't donate.",
+    # --- v1.0.21: política de privacidad
+    "Privacidad":
+        "Privacy",
+    "PC Master Clear no recopila datos personales. Aquí puedes leer la política completa.":
+        "PC Master Clear does not collect personal data. You can read the full policy here.",
+    "Ver política de privacidad":
+        "View privacy policy",
+    "Política de privacidad":
+        "Privacy policy",
+    "No recopila datos personales. Su política de privacidad está en Configuración → Privacidad.":
+        "It does not collect personal data. Its privacy policy is in Settings → Privacy.",
 }
