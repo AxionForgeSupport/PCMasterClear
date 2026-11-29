@@ -6,7 +6,7 @@ VSVersionInfo(
       StringStruct('FileDescription', 'PC Master Clear - Limpieza segura de la PC'),
       StringStruct('FileVersion', '1.0.21'),
       StringStruct('InternalName', 'PCMasterClear'),
-      StringStruct('OriginalFilename', 'PC Master Clear.exe'),
+      StringStruct('OriginalFilename', 'PC Master Clear 1.0.21.exe'),
       StringStruct('ProductName', 'PC Master Clear'),
       StringStruct('ProductVersion', '1.0.21')])]),
     VarFileInfo([VarStruct('Translation', [2058, 1200])])

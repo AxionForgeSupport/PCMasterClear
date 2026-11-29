@@ -1,6 +1,8 @@
 ; PC Master Clear - Script de instalador para Inno Setup
+; El .exe compilado lleva la version en el nombre; instalado se llama siempre igual, para que los
+; accesos directos y la tarea programada sigan sirviendo al actualizar.
 ; Guardar como: PC Master Clear.iss  (en la carpeta PC Master Clear)
-; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\PC Master Clear Setup.exe
+; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\PC Master Clear Setup <version>.exe
 
 #define MyAppName "PC Master Clear"
 #define MyAppVersion "1.0.21"
@@ -15,12 +17,13 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 OutputDir=dist\installer
-OutputBaseFilename=PC Master Clear Setup
+OutputBaseFilename=PC Master Clear Setup {#MyAppVersion}
 SetupIconFile=src\assets\icon.ico
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
+VersionInfoVersion={#MyAppVersion}.0
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]
@@ -31,7 +34,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\{#MyAppName} {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
