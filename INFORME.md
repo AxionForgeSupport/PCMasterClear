@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.22: qué hace y cómo se usa
+# PC Master Clear 1.0.23: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.22.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.23.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -65,11 +65,31 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## Diseño responsivo (v1.0.23)
+
+La ventana se adapta al tamaño: al achicarla o agrandarla nada se distorsiona, se encima ni se corta. El tamaño mínimo sigue siendo **1100 × 680**. A 1000 × 640 el botón «Analizar» de la pantalla Limpieza ya no cabe, y bajar más exigiría rediseñar esa cabecera.
+
+Solo cambió **cómo se acomoda** el diseño. Colores, textos y funciones son los mismos. En 1280 × 800 casi todo se ve igual que antes. Hay dos excepciones, y son arreglos: en la 1.0.22 ya se cortaban a ese tamaño los botones «Desinstalar seleccionados» y «Buscar residuos» (Apps) y «Seleccionar todo» (Apps de Windows); ahora pasan a una segunda línea. Y las columnas de Inicio se ajustan un poco para no pasarse del borde.
+
+- **Menú lateral:** la cabecera y el pie (Configuración, Donar, «100% local · sin internet» y el aviso «Sin administrador») quedan fijos y siempre visibles. El menú del medio se desplaza con la ruedita; su barra solo aparece si el menú no cabe (con 680 px de alto sí aparece).
+- **Barras de botones** (Disco, Duplicados, Inicio, Apps, Apps de Windows, Restauración, Historial, y la fila de días y horas de Configuración): si todo cabe, quedan en una línea como antes; si no, los botones pasan a la línea de abajo.
+- **Tablas** (Disco, Duplicados, Inicio, Apps, Apps de Windows, Restauración, Historial, residuos y resumen de la limpieza): las columnas se achican juntas sin bajar de lo que mide su título. La tabla no se corta ni se desplaza hacia un lado sin querer.
+- **Textos:** los subtítulos de cada pantalla, los avisos, las descripciones del Manual y de Configuración, y los mensajes de los diálogos se parten en más líneas al achicar la ventana. En ventanas grandes el ancho máximo es el de siempre.
+- **Resumen de la limpieza:** los botones de abajo se acomodan primero, así no se aplastan. El diálogo tiene como mínimo su tamaño de diseño (720 × 560), para que la tabla no desaparezca.
+- **Diálogos con tamaño fijo** (lista de lo que se borra, resumen, residuos, avisos, privacidad): conservan su tamaño. Solo se ajustaron los textos que podían cortarse al cambiarlo.
+
+No se añadió ningún texto visible, así que `i18n_en.py` no cambió. No se tocó el código de privacidad de la 1.0.21 ni el flujo de desinstalación de la 1.0.22. Las cadenas sin traducir de `programada.py` y `ui_settings.py` se dejaron como estaban; en `ui_settings.py` solo cambió la distribución de la pantalla.
+
 ## Qué NUNCA toca
 Documentos, Escritorio, Imágenes, Videos, Música, Descargas, la carpeta de tu usuario, Archivos de programa ni nada de Windows que esté fuera de las rutas de limpieza. Tampoco limpia el registro de Windows. Además, nunca sigue accesos directos ni enlaces de carpetas.
 
 ## Pruebas
 En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_residuos.py`, `test_apps_windows.py`, `test_limpieza_programas.py` y `test_rendimiento.py`. Se ejecutan con `python tests\<nombre>.py` y necesitan Windows con pantalla.
+
+`test_responsivo.py` (v1.0.23) comprueba el diseño al cambiar el tamaño. Se ejecuta con `python -m unittest tests/test_responsivo.py` (desde la carpeta del proyecto). Tiene dos partes:
+- **Lógica pura (siempre se ejecuta, sin pantalla):** reparto de anchos de columnas, líneas de la barra de botones, ancho de los textos y versión.
+- **Ventana real (necesita pantalla):** recorre las 10 pantallas a 4 tamaños (1100 × 680, 1280 × 800, 1600 × 900 y 1920 × 1080), cambia el tamaño en caliente, revisa el pie del menú y los diálogos, y busca widgets que se salen de su contenedor, textos que piden más sitio del que tienen y columnas que suman más que la tabla. En Windows corre directo. En Linux necesita `DISPLAY` (por ejemplo, con Xvfb) y simula `winreg` y `ctypes.windll`. Sin pantalla, esa parte se omite.
+
 
 `test_desinstalacion.py` (v1.0.22) usa solo **mocks**: no abre ventanas, no toca el registro real ni borra nada. Se ejecuta con `python -m unittest discover -s tests -p "test_desinstalacion.py"` (desde la carpeta del proyecto). Cubre los reintentos, cuándo se ofrece «Forzar», el chequeo de seguridad (qué rutas prohíbe), la espera de 3 minutos con reloj falso, el forzado con un registro simulado (que solo borra la clave exacta), los textos en inglés y la versión.
 
@@ -79,6 +99,12 @@ En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_r
 - El forzado no se ejecutó contra una entrada real del registro ni contra carpetas reales de Roblox u otro programa.
 - No se confirmó la causa exacta por la que Roblox sigue registrado después de su desinstalador. El cambio hace que el programa espere 3 minutos y reintente, pero no corrige el desinstalador de Roblox si este falla por sí mismo.
 - Los demás `tests\*.py` (interfaz real) no se pudieron ejecutar fuera de Windows.
+- **Diseño responsivo (v1.0.23), revisión visual pendiente:** Erick debe verlo en su PC. Lo que no se pudo probar aquí:
+  - Con la fuente real de Windows (Segoe UI). Aquí no existe; se usó Liberation Sans, que tiene medidas parecidas a Arial. Con DejaVu Sans, más ancha, el botón «Donar para el cafecito» del menú se corta un poco.
+  - Escalado de pantalla de Windows (125 % o 150 %).
+  - Tablas con datos reales. Aquí estaban vacías, porque los escaneos de Windows no existen en Linux. Un texto muy largo dentro de una celda se corta dentro de su columna, igual que antes.
+  - Diálogos con datos reales y el aviso de UAC.
+  - Cómo se siente la barra del menú cuando aparece (a 680 px de alto).
 
 ## Para volver a compilar
 Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller). El código está en `src\`.

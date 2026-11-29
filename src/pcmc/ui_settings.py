@@ -6,7 +6,7 @@ import customtkinter as ctk
 from . import cleaner, i18n, programada
 from .i18n import _
 from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
-                        PageHeader, _show_modal, button, font, icon_label, info)
+                        PageHeader, Toolbar, _show_modal, button, fit_wrap, font, icon_label, info)
 
 
 DONATE_URL = "https://paypal.me/ErickTavares"
@@ -100,9 +100,11 @@ class SettingsPage(ctk.CTkFrame):
         # --- Limpieza programada
         self._build_schedule()
 
-        ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
-                     _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
-                     font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w").pack(anchor="w", fill="x", pady=(8, 0))
+        paths_lbl = ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
+                                 _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
+                                 font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w")
+        paths_lbl.pack(anchor="w", fill="x", pady=(8, 0))
+        fit_wrap(paths_lbl, self.body, pad=40, maxw=900)
 
         # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
         card = self._card(_("Apoyar el proyecto"),
@@ -140,8 +142,10 @@ class SettingsPage(ctk.CTkFrame):
         card.pack(fill="x", pady=6)
         icon_label(card, title, icon, 22, "accent", font=font(18, "bold"), text_color=TEXT).pack(
             anchor="w", padx=20, pady=(16, 2))
-        ctk.CTkLabel(card, text=subtitle, font=font(12), text_color=MUTED, justify="left", anchor="w",
-                     wraplength=900).pack(anchor="w", fill="x", padx=20, pady=(0, 8))
+        sub = ctk.CTkLabel(card, text=subtitle, font=font(12), text_color=MUTED, justify="left", anchor="w",
+                           wraplength=900)
+        sub.pack(anchor="w", fill="x", padx=20, pady=(0, 8))
+        fit_wrap(sub, card, pad=40, maxw=900)
         return card
 
     def _notice_text(self):
@@ -168,11 +172,11 @@ class SettingsPage(ctk.CTkFrame):
 
         # Frecuencia, día y hora
         self.freq_names = {"diaria": _("Diaria"), "semanal": _("Semanal"), "mensual": _("Mensual")}
-        row = ctk.CTkFrame(card, fg_color="transparent")
-        row.pack(anchor="w", padx=20, pady=(0, 8))
+        # Barra que se acomoda al ancho de la tarjeta (en pantallas chicas la hora pasa a la línea siguiente)
+        row = self.sched_row = Toolbar(card, pady=(0, 8), padx=20)
         self.freq_seg = _segmented(row, list(self.freq_names.values()), self.freq_names[cfg["frecuencia"]],
                                    self._on_freq)
-        self.freq_seg.pack(side="left")
+        row.add(self.freq_seg, side="left")
 
         self.day_box = ctk.CTkFrame(row, fg_color="transparent")
         ctk.CTkLabel(self.day_box, text=_("Día"), font=font(13, "bold"), text_color=TEXT).pack(side="left", padx=(18, 8))
@@ -186,7 +190,7 @@ class SettingsPage(ctk.CTkFrame):
         ctk.CTkLabel(self.hour_box, text=":", font=font(16, "bold"), text_color=TEXT).pack(side="left", padx=4)
         self.min_menu = _menu(self.hour_box, [f"{m:02d}" for m in programada.MINUTES], f"{cfg['minuto']:02d}", 90)
         self.min_menu.pack(side="left")
-        self.hour_box.pack(side="left")
+        row.add(self.hour_box, side="left")
         self._show_day(cfg["frecuencia"], cfg["dia"])
 
         # Categorías (solo las seguras)
@@ -211,6 +215,7 @@ class SettingsPage(ctk.CTkFrame):
         self.prog_status = ctk.CTkLabel(bottom, text=self._status_text(cfg), font=font(12), text_color=MUTED,
                                         wraplength=600, justify="left")
         self.prog_status.pack(side="left", padx=14)
+        fit_wrap(self.prog_status, bottom, pad=200, maxw=600)
 
     def _prog_text(self):
         return _("Encendida") if self.prog_var.get() else _("Apagada")
@@ -231,12 +236,12 @@ class SettingsPage(ctk.CTkFrame):
     def _show_day(self, freq, dia):
         values = self._day_values(freq)
         if not values:
-            self.day_box.pack_forget()
+            self.sched_row.remove(self.day_box)
             return
         current = values[dia] if freq == "semanal" else str(dia)
         self.day_menu.configure(values=values)
         self.day_menu.set(current)
-        self.day_box.pack(side="left", before=self.hour_box)
+        self.sched_row.add(self.day_box, side="left", before=self.hour_box)
 
     def _on_freq(self, _value):
         freq = self._freq_key()

@@ -2,7 +2,7 @@
 import customtkinter as ctk
 
 from .i18n import _
-from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, font, icon_label
+from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, fit_wrap, font, icon_label
 
 SECTIONS = [
     ("clean", "Limpieza", [
@@ -127,9 +127,11 @@ class ManualPage(ctk.CTkFrame):
             for p in paras:
                 p = _(p)
                 is_sub = p.endswith(":") and len(p) < 40
-                ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
-                             text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
-                             wraplength=860).pack(anchor="w", fill="x", padx=20, pady=(2, 4))
+                lbl = ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
+                                   text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
+                                   wraplength=860)
+                lbl.pack(anchor="w", fill="x", padx=20, pady=(2, 4))
+                fit_wrap(lbl, card, pad=44, maxw=860)
             ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
 
         card = ctk.CTkFrame(body, fg_color=SAFE_BG, corner_radius=14, border_width=1, border_color=GREEN)
@@ -137,15 +139,18 @@ class ManualPage(ctk.CTkFrame):
         icon_label(card, _("Tu seguridad"), "shield", 24, "safe", font=font(19, "bold"), text_color=GREEN).pack(
             anchor="w", padx=20, pady=(14, 6))
         for rule in SAFETY:
-            icon_label(card, _(rule), "check", 18, "safe", font=font(13), text_color=TEXT, justify="left",
-                       anchor="w", wraplength=860).pack(anchor="w", fill="x", padx=20, pady=3)
+            lbl = icon_label(card, _(rule), "check", 18, "safe", font=font(13), text_color=TEXT, justify="left",
+                             anchor="w", wraplength=860)
+            lbl.pack(anchor="w", fill="x", padx=20, pady=3)
+            fit_wrap(lbl, card, pad=44, maxw=860)
         ctk.CTkFrame(card, height=10, fg_color="transparent").pack()
 
         tip = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
         tip.pack(fill="x", pady=6, padx=(0, 8))
-        icon_label(tip, _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."), "bulb",
-                   20, "warn", font=font(13), text_color=MUTED, wraplength=860, justify="left").pack(anchor="w", padx=20,
-                                                                                          pady=14)
+        tip_lbl = icon_label(tip, _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."),
+                             "bulb", 20, "warn", font=font(13), text_color=MUTED, wraplength=860, justify="left")
+        tip_lbl.pack(anchor="w", padx=20, pady=14)
+        fit_wrap(tip_lbl, tip, pad=44, maxw=860)
 
     def on_show(self):
         try:

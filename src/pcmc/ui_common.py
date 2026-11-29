@@ -111,21 +111,170 @@ def _setup_list_style(root, st):
 
 def make_tree(parent, columns, headings, widths, show="headings", anchors=None, stretch_col=None, style=None):
     """Crea una tabla con barra de desplazamiento. Devuelve (frame, tree).
-    style=LIST_STYLE: lista con línea divisoria entre filas."""
+    style=LIST_STYLE: lista con línea divisoria entre filas.
+    Las columnas se achican juntas cuando la ventana es chica (ver _fit_columns): la tabla nunca se corta."""
     frame = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10)
     tree = ttk.Treeview(frame, columns=columns, show=show, selectmode="extended", style=style or "Treeview")
+    base = {}
+    hfont = LIST_HEAD_FONT if style == LIST_STYLE else (FONT, 10, "bold")
     for i, col in enumerate(columns):
         tree.heading(col, text=headings[i])
         tree.column(col, width=widths[i], anchor=(anchors[i] if anchors else "w"),
                     stretch=(col == stretch_col) if stretch_col else True)
+        base[col] = widths[i]
     if show != "headings":
-        tree.column("#0", width=widths[-1] if len(widths) > len(columns) else 320, stretch=True)
+        w0 = widths[-1] if len(widths) > len(columns) else 320
+        tree.column("#0", width=w0, stretch=True)
+        base["#0"] = w0
     sb = ctk.CTkScrollbar(frame, orientation="vertical", command=tree.yview, button_color=BORDER)
     tree.configure(yscrollcommand=sb.set)
     tree.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
     sb.pack(side="right", fill="y", padx=(0, 4), pady=8)
+    _fit_columns(tree, base, hfont)
     bind_wheel(tree, [frame, sb])
     return frame, tree
+
+
+def _min_col_width(hfont_obj, heading, width):
+    """Ancho mínimo de una columna: lo que mide su título (para que no se corte) o 60 px."""
+    return min(width, max(60, hfont_obj.measure(heading) + 26))
+
+
+def fit_column_widths(base, mins, avail):
+    """Anchos de las columnas para un ancho disponible `avail` (función pura, sin ventana).
+    Si caben, quedan como `base`. Si no, se achican todas en proporción sin bajar de `mins`.
+    Si ni con los mínimos caben, quedan los mínimos (la tabla se desplaza: caso extremo)."""
+    total = sum(base.values())
+    if total <= avail:
+        return dict(base)
+    lo = sum(mins.values())
+    if avail <= lo:
+        return dict(mins)
+    r = (avail - lo) / (total - lo)
+    return {k: mins[k] + (base[k] - mins[k]) * r for k in base}
+
+
+def _fit_columns(tree, base, hfont):
+    """Ajusta los anchos de las columnas al ancho de la tabla (ver fit_column_widths). Los títulos se miden
+    al cambiar el tamaño: así se usa el texto que la tabla tiene en ese momento."""
+    from tkinter import font as tkfont
+    fuente = tkfont.Font(root=tree, font=hfont)  # una sola vez: se usa en cada cambio de tamaño
+
+    def on_resize(_e=None):
+        avail = tree.winfo_width()
+        if avail <= 1:
+            return
+        mins = {k: _min_col_width(fuente, tree.heading(k, "text"), base[k]) for k in base}
+        for col, w in fit_column_widths(base, mins, avail).items():
+            tree.column(col, width=int(w))
+    tree.bind("<Configure>", on_resize, "+")
+
+
+def wrap_rows(needs, avail):
+    """Reparte elementos (anchos con su margen, en orden) en líneas que no pasen de `avail`.
+    Devuelve una lista de líneas con los índices de los elementos. Un elemento más ancho que la línea va solo."""
+    rows, x = [[]], 0
+    for i, n in enumerate(needs):
+        if x + n > avail and rows[-1]:
+            rows.append([])
+            x = 0
+        rows[-1].append(i)
+        x += n
+    return rows
+
+
+def wrap_width(container_w, pad=0, maxw=None):
+    """Ancho de línea para un texto dentro de un contenedor de `container_w` px (None si aún no tiene tamaño).
+    maxw = el ancho de siempre: en ventanas grandes el texto se parte igual que antes."""
+    if container_w is None or container_w < 60 + pad:
+        return None
+    w = container_w - pad
+    return min(w, maxw) if maxw else w
+
+
+class Toolbar(ctk.CTkFrame):
+    """Barra de botones que se acomoda al ancho: los elementos van en una sola línea si caben (como siempre);
+    si no caben, pasan a la línea siguiente. Nada se corta ni se encima.
+    Se añaden con add(widget, side=..., padx=..., pady=...); side="right" los pega a la derecha (línea única)."""
+
+    ROW_GAP = 6
+
+    def __init__(self, parent, pady=(10, 8), padx=0):
+        super().__init__(parent, fg_color="transparent", corner_radius=0)
+        self._items = []
+        self.pack(fill="x", pady=pady, padx=padx)
+        self.bind("<Configure>", lambda _e: self._layout(), "+")
+
+    def add(self, w, side="left", padx=0, pady=0, before=None):
+        """before = widget ya añadido delante del cual va este (opcional)."""
+        self.remove(w, relayout=False)
+        entry = (w, side, padx, pady)
+        if before is None:
+            self._items.append(entry)
+        else:
+            self._items.insert(next(i for i, it in enumerate(self._items) if it[0] is before), entry)
+        if not getattr(w, "_pcmc_bar_bound", False):  # una sola vez, aunque el elemento se vuelva a añadir
+            w._pcmc_bar_bound = True
+            tk.Misc.bind(w, "<Configure>", lambda _e: self._layout(), "+")
+        self._layout()
+        return w
+
+    def remove(self, w, relayout=True):
+        """Quita el elemento de la barra (se puede volver a añadir con add)."""
+        self._items = [it for it in self._items if it[0] is not w]
+        w.place_forget()
+        if relayout:
+            self._layout()
+
+    def _layout(self):
+        avail = self.winfo_width()
+        if avail <= 1 or not self._items:
+            return
+        # (widget, lado, padx, ancho pedido, alto de la celda = alto pedido + pady)
+        items = [(w, side, padx, w.winfo_reqwidth(), w.winfo_reqheight() + 2 * pady)
+                 for w, side, padx, pady in self._items]
+        lefts = [i for i in items if i[1] != "right"]
+        rights = [i for i in items if i[1] == "right"]
+        if sum(i[3] + 2 * i[2] for i in items) <= avail:
+            # Una sola línea: igual que el empaquetado de siempre (izquierda y derecha)
+            h = max(i[4] for i in items)
+            x = 0
+            for w, _side, padx, rw, ch in lefts:
+                w.place(x=x + padx, y=(h - w.winfo_reqheight()) // 2)
+                x += padx * 2 + rw
+            x = avail
+            for w, _side, padx, rw, ch in rights:
+                x -= padx + rw
+                w.place(x=x, y=(h - w.winfo_reqheight()) // 2)
+                x -= padx
+        else:
+            # Varias líneas: se llenan en orden, de izquierda a derecha
+            seq = lefts + rights
+            rows = wrap_rows([it[3] + 2 * it[2] for it in seq], avail)
+            y = 0
+            for row in rows:
+                x, rh = 0, max(seq[i][4] for i in row)
+                for i in row:
+                    w, _side, padx, rw, ch = seq[i]
+                    w.place(x=x + padx, y=y + (rh - w.winfo_reqheight()) // 2)
+                    x += rw + 2 * padx
+                y += rh + self.ROW_GAP
+            h = y - self.ROW_GAP
+        self.configure(height=max(h, 1))
+
+
+def fit_wrap(label, container, pad=0, maxw=None):
+    """Ajusta el ancho de línea del texto al ancho del contenedor: al achicar la ventana el texto se parte
+    en más líneas en vez de cortarse. maxw = ancho máximo (el de siempre, así en ventanas grandes no cambia)."""
+    def upd(_e=None):
+        w = wrap_width(container.winfo_width(), pad, maxw)
+        if w is None or getattr(label, "_fit_w", None) == w:
+            return
+        label._fit_w = w
+        label.configure(wraplength=w)
+    label._fit_w = None
+    container.bind("<Configure>", upd, add="+")
+    upd()
 
 
 WHEEL_ROWS = 3  # filas por cada "clic" de la ruedita (lo normal en Windows)
@@ -467,8 +616,9 @@ class PageHeader(ctk.CTkFrame):
     def __init__(self, parent, title, subtitle):
         super().__init__(parent, fg_color="transparent")
         ctk.CTkLabel(self, text=title, font=font(24, "bold"), text_color=TEXT).pack(anchor="w")
-        ctk.CTkLabel(self, text=subtitle, font=font(13), text_color=MUTED, justify="left",
-                     wraplength=900).pack(anchor="w", pady=(2, 0))
+        sub = ctk.CTkLabel(self, text=subtitle, font=font(13), text_color=MUTED, justify="left", wraplength=900)
+        sub.pack(anchor="w", pady=(2, 0))
+        fit_wrap(sub, self, maxw=900)
 
 
 ICON_COLOR = {"primary": "white", "green": "on_green", "danger": "white", "ghost": "text"}

@@ -4,8 +4,8 @@ import customtkinter as ctk
 from . import apps as apps_mod
 from . import history, winapps
 from .i18n import _
-from .ui_common import (Loading, CARD, MUTED, TEXT, YELLOW, CheckTable, PageHeader, Worker, ask, button, c,
-                        font, info, tk_text_safe)
+from .ui_common import (Loading, CARD, MUTED, TEXT, YELLOW, CheckTable, PageHeader, Toolbar, Worker, ask, button, c,
+                        fit_wrap, font, info, tk_text_safe)
 from .ui_leftovers import LeftoversFlow
 from .util import fmt_size
 
@@ -23,19 +23,19 @@ class WinAppsPage(ctk.CTkFrame):
                      "no aparecen aquí. Marca con la casilla una o varias apps y desinstálalas todas a la vez. Si "
                      "desinstalas una, la puedes volver a instalar desde la Microsoft Store.")
                    ).pack(fill="x")
-        tb = ctk.CTkFrame(self, fg_color="transparent")
-        tb.pack(fill="x", pady=(10, 8))
+        tb = Toolbar(self)
         self.search = ctk.CTkEntry(tb, width=280, height=36, placeholder_text=_("Buscar app..."), font=font(13),
                                    fg_color=CARD, text_color=TEXT)
-        self.search.pack(side="left")
+        tb.add(self.search, side="left")
         self.search.bind("<KeyRelease>", lambda e: self.fill())
-        button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
+        tb.add(button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh"), side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
-        self.status.pack(side="left", padx=10)
-        self.btn = button(tb, _("Desinstalar seleccionados ({n})", n=0), self.uninstall, "danger", width=270, icon="trash")
-        self.btn.pack(side="right")
-        button(tb, _("Quitar selección"), lambda: self.table.select_none(), "ghost", width=160).pack(side="right", padx=6)
-        button(tb, _("Seleccionar todo"), lambda: self.table.select_all(), "ghost", width=160).pack(side="right", padx=6)
+        tb.add(self.status, side="left", padx=10)
+        fit_wrap(self.status, tb, pad=20)
+        self.btn = tb.add(button(tb, _("Desinstalar seleccionados ({n})", n=0), self.uninstall, "danger", width=270,
+                                 icon="trash"), side="right")
+        tb.add(button(tb, _("Quitar selección"), lambda: self.table.select_none(), "ghost", width=160), side="right", padx=6)
+        tb.add(button(tb, _("Seleccionar todo"), lambda: self.table.select_all(), "ghost", width=160), side="right", padx=6)
         self.table = CheckTable(self, ("pub", "ver", "size", "kind"),
                                 (_("Editor"), _("Versión"), _("Tamaño"), _("Tipo")),
                                 (230, 140, 100, 90, 340), ("w", "w", "e", "w"),
@@ -46,8 +46,10 @@ class WinAppsPage(ctk.CTkFrame):
         self.tree.bind("<Double-1>", lambda e: self.uninstall())
         self._sel_changed()
         self._spinner = Loading(self, _("Cargando apps…"))
-        ctk.CTkLabel(self, text=_("Las marcadas como «Sistema» son de Windows: piden una confirmación extra antes de "
-                                  "desinstalarlas."), font=font(11), text_color=MUTED).pack(anchor="w", pady=6)
+        note = ctk.CTkLabel(self, text=_("Las marcadas como «Sistema» son de Windows: piden una confirmación extra antes de "
+                                         "desinstalarlas."), font=font(11), text_color=MUTED)
+        note.pack(anchor="w", pady=6)
+        fit_wrap(note, self, pad=8)
         self.loaded = False
 
     def theme_changed(self):

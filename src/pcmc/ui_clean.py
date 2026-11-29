@@ -7,8 +7,8 @@ import customtkinter as ctk
 from . import cleaner, history, icons, restore
 from .i18n import _, num
 from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, LOG_BG, LOG_TEXT, MUTED, RED, TEXT, WARN_BG,
-                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, icon_label, font, info, make_tree, small_button,
-                        tk_text_safe)
+                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, fit_wrap, icon_label, font, info, make_tree,
+                        small_button, tk_text_safe)
 from .util import disk_free, fmt_size, open_in_explorer, relaunch_as_admin
 
 
@@ -82,9 +82,11 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
     total = sum(sum(i.size for i in items) for _n, items in groups)
     count = sum(len(items) for _n, items in groups)
     ctk.CTkLabel(dlg, text=title, font=font(19, "bold"), text_color=TEXT).pack(anchor="w", padx=20, pady=(16, 2))
-    ctk.CTkLabel(dlg, text=_("{n} elementos", n=num(count)) + f" · {fmt_size(total)}   " +
-                 _("(haz doble clic en una categoría para ver cada archivo)"),
-                 font=font(12), text_color=MUTED).pack(anchor="w", padx=20)
+    resumen = ctk.CTkLabel(dlg, text=_("{n} elementos", n=num(count)) + f" · {fmt_size(total)}   " +
+                           _("(haz doble clic en una categoría para ver cada archivo)"),
+                           font=font(12), text_color=MUTED)
+    resumen.pack(anchor="w", padx=20)
+    fit_wrap(resumen, dlg, pad=40)
     frame, tree = make_tree(dlg, ("size",), (_("Tamaño"),), (120, 760), show="tree headings", anchors=("e",))
     tree.heading("#0", text=_("Qué se borra"))
     frame.pack(fill="both", expand=True, padx=20, pady=10)
@@ -112,8 +114,10 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
         wbox = ctk.CTkFrame(dlg, fg_color=WARN_BG, corner_radius=10)
         wbox.pack(fill="x", padx=20, pady=(0, 10), before=bottom)
         for w in warnings:
-            icon_label(wbox, w, "warning", 18, "danger", font=font(12), text_color=WARN_TEXT, justify="left",
-                         wraplength=900, anchor="w").pack(anchor="w", padx=14, pady=(8, 0))
+            aviso = icon_label(wbox, w, "warning", 18, "danger", font=font(12), text_color=WARN_TEXT, justify="left",
+                               wraplength=900, anchor="w")
+            aviso.pack(anchor="w", padx=14, pady=(8, 0))
+            fit_wrap(aviso, wbox, pad=40, maxw=900)
         ctk.CTkCheckBox(wbox, text=_("Entiendo lo anterior y quiero continuar"), variable=agree,
                         font=font(12, "bold"), text_color=TEXT, fg_color=RED, hover_color=RED,
                         command=lambda: upd()).pack(anchor="w", padx=14, pady=10)
@@ -212,6 +216,7 @@ class CleanPage(ctk.CTkFrame):
         self.status = ctk.CTkLabel(rw, text=_("Listo"), font=font(15, "bold"), text_color=TEXT, anchor="w",
                                    justify="left", wraplength=380)
         self.status.pack(fill="x", padx=16, pady=(14, 4))
+        fit_wrap(self.status, rw, pad=32, maxw=380)
         self.progress = ctk.CTkProgressBar(rw, progress_color=GREEN, fg_color=CARD2, height=12)
         self.progress.set(0)
         self.progress.pack(fill="x", padx=16, pady=(0, 8))
@@ -520,6 +525,7 @@ class SummaryDialog(ctk.CTkToplevel):
         self.title(_("Resumen de la limpieza"))
         self.configure(fg_color=BG)
         self.geometry("720x560")
+        self.minsize(720, 560)  # con este tamaño cabe todo; más chico, la tabla se aplastaría
         self.transient(parent.winfo_toplevel())
         icon_label(self, _("Limpieza terminada"), "sparkles", 26, "accent", font=font(22, "bold"),
                    text_color=TEXT).pack(
@@ -528,19 +534,25 @@ class SummaryDialog(ctk.CTkToplevel):
                      text_color=GREEN).pack(anchor="w", padx=22)
         ctk.CTkLabel(self, text=_("Espacio libre en C:  antes {a}  →  ahora {b}", a=fmt_size(fb), b=fmt_size(fa)),
                      font=font(13), text_color=MUTED).pack(anchor="w", padx=22, pady=(2, 0))
-        ctk.CTkLabel(self, text=_("Punto de restauración creado antes de limpiar: {p}", p=pdesc), font=font(12),
-                     text_color=MUTED, wraplength=660, justify="left").pack(anchor="w", padx=22, pady=(2, 8))
+        punto = ctk.CTkLabel(self, text=_("Punto de restauración creado antes de limpiar: {p}", p=pdesc), font=font(12),
+                             text_color=MUTED, wraplength=660, justify="left")
+        punto.pack(anchor="w", padx=22, pady=(2, 8))
+        fit_wrap(punto, self, pad=44, maxw=660)
+        # Primero los botones de abajo (tamaño fijo) y luego la tabla, que es la que se achica: así, con la
+        # ventana chica, los botones nunca quedan cortados.
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(side="bottom", fill="x", padx=22, pady=14)
+        button(row, _("Ver registro detallado"), lambda: os.startfile(logpath), "ghost", width=200).pack(side="left")
+        button(row, _("Cerrar"), self.destroy, "primary", width=120).pack(side="right")
+        nota = ctk.CTkLabel(self, text=_("Los archivos que estaban en uso se saltaron sin cerrar ningún programa. "
+                                         "Todo quedó anotado en el registro."), font=font(12), text_color=MUTED,
+                            wraplength=660, justify="left")
+        nota.pack(side="bottom", anchor="w", padx=22, pady=(4, 0))
+        fit_wrap(nota, self, pad=44, maxw=660)
         frame, tree = make_tree(self, ("cat", "freed", "del", "skip"),
                                 (_("Categoría"), _("Liberado"), _("Borrados"), _("Saltados (en uso)")),
                                 (300, 110, 90, 130), anchors=("w", "e", "e", "e"), stretch_col="cat")
         frame.pack(fill="both", expand=True, padx=22, pady=6)
         for s in summary:
             tree.insert("", "end", values=(_(s["nombre"]), fmt_size(s["liberado"]), s["borrados"], s["saltados"]))
-        ctk.CTkLabel(self, text=_("Los archivos que estaban en uso se saltaron sin cerrar ningún programa. "
-                                  "Todo quedó anotado en el registro."), font=font(12), text_color=MUTED,
-                     wraplength=660, justify="left").pack(anchor="w", padx=22, pady=(4, 0))
-        row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x", padx=22, pady=14)
-        button(row, _("Ver registro detallado"), lambda: os.startfile(logpath), "ghost", width=200).pack(side="left")
-        button(row, _("Cerrar"), self.destroy, "primary", width=120).pack(side="right")
         self.after(80, self.focus_force)

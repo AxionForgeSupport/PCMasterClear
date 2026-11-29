@@ -9,16 +9,14 @@ from . import apps as apps_mod
 from . import disk, duplicates, history, leftovers, restore, startup, uninstall_flow
 from . import i18n
 from .i18n import _, num
-from .ui_common import (TAB_SELECTED, TAB_SELECTED_HOVER, CheckTable, Loading, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
-                        font, info, make_tree, tk_text_safe)
+from .ui_common import (TAB_SELECTED, TAB_SELECTED_HOVER, CheckTable, Loading, Toolbar, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
+                        fit_wrap, font, info, make_tree, tk_text_safe)
 from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
 
 
 def _toolbar(parent):
-    f = ctk.CTkFrame(parent, fg_color="transparent")
-    f.pack(fill="x", pady=(10, 8))
-    return f
+    return Toolbar(parent)  # se acomoda al ancho (si no cabe, pasa a otra línea)
 
 
 def _log_action(kind, items, freed):
@@ -52,12 +50,13 @@ class DiskPage(ctk.CTkFrame):
         tb = _toolbar(self)
         self.path = ctk.CTkEntry(tb, width=260, height=36, font=font(13), fg_color=CARD, text_color=TEXT)
         self.path.insert(0, "C:\\")
-        self.path.pack(side="left")
-        button(tb, _("Elegir..."), self.choose_dir, "ghost", width=90).pack(side="left", padx=6)
-        self.btn = button(tb, _("Analizar disco"), self.start, "primary", width=170, icon="search")
-        self.btn.pack(side="left", padx=6)
+        tb.add(self.path, side="left")
+        tb.add(button(tb, _("Elegir..."), self.choose_dir, "ghost", width=90), side="left", padx=6)
+        self.btn = tb.add(button(tb, _("Analizar disco"), self.start, "primary", width=170, icon="search"),
+                          side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
-        self.status.pack(side="left", padx=10)
+        tb.add(self.status, side="left", padx=10)
+        fit_wrap(self.status, tb, pad=20)
         tabs = _tabview(self)
         tabs.pack(fill="both", expand=True)
         self.tab_dirs = _("Carpetas más grandes")
@@ -74,10 +73,13 @@ class DiskPage(ctk.CTkFrame):
                                    anchors=("e", "w"), stretch_col="path")
         f2.pack(fill="both", expand=True)
         row = _toolbar(self)
-        button(row, _("Abrir ubicación"), self.open_loc, "ghost", width=170, icon="folder").pack(side="left")
-        button(row, _("Borrar archivo seleccionado"), self.delete, "danger", width=240, icon="trash").pack(side="left", padx=8)
-        ctk.CTkLabel(row, text=_("Los archivos de Windows y de programas instalados no se pueden borrar desde aquí."),
-                     font=font(11), text_color=MUTED).pack(side="left", padx=8)
+        row.add(button(row, _("Abrir ubicación"), self.open_loc, "ghost", width=170, icon="folder"), side="left")
+        row.add(button(row, _("Borrar archivo seleccionado"), self.delete, "danger", width=240, icon="trash"),
+                side="left", padx=8)
+        note = ctk.CTkLabel(row, text=_("Los archivos de Windows y de programas instalados no se pueden borrar desde aquí."),
+                            font=font(11), text_color=MUTED)
+        row.add(note, side="left", padx=8)
+        fit_wrap(note, row, pad=16)
 
     def choose_dir(self):
         d = filedialog.askdirectory(parent=self, initialdir=self.path.get())
@@ -209,13 +211,15 @@ class DupPage(ctk.CTkFrame):
         button(top, _("Quitar todas"), self.clear_folders, "ghost", width=150, height=30).grid(row=2, column=1, padx=6)
         self.btn = button(top, _("Buscar duplicados"), self.start, "primary", width=190, height=64, icon="search")
         self.btn.grid(row=1, column=2, rowspan=2, padx=(6, 14), pady=(0, 10))
-        ctk.CTkLabel(top, text=_("Por seguridad se saltan Windows, Archivos de programa, AppData, Documentos e "
-                                 "Imágenes, salvo que agregues tú mismo esas carpetas. Se ignoran archivos de menos "
-                                 "de 1 KB."),
-                     font=font(11), text_color=MUTED, wraplength=800, justify="left").grid(
-            row=3, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 10))
+        hint = ctk.CTkLabel(top, text=_("Por seguridad se saltan Windows, Archivos de programa, AppData, Documentos e "
+                                        "Imágenes, salvo que agregues tú mismo esas carpetas. Se ignoran archivos de menos "
+                                        "de 1 KB."),
+                            font=font(11), text_color=MUTED, wraplength=800, justify="left")
+        hint.grid(row=3, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 10))
+        fit_wrap(hint, top, pad=28, maxw=800)
         self.status = ctk.CTkLabel(self, text="", font=font(12), text_color=MUTED)
         self.status.pack(anchor="w")
+        fit_wrap(self.status, self, pad=8)
         f, self.tree = make_tree(self, ("size", "date"), (_("Tamaño"), _("Modificado")), (110, 150, 640),
                                  show="tree headings", anchors=("e", "w"))
         self.tree.heading("#0", text=_("Grupo / archivo   (clic en la casilla para marcar)"), anchor="w")
@@ -223,12 +227,13 @@ class DupPage(ctk.CTkFrame):
         f.pack(fill="both", expand=True)
         self.tree.bind("<Button-1>", self.on_click)
         row = _toolbar(self)
-        button(row, _("Marcar copias extra"), self.mark_extra, "ghost", width=180).pack(side="left")
-        button(row, _("Desmarcar todo"), self.unmark, "ghost", width=140).pack(side="left", padx=6)
-        button(row, _("Abrir ubicación"), self.open_loc, "ghost", width=160, icon="folder").pack(side="left", padx=6)
+        row.add(button(row, _("Marcar copias extra"), self.mark_extra, "ghost", width=180), side="left")
+        row.add(button(row, _("Desmarcar todo"), self.unmark, "ghost", width=140), side="left", padx=6)
+        row.add(button(row, _("Abrir ubicación"), self.open_loc, "ghost", width=160, icon="folder"), side="left", padx=6)
         self.sel_lbl = ctk.CTkLabel(row, text="", font=font(12), text_color=MUTED)
-        self.sel_lbl.pack(side="left", padx=10)
-        button(row, _("Borrar marcados"), self.delete, "danger", width=180, icon="trash").pack(side="right")
+        row.add(self.sel_lbl, side="left", padx=10)
+        fit_wrap(self.sel_lbl, row, pad=20)
+        row.add(button(row, _("Borrar marcados"), self.delete, "danger", width=180, icon="trash"), side="right")
 
     def _show_folders(self):
         self.folders_box.configure(state="normal")
@@ -374,11 +379,13 @@ class StartupPage(ctk.CTkFrame):
                                         "hace que Windows arranque más rápido. No se borra nada: puedes volver a "
                                         "activarlos.")).pack(fill="x")
         tb = _toolbar(self)
-        button(tb, _("Activar"), lambda: self.set(True), "green", width=120, icon="check").pack(side="left")
-        button(tb, _("Desactivar"), lambda: self.set(False), "danger", width=130, icon="x").pack(side="left", padx=6)
-        button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
-        ctk.CTkLabel(tb, text=_("Impacto: estimación según el programa y su tamaño."), font=font(11),
-                     text_color=MUTED).pack(side="left", padx=10)
+        tb.add(button(tb, _("Activar"), lambda: self.set(True), "green", width=120, icon="check"), side="left")
+        tb.add(button(tb, _("Desactivar"), lambda: self.set(False), "danger", width=130, icon="x"), side="left", padx=6)
+        tb.add(button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh"), side="left", padx=6)
+        impact = ctk.CTkLabel(tb, text=_("Impacto: estimación según el programa y su tamaño."), font=font(11),
+                              text_color=MUTED)
+        tb.add(impact, side="left", padx=10)
+        fit_wrap(impact, tb, pad=20)
         f, self.tree = make_tree(self, ("state", "name", "impact", "desc", "src"),
                                  (_("Estado"), _("Programa"), _("Impacto"), _("Qué hace"), _("Origen")),
                                  (120, 200, 80, 420, 190), stretch_col="desc")
@@ -452,17 +459,18 @@ class AppsPage(ctk.CTkFrame):
         tb = _toolbar(self)
         self.search = ctk.CTkEntry(tb, width=280, height=36, placeholder_text=_("Buscar programa..."), font=font(13),
                                    fg_color=CARD, text_color=TEXT)
-        self.search.pack(side="left")
+        tb.add(self.search, side="left")
         self.search.bind("<KeyRelease>", lambda e: self.fill())
-        button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
+        tb.add(button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh"), side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
-        self.status.pack(side="left", padx=10)
-        self.btn_uninstall = button(tb, _("Desinstalar seleccionados ({n})", n=0), self.uninstall, "danger", width=270,
-                                    icon="trash")
-        self.btn_uninstall.pack(side="right")
-        button(tb, _("Quitar selección"), lambda: self.table.select_none(), "ghost", width=160).pack(side="right", padx=6)
-        button(tb, _("Seleccionar todo"), lambda: self.table.select_all(), "ghost", width=160).pack(side="right", padx=6)
-        button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=170, icon="search_file").pack(side="right", padx=6)
+        tb.add(self.status, side="left", padx=10)
+        fit_wrap(self.status, tb, pad=20)
+        self.btn_uninstall = tb.add(button(tb, _("Desinstalar seleccionados ({n})", n=0), self.uninstall, "danger",
+                                           width=270, icon="trash"), side="right")
+        tb.add(button(tb, _("Quitar selección"), lambda: self.table.select_none(), "ghost", width=160), side="right", padx=6)
+        tb.add(button(tb, _("Seleccionar todo"), lambda: self.table.select_all(), "ghost", width=160), side="right", padx=6)
+        tb.add(button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=170, icon="search_file"),
+               side="right", padx=6)
         self.table = CheckTable(self, ("size", "pub", "ver"), (_("Tamaño"), _("Editor"), _("Versión")),
                                 (110, 260, 140, 380), ("e", "w", "w"),
                                 _("Programa   (marca la casilla para elegir)"), self._sel_changed)
@@ -770,19 +778,22 @@ class RestorePage(ctk.CTkFrame):
                                               "mal, puedes regresar la PC a como estaba. Aquí ves y administras esos "
                                               "puntos.")).pack(fill="x")
         tb = _toolbar(self)
-        self.btn_new = button(tb, _("Crear punto ahora"), self.create, "green", width=190, icon="clock_plus")
-        self.btn_new.pack(side="left")
-        button(tb, _("Borrar seleccionado"), self.delete, "danger", width=190, icon="trash").pack(side="left", padx=6)
-        button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
-        button(tb, _("Abrir «Restaurar sistema» de Windows"), restore.open_system_restore, "ghost",
-               width=280).pack(side="right")
+        self.btn_new = tb.add(button(tb, _("Crear punto ahora"), self.create, "green", width=190, icon="clock_plus"),
+                              side="left")
+        tb.add(button(tb, _("Borrar seleccionado"), self.delete, "danger", width=190, icon="trash"), side="left", padx=6)
+        tb.add(button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh"), side="left", padx=6)
+        tb.add(button(tb, _("Abrir «Restaurar sistema» de Windows"), restore.open_system_restore, "ghost",
+                      width=280), side="right")
         self.status = ctk.CTkLabel(self, text="", font=font(12), text_color=MUTED)
         self.status.pack(anchor="w", pady=(0, 4))
+        fit_wrap(self.status, self, pad=8)
         f, self.tree = make_tree(self, ("seq", "date", "desc"), (_("N°"), _("Fecha"), _("Descripción")),
                                  (70, 170, 600), anchors=("e", "w", "w"), stretch_col="desc")
         f.pack(fill="both", expand=True)
-        ctk.CTkLabel(self, text=_("El punto más reciente siempre se conserva y no se puede borrar desde aquí."),
-                     font=font(11), text_color=MUTED).pack(anchor="w", pady=6)
+        note = ctk.CTkLabel(self, text=_("El punto más reciente siempre se conserva y no se puede borrar desde aquí."),
+                            font=font(11), text_color=MUTED)
+        note.pack(anchor="w", pady=6)
+        fit_wrap(note, self, pad=8)
         self.loaded = False
 
     def on_show(self):
@@ -866,11 +877,11 @@ class HistoryPage(ctk.CTkFrame):
         PageHeader(self, _("Historial"), _("Cada limpieza queda anotada: cuándo fue, qué se borró y cuánto espacio "
                                            "se liberó.")).pack(fill="x")
         tb = _toolbar(self)
-        button(tb, _("Ver registro de esta limpieza"), self.open_log, "primary", width=230).pack(side="left")
-        button(tb, _("Carpeta de registros"), lambda: open_in_explorer(history.LOG_DIR), "ghost",
-               width=190, icon="folder").pack(side="left", padx=6)
+        tb.add(button(tb, _("Ver registro de esta limpieza"), self.open_log, "primary", width=230), side="left")
+        tb.add(button(tb, _("Carpeta de registros"), lambda: open_in_explorer(history.LOG_DIR), "ghost",
+                      width=190, icon="folder"), side="left", padx=6)
         self.total = ctk.CTkLabel(tb, text="", font=font(13, "bold"), text_color=GREEN)
-        self.total.pack(side="right")
+        tb.add(self.total, side="right")
         f, self.tree = make_tree(self, ("date", "kind", "freed", "del", "skip"),
                                  (_("Fecha"), _("Tipo"), _("Liberado"), _("Borrados"), _("Saltados")),
                                  (170, 120, 120, 100, 100), anchors=("w", "w", "e", "e", "e"))

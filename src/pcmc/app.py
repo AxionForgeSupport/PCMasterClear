@@ -1,5 +1,6 @@
 """Ventana principal de PC Master Clear."""
 import sys
+import tkinter as tk
 import webbrowser
 
 import customtkinter as ctk
@@ -27,6 +28,51 @@ PAGES = [
     ("manual", "manual", "Manual de usuario", ManualPage),
 ]
 SETTINGS = ("settings", "settings", "Configuración", SettingsPage)
+
+
+class _SideNav(ctk.CTkFrame):
+    """Zona del menú lateral con desplazamiento. La barra solo aparece cuando el menú no cabe."""
+
+    def __init__(self, parent):
+        super().__init__(parent, fg_color=SIDEBAR, corner_radius=0)
+        self.canvas = tk.Canvas(self, background=c(SIDEBAR), highlightthickness=0, bd=0, yscrollincrement=20)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = ctk.CTkFrame(self.canvas, fg_color=SIDEBAR, corner_radius=0)
+        self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+        self.sb = ctk.CTkScrollbar(self, orientation="vertical", command=self.canvas.yview, button_color=BORDER)
+        self.canvas.configure(yscrollcommand=self.sb.set)
+        self._shown = False
+        self.canvas.bind("<Configure>", self._sync)
+        self.inner.bind("<Configure>", self._sync)
+        self.add_wheel(self.canvas)
+        self.add_wheel(self.inner)
+
+    def add_wheel(self, widget):
+        """La ruedita del ratón desplaza el menú aunque el puntero esté sobre un botón."""
+        for target in (widget, getattr(widget, "_canvas", None)):
+            if target is not None:
+                tk.Misc.bind(target, "<MouseWheel>", self._wheel, "+")
+
+    def _wheel(self, e):
+        if self._shown:
+            self.canvas.yview_scroll(-int(e.delta / 120) * 2, "units")
+        return "break"
+
+    def _sync(self, _e=None):
+        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
+        if cw <= 1 or ch <= 1:
+            return
+        need = self.inner.winfo_reqheight()
+        self.canvas.itemconfigure(self._win, width=cw)
+        self.canvas.configure(scrollregion=(0, 0, cw, max(need, ch)))
+        overflow = need > ch
+        if overflow and not self._shown:
+            self.sb.pack(side="right", fill="y", before=self.canvas)
+            self._shown = True
+        elif not overflow and self._shown:
+            self.sb.pack_forget()
+            self.canvas.yview_moveto(0)
+            self._shown = False
 
 
 def _set_icon(win):
@@ -68,26 +114,35 @@ class App(ctk.CTk):
         ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(10, 2))
         ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
         ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 6))
-        self.nav = {}
-        for key, icon, label, _cls in PAGES:
-            self.nav[key] = self._nav_button(side, key, icon, label)
-            self.nav[key].pack(fill="x", padx=12, pady=3)
 
-        # Abajo del todo: Configuración, separada por una línea
+        # Abajo del todo (siempre visible): Configuración, Donar y los avisos. Se empaqueta antes que el menú
+        # para que, con la ventana chica, lo que se achica sea el menú (que tiene barra de desplazamiento).
+        foot = ctk.CTkFrame(side, fg_color=SIDEBAR, corner_radius=0)
+        foot.pack(side="bottom", fill="x")
         key, icon, label, _cls = SETTINGS
-        self.nav[key] = self._nav_button(side, key, icon, label)
+        self.nav = {}
+        self.nav[key] = self._nav_button(foot, key, icon, label)
         self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(3, 14))
         # Donar: no es una pantalla (no va en self.nav), solo abre el enlace en el navegador
-        self.donate_btn = self._nav_button(side, "donate", "heart", "Donar para el cafecito")
+        self.donate_btn = self._nav_button(foot, "donate", "heart", "Donar para el cafecito")
         self.donate_btn.configure(command=lambda: webbrowser.open(DONATE_URL))
         self.donate_btn.pack(side="bottom", fill="x", padx=12, pady=(4, 3))
-        ctk.CTkFrame(side, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16, pady=(6, 4))
-        ctk.CTkLabel(side, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
+        ctk.CTkFrame(foot, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16,
+                                                                           pady=(6, 4))
+        ctk.CTkLabel(foot, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
                      font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
         if not self.admin:
-            ctk.CTkLabel(side, text=_("Sin administrador:\nsolo puedes ver, no limpiar"),
+            ctk.CTkLabel(foot, text=_("Sin administrador:\nsolo puedes ver, no limpiar"),
                          image=icons.icon("warning", 18, "warn"), compound="top",
                          font=font(11, "bold"), text_color=YELLOW, justify="center").pack(side="bottom", pady=4)
+
+        # Menú: ocupa lo que queda; si la ventana es bajita, se desplaza (sin dejar nada cortado)
+        navbox = self.navbox = _SideNav(side)
+        navbox.pack(side="top", fill="both", expand=True)
+        for key, icon, label, _cls in PAGES:
+            self.nav[key] = self._nav_button(navbox.inner, key, icon, label)
+            self.nav[key].pack(fill="x", padx=12, pady=3)
+            navbox.add_wheel(self.nav[key])
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
         self.content.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
@@ -113,6 +168,7 @@ class App(ctk.CTk):
         """Cambia entre modo claro y oscuro al instante."""
         apply_appearance()
         setup_styles(self)
+        self.navbox.canvas.configure(background=c(SIDEBAR))
         for p in self.pages.values():
             if hasattr(p, "theme_changed"):
                 p.theme_changed()

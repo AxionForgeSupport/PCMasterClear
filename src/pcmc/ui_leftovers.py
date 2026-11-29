@@ -5,8 +5,8 @@ import customtkinter as ctk
 
 from . import history, leftovers, restore
 from .i18n import _, num
-from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, font, icon_label,
-                        info, make_tree, tk_text_safe)
+from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, fit_wrap,
+                        font, icon_label, info, make_tree, tk_text_safe)
 from .util import fmt_size, relaunch_as_admin
 
 
@@ -25,10 +25,11 @@ class LeftoversDialog(ctk.CTkToplevel):
         self.transient(parent.winfo_toplevel())
         icon_label(self, _("Residuos de {name}", name=tk_text_safe(app_name)), "broom", 26, "accent",
                    font=font(22, "bold"), text_color=TEXT).pack(anchor="w", padx=26, pady=(22, 6))
-        ctk.CTkLabel(self, text=_("Estas carpetas y archivos quedaron en tu PC después de desinstalar. Desmarca lo que "
-                                  "quieras conservar. Lo eliminado se envía a la Papelera de reciclaje."),
-                     font=font(14), text_color=MUTED, wraplength=1040, justify="left").pack(anchor="w", padx=26,
-                                                                                         pady=(0, 14))
+        explica = ctk.CTkLabel(self, text=_("Estas carpetas y archivos quedaron en tu PC después de desinstalar. Desmarca lo que "
+                                            "quieras conservar. Lo eliminado se envía a la Papelera de reciclaje."),
+                               font=font(14), text_color=MUTED, wraplength=1040, justify="left")
+        explica.pack(anchor="w", padx=26, pady=(0, 14))
+        fit_wrap(explica, self, pad=52, maxw=1040)
         self.img_on, self.img_off = check_images(self, 20)
         frame, self.tree = make_tree(self, ("size", "kind", "why"), (_("Tamaño"), _("Tipo"), _("Motivo")),
                                      (110, 150, 290, 520), show="tree headings", anchors=("e", "w", "w"),
