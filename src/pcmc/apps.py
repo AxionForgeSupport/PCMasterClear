@@ -1,4 +1,5 @@
-"""Módulo de APPS: aplicaciones instaladas y desinstalación normal de Windows."""
+"""Módulo de APPS: aplicaciones instaladas y desinstalación normal de Windows (la lógica de reintentos y
+forzado está en uninstall_flow.py)."""
 import os
 import re
 import subprocess
@@ -16,7 +17,9 @@ class App:
     size: int  # bytes (0 = desconocido)
     uninstall: str
     location: str
-    key: str
+    key: str                # nombre de la subclave dentro de UNINSTALL
+    hive: int = 0           # v1.0.22: HKEY_LOCAL_MACHINE o HKEY_CURRENT_USER donde está la entrada
+    view: int = 0           # v1.0.22: KEY_WOW64_64KEY, KEY_WOW64_32KEY o 0 (la vista que la leyó)
 
 
 def _q(k, n):
@@ -57,7 +60,7 @@ def list_apps():
                         size_kb = _q(k, "EstimatedSize") or 0
                         app = App(str(name).strip(), str(_q(k, "Publisher") or ""), str(_q(k, "DisplayVersion") or ""),
                                   int(size_kb) * 1024 if isinstance(size_kb, int) else 0,
-                                  str(un), str(_q(k, "InstallLocation") or ""), sub)
+                                  str(un), str(_q(k, "InstallLocation") or ""), sub, hive, view)
                         key = app.name.lower()
                         if key not in seen or (app.size > seen[key].size):
                             seen[key] = app
