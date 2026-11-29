@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.21: qué hace y cómo se usa
+# PC Master Clear 1.0.22: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.21.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.22.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -22,11 +22,17 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 
 **4. Inicio:** muestra los programas que arrancan con Windows, con su impacto y lo que hace cada uno. "Desactivar" funciona igual que en el Administrador de tareas: no borra nada y lo puedes volver a activar.
 
-**5. Apps:** muestra los programas instalados, del más pesado al más liviano, con un buscador. "Desinstalar" abre el desinstalador normal de ese programa. Puedes seleccionar varios a la vez con Ctrl+clic o Mayús+clic: el programa muestra la lista completa y pide confirmación, luego abre el desinstalador de cada uno, en orden y de uno en uno (la barra de estado dice, por ejemplo, "Desinstalando 2 de 5: ..."). Si uno se cancela o falla, sigue con los demás; al final muestra un resumen de cuáles se desinstalaron y cuáles quedaron, y busca los residuos solo de los que sí se desinstalaron.
+**5. Apps:** muestra los programas instalados, del más pesado al más liviano, con un buscador. Cada fila tiene una **casilla**: marca uno o varios programas y presiona **Desinstalar seleccionados (n)** (el número cuenta cuántos llevas marcados). **Seleccionar todo** y **Quitar selección** ayudan. Ctrl+clic y Mayús+clic también sirven para elegir varios: las casillas se marcan igual. El programa muestra la lista completa y pide confirmación, luego abre el desinstalador de cada uno, en orden y de uno en uno (la barra de estado dice, por ejemplo, "Desinstalando 2 de 5: ..."). Si uno se cancela o falla, sigue con los demás; al final muestra un resumen de cuáles se desinstalaron y cuáles quedaron, con el motivo de cada uno, y busca los residuos solo de los que sí se desinstalaron.
+
+**Desinstalación robusta (v1.0.22):**
+- Antes de abrir el desinstalador, comprueba que su archivo exista. Si el programa está abierto, pregunta si lo cierra: «Sí, cerrarlo» lo cierra con cuidado (primero pide el cierre normal y, si no se cierra en unos segundos, lo cierra a la fuerza) y «No, seguir igual» sigue sin cerrarlo.
+- Después de que el desinstalador termina, el programa espera hasta **3 minutos** a que el programa salga del registro de Windows (algunos desinstaladores lo quitan con retraso). Si sigue registrado, muestra el **motivo real**: «no existe el archivo…», «el desinstalador terminó, pero el programa sigue registrado…» o «no se pudo abrir el desinstalador».
+- Diálogo con **Reintentar** (hasta 3 intentos en total) y **Cancelar**.
+- Después de 2 fallos aparece **Forzar desinstalación**, con una advertencia y una confirmación. Solo borra la entrada exacta de ese programa en el registro, su carpeta de instalación (va a la Papelera) y sus accesos directos a esa carpeta. No ejecuta el desinstalador del programa, así que sus archivos sueltos pueden quedar. Solo se ofrece si la carpeta pasa el chequeo de seguridad: nunca Windows, la carpeta del perfil ni sus padres, Documentos, Escritorio o Descargas, la raíz de Archivos de programa, ProgramData o AppData, ni carpetas de otros usuarios. Cada forzado queda en el Historial como «Desinstalación forzada».
 
 **Residuos tras desinstalar (en Apps):** cuando el desinstalador termina, el programa busca automáticamente lo que esa app dejó: carpetas en Archivos de programa, AppData y ProgramData, carpetas con su nombre en Documentos, y accesos directos huérfanos en el Escritorio y en el menú Inicio. Después te muestra la lista con casillas (todas marcadas) y el total. Puedes desmarcar lo que quieras conservar y presionar "Eliminar seleccionados". Antes de borrar te pide confirmación y crea un punto de restauración. Lo eliminado se envía a la Papelera y queda anotado en el Historial. Con el botón "Buscar residuos" puedes hacer lo mismo con una app que desinstalaste antes. El programa nunca marca carpetas genéricas o compartidas (Microsoft, Windows, Common Files, Google, NVIDIA, etc.) ni carpetas de otros programas que siguen instalados, y no toca el registro de Windows.
 
-**Apps de Windows:** debajo de Apps en el menú. Muestra las apps de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con buscador, editor, versión y tamaño. Las apps críticas del sistema (Microsoft Store, barra de tareas y menú Inicio, Seguridad de Windows, librerías como VCLibs, UI.Xaml o .NET) no aparecen nunca. Las que son de Windows aparecen marcadas como "Sistema" y piden una confirmación extra. "Desinstalar" pide confirmación y quita la app solo para tu usuario (se puede reinstalar desde la Tienda). También puedes seleccionar varias apps y desinstalarlas todas seguidas con una sola confirmación (las de "Sistema" siguen pidiendo la confirmación extra); al final verás un resumen. Luego busca sus residuos, igual que con los programas clásicos. Todo queda en el Historial.
+**Apps de Windows:** debajo de Apps en el menú. Muestra las apps de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con buscador, editor, versión y tamaño. Las apps críticas del sistema (Microsoft Store, barra de tareas y menú Inicio, Seguridad de Windows, librerías como VCLibs, UI.Xaml o .NET) no aparecen nunca. Las que son de Windows aparecen marcadas como "Sistema" y piden una confirmación extra. "Desinstalar" pide confirmación y quita la app solo para tu usuario (se puede reinstalar desde la Tienda). Cada app tiene una casilla: marca varias y presiona "Desinstalar seleccionados (n)" para quitarlas todas con una sola confirmación (las de "Sistema" siguen pidiendo la confirmación extra); al final verás un resumen. "Seleccionar todo" y "Quitar selección" ayudan. Esta pantalla no usa el desinstalador de Windows, así que no tiene reintentos ni "Forzar". Luego busca sus residuos, igual que con los programas clásicos. Todo queda en el Historial.
 
 **6. Restauración:** muestra tus puntos de restauración. Puedes crear uno nuevo o borrar los viejos (el más reciente siempre se conserva). También tiene un botón para abrir "Restaurar sistema" de Windows.
 
@@ -63,7 +69,16 @@ Si la Protección del sistema está apagada en C:, Windows no puede crear el pun
 Documentos, Escritorio, Imágenes, Videos, Música, Descargas, la carpeta de tu usuario, Archivos de programa ni nada de Windows que esté fuera de las rutas de limpieza. Tampoco limpia el registro de Windows. Además, nunca sigue accesos directos ni enlaces de carpetas.
 
 ## Pruebas
-En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_residuos.py`, `test_apps_windows.py`, `test_limpieza_programas.py` y `test_rendimiento.py`. Se ejecutan con `python tests\<nombre>.py`.
+En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_residuos.py`, `test_apps_windows.py`, `test_limpieza_programas.py` y `test_rendimiento.py`. Se ejecutan con `python tests\<nombre>.py` y necesitan Windows con pantalla.
+
+`test_desinstalacion.py` (v1.0.22) usa solo **mocks**: no abre ventanas, no toca el registro real ni borra nada. Se ejecuta con `python -m unittest discover -s tests -p "test_desinstalacion.py"` (desde la carpeta del proyecto). Cubre los reintentos, cuándo se ofrece «Forzar», el chequeo de seguridad (qué rutas prohíbe), la espera de 3 minutos con reloj falso, el forzado con un registro simulado (que solo borra la clave exacta), los textos en inglés y la versión.
+
+**Sin probar en Windows real (pendiente de revisar en una PC con pantalla):**
+- Las casillas, el botón con el contador, «Seleccionar todo» y «Quitar selección», y el diálogo de «Forzar»: solo se revisó que compilen y que las reglas de decisión sean correctas. Falta ver el tamaño y la posición de la casilla en la fila y que un clic en la casilla no cambie el resto de la selección.
+- El cierre de programas abiertos (`taskkill` y `psutil`) no se ejecutó con programas reales.
+- El forzado no se ejecutó contra una entrada real del registro ni contra carpetas reales de Roblox u otro programa.
+- No se confirmó la causa exacta por la que Roblox sigue registrado después de su desinstalador. El cambio hace que el programa espere 3 minutos y reintente, pero no corrige el desinstalador de Roblox si este falla por sí mismo.
+- Los demás `tests\*.py` (interfaz real) no se pudieron ejecutar fuera de Windows.
 
 ## Para volver a compilar
 Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller). El código está en `src\`.

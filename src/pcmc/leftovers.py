@@ -369,10 +369,22 @@ def delete(item: Leftover, scanner: Scanner):
     return send_to_recycle_bin(item.path)
 
 
-def wait_for_uninstaller(proc, still_installed=None, timeout=4 * 3600, poll=0.25, grace=45):
+def wait_while(still_true, seconds, poll=2, clock=time.monotonic, sleep=time.sleep):
+    """Consulta still_true() cada `poll` segundos durante como mucho `seconds`.
+    Devuelve True si dejó de ser verdadero (el programa salió del registro) y False si se agotó el tiempo."""
+    end = clock() + seconds
+    while True:
+        if not still_true():
+            return True
+        if clock() >= end:
+            return False
+        sleep(poll)
+
+
+def wait_for_uninstaller(proc, still_installed=None, timeout=4 * 3600, poll=0.25, grace=180, grace_poll=2):
     """Espera a que termine el desinstalador y TODOS los procesos que lance (muchos se copian a Temp y
-    se relanzan). Después, si la app sigue registrada, espera hasta `grace` segundos más a que el
-    desinstalador termine de quitarla (algunos lo hacen en un proceso aparte)."""
+    se relanzan). Después, si la app sigue registrada, sigue consultando el registro hasta `grace` segundos
+    (v1.0.22: 3 minutos; algunos desinstaladores quitan la entrada en un proceso aparte, con retraso)."""
     try:
         import psutil
     except Exception:
@@ -400,9 +412,7 @@ def wait_for_uninstaller(proc, still_installed=None, timeout=4 * 3600, poll=0.25
         time.sleep(poll)
     if still_installed is None:
         return
-    end = time.time() + grace
-    while time.time() < end and still_installed():
-        time.sleep(1)
+    wait_while(still_installed, grace, poll=grace_poll)
 
 
 def _alive(p):

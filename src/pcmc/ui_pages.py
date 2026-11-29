@@ -6,10 +6,10 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from . import apps as apps_mod
-from . import disk, duplicates, history, leftovers, restore, startup
+from . import disk, duplicates, history, leftovers, restore, startup, uninstall_flow
 from . import i18n
 from .i18n import _, num
-from .ui_common import (LIST_STYLE, TAB_SELECTED, TAB_SELECTED_HOVER, Loading, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
+from .ui_common import (TAB_SELECTED, TAB_SELECTED_HOVER, CheckTable, Loading, check_images, ACCENT, CARD, CARD2, GREEN, LOG_BG, MUTED, TEXT, PageHeader, Worker, ask, button, c, choose,
                         font, info, make_tree, tk_text_safe)
 from .ui_leftovers import LeftoversFlow, ask_app_name
 from .util import fmt_size, open_in_explorer
@@ -446,8 +446,9 @@ class AppsPage(ctk.CTkFrame):
         self.worker = Worker(self)
         self.apps = []
         self.busy = False
-        PageHeader(self, _("Apps"), _("Programas instalados, de mayor a menor tamaño. Puedes desinstalar el que "
-                                      "elijas con su desinstalador normal de Windows.")).pack(fill="x")
+        PageHeader(self, _("Apps"), _("Programas instalados, de mayor a menor tamaño. Marca con la casilla uno o "
+                                      "varios programas y desinstálalos todos a la vez. Cada desinstalador se abre "
+                                      "con sus pasos normales de Windows.")).pack(fill="x")
         tb = _toolbar(self)
         self.search = ctk.CTkEntry(tb, width=280, height=36, placeholder_text=_("Buscar programa..."), font=font(13),
                                    fg_color=CARD, text_color=TEXT)
@@ -456,16 +457,20 @@ class AppsPage(ctk.CTkFrame):
         button(tb, _("Actualizar"), self.load, "ghost", width=120, icon="refresh").pack(side="left", padx=6)
         self.status = ctk.CTkLabel(tb, text="", font=font(12), text_color=MUTED)
         self.status.pack(side="left", padx=10)
-        self.btn_uninstall = button(tb, _("Desinstalar"), self.uninstall, "danger", width=150, icon="trash")
+        self.btn_uninstall = button(tb, _("Desinstalar seleccionados ({n})", n=0), self.uninstall, "danger", width=270,
+                                    icon="trash")
         self.btn_uninstall.pack(side="right")
+        button(tb, _("Quitar selección"), lambda: self.table.select_none(), "ghost", width=160).pack(side="right", padx=6)
+        button(tb, _("Seleccionar todo"), lambda: self.table.select_all(), "ghost", width=160).pack(side="right", padx=6)
         button(tb, _("Buscar residuos"), self.find_leftovers, "ghost", width=170, icon="search_file").pack(side="right", padx=6)
-        f, self.tree = make_tree(self, ("name", "size", "pub", "ver"),
-                                 (_("Programa"), _("Tamaño"), _("Editor"), _("Versión")),
-                                 (380, 110, 260, 140), anchors=("w", "e", "w", "w"), stretch_col="name",
-                                 style=LIST_STYLE)
-        f.pack(fill="both", expand=True)
+        self.table = CheckTable(self, ("size", "pub", "ver"), (_("Tamaño"), _("Editor"), _("Versión")),
+                                (110, 260, 140, 380), ("e", "w", "w"),
+                                _("Programa   (marca la casilla para elegir)"), self._sel_changed)
+        self.tree = self.table.tree
+        self.table.frame.pack(fill="both", expand=True)
         self._spinner = Loading(self, _("Cargando apps…"))
         self.loaded = False
+        self._sel_changed()
 
     def on_show(self):
         if not self.loaded:
@@ -500,24 +505,31 @@ class AppsPage(ctk.CTkFrame):
 
     def fill(self):
         q = self.search.get().strip().lower()
-        self.tree.delete(*self.tree.get_children())
+        self.table.clear()
         for i, a in enumerate(self.apps):
             if q and q not in a.name.lower() and q not in a.publisher.lower():
                 continue
-            self.tree.insert("", "end", iid=str(i), values=(tk_text_safe(a.name), fmt_size(a.size) if a.size else "—",
-                                                            tk_text_safe(a.publisher), a.version))
+            self.table.insert(str(i), tk_text_safe(a.name), (fmt_size(a.size) if a.size else "—",
+                                                             tk_text_safe(a.publisher), a.version))
+        self.table.refresh()
+
+    def _sel_changed(self):
+        """Botón «Desinstalar seleccionados (n)»: el número va en vivo y se apaga si no hay ninguno."""
+        n = len(self.table.selected())
+        self.btn_uninstall.configure(text=_("Desinstalar seleccionados ({n})", n=n),
+                                     state="normal" if n and not self.busy else "disabled")
 
     @staticmethod
     def _is_installed(a, installed):
         return any(x.key == a.key and x.name == a.name for x in installed)
 
     def uninstall(self):
-        """v1.0.15: desinstala TODOS los programas seleccionados (Ctrl+clic / Mayús+clic), uno por uno."""
+        """Desinstala TODOS los programas marcados (casilla, Ctrl+clic o Mayús+clic), uno por uno."""
         if self.busy:
             return
-        sel = self.tree.selection()
+        sel = self.table.selected()
         if not sel:
-            info(self, _("Elige un programa"), _("Selecciona al menos un programa."))
+            info(self, _("Elige un programa"), _("Marca con la casilla al menos un programa."))
             return
         chosen = [self.apps[int(s)] for s in sel]
         if len(chosen) == 1:
@@ -535,57 +547,172 @@ class AppsPage(ctk.CTkFrame):
         if not ask(self, msg_title, msg, yes=yes, danger=True):
             return
         self.busy = True
-        self.btn_uninstall.configure(state="disabled")
+        self._sel_changed()
         self._queue = chosen
         self._removed, self._kept = [], []
         self._last_installed = self.apps
         self._uninstall_next(0)
 
     def _uninstall_next(self, i):
-        """Abre el desinstalador del programa i, espera a que se cierre y pasa al siguiente."""
+        """Pasa al programa i de la cola (o termina si ya no quedan)."""
         if i >= len(self._queue):
             self._uninstall_finished()
             return
-        a, n = self._queue[i], len(self._queue)
-        if n > 1:
-            self.status.configure(text=_("Desinstalando {i} de {n}: {name}...", i=i + 1, n=n, name=a.name))
+        a = self._queue[i]
+        if len(self._queue) > 1:
+            self.status.configure(text=_("Desinstalando {i} de {n}: {name}...", i=i + 1, n=len(self._queue), name=a.name))
+        self._attempt(i, a, 0, 0)
+
+    # --- un programa: intento(s) con el desinstalador normal
+    def _attempt(self, i, a, done, fails):
+        """`done` = intentos ya hechos con el desinstalador normal; `fails` = fallos ya ocurridos."""
+        exe = uninstall_flow.uninstaller_exe(a.uninstall)
+        if exe and not os.path.isfile(exe):
+            return self._ask_failure(i, a, done + 1, fails + 1, "missing", exe)
+
+        def find():
+            return uninstall_flow.running_processes(a, exe)
+        self.worker.start(find, lambda procs: self._ask_close(i, a, done, fails, exe, procs),
+                          lambda e: self._launch(i, a, done, fails, exe))
+
+    def _ask_close(self, i, a, done, fails, exe, procs):
+        if not procs or not ask(self, _("El programa sigue abierto"),
+                                _("El programa sigue abierto, ¿lo cierro para desinstalarlo?") + "\n\n" + a.name,
+                                yes=_("Sí, cerrarlo"), no=_("No, seguir igual")):
+            return self._launch(i, a, done, fails, exe)
+        self.status.configure(text=_("Cerrando {name}...", name=a.name))
+        self.worker.start(lambda: uninstall_flow.close_processes(procs),
+                          lambda _still: self._launch(i, a, done, fails, exe),
+                          lambda e: self._launch(i, a, done, fails, exe))
+
+    def _launch(self, i, a, done, fails, exe):
         try:
             proc = apps_mod.uninstall(a)
         except Exception as e:  # noqa: BLE001
-            self._kept.append((a, _("no se pudo abrir el desinstalador ({e})", e=e)))
-            if n == 1:
-                info(self, _("No se pudo abrir el desinstalador"), str(e))
-            self._uninstall_next(i + 1)
-            return
-        if n == 1:
-            self.status.configure(text=_("Esperando a que termine el desinstalador de {name}...", name=a.name))
+            return self._ask_failure(i, a, done + 1, fails + 1, "launch", str(e))
+        self.status.configure(text=_("Esperando a que termine el desinstalador de {name}...", name=a.name))
 
         def wait():
-            leftovers.wait_for_uninstaller(proc, still_installed=lambda: self._is_installed(a, apps_mod.list_apps()))
+            leftovers.wait_for_uninstaller(
+                proc, still_installed=lambda: self._is_installed(a, apps_mod.list_apps()),
+                grace=uninstall_flow.REGISTRY_WAIT_SECONDS)
             return apps_mod.list_apps()
 
-        def done(now):
+        def done_wait(now):
             self._last_installed = now
             self.apps = now
             self.fill()
             if self._is_installed(a, now):
-                self._kept.append((a, _("sigue instalado (¿se canceló la desinstalación?)")))
+                return self._ask_failure(i, a, done + 1, fails + 1, "registered", "")
+            self._removed.append(a)
+            self._uninstall_next(i + 1)
+
+        def failed_wait(e):
+            self._ask_failure(i, a, done + 1, fails + 1, "wait", str(e))
+        self.worker.start(wait, done_wait, failed_wait)
+
+    def _reason(self, kind, detail):
+        """Motivo real, en una frase (sirve en el diálogo y en el resumen)."""
+        if kind == "missing":
+            return _("no se pudo abrir el desinstalador: no existe el archivo {p}", p=detail)
+        if kind == "launch":
+            return _("no se pudo abrir el desinstalador ({e})", e=detail)
+        if kind == "registered":
+            return _("el desinstalador terminó, pero el programa sigue registrado en Windows (se esperaron {n} minutos)",
+                     n=uninstall_flow.REGISTRY_WAIT_SECONDS // 60)
+        if kind == "wait":
+            return _("no se pudo comprobar si el programa se quitó ({e})", e=detail)
+        return _("no se pudo forzar la desinstalación ({e})", e=detail or _("error desconocido"))
+
+    def _ask_failure(self, i, a, attempts, fails, kind, detail):
+        """Un intento falló: muestra el motivo real con Reintentar / Forzar / Cancelar."""
+        why = self._reason(kind, detail)
+        forceable = uninstall_flow.force_allowed(a)
+        opts = uninstall_flow.dialog_options(attempts, fails, forceable)
+        labels = {"retry": (_("Reintentar"), "primary"), "force": (_("Forzar desinstalación"), "danger"),
+                  "cancel": (_("Cancelar"), "ghost")}
+        body = [_("Motivo: {why}.", why=why), _("Intento {n} de {max}.", n=attempts,
+                                                 max=uninstall_flow.MAX_ATTEMPTS)]
+        if "retry" not in opts:
+            body.append(_("No se vuelve a lanzar el desinstalador."))
+        if "force" in opts:
+            body.append(_("«Forzar desinstalación» borra la entrada del programa en el registro de Windows y su "
+                          "carpeta de instalación (la carpeta va a la Papelera). No ejecuta el desinstalador del "
+                          "programa, así que sus archivos sueltos o configuraciones pueden quedar. Úsalo solo si el "
+                          "desinstalador normal ya falló."))
+        elif fails >= uninstall_flow.FORCE_AFTER_FAILS:
+            body.append(_("No se ofrece «Forzar desinstalación»: la carpeta de instalación no es segura de borrar."))
+        choice = choose(self, _("No se pudo desinstalar «{name}»", name=a.name), "\n\n".join(body),
+                        [(k, labels[k][0], labels[k][1]) for k in opts])
+        if choice == "retry":
+            return self._attempt(i, a, attempts, fails)
+        if choice == "force":
+            return self._force(i, a, attempts, fails, kind, detail)
+        self._kept.append((a, why))
+        self._uninstall_next(i + 1)
+
+    def _force(self, i, a, attempts, fails, kind, detail):
+        """«Forzar desinstalación»: confirmación aparte; luego borra solo lo seguro y vuelve a listar."""
+        if not ask(self, _("¿Forzar la desinstalación?"),
+                   _("Se borrará la entrada de «{name}» en el registro de Windows y su carpeta de instalación. La "
+                     "carpeta va a la Papelera; la entrada del registro no se puede recuperar desde el programa.",
+                     name=a.name), yes=_("Forzar"), danger=True):
+            return self._ask_failure(i, a, attempts, fails, kind, detail)
+        self.status.configure(text=_("Forzando la desinstalación de {name}...", name=a.name))
+
+        def work():
+            res = uninstall_flow.force_remove(a)
+            self._log_forced(a, res)
+            return res, apps_mod.list_apps()
+
+        def done_force(r):
+            res, now = r
+            self._last_installed = now
+            self.apps = now
+            self.fill()
+            if self._is_installed(a, now):
+                self._kept.append((a, self._reason("force", res.get("key_error", ""))))
             else:
                 self._removed.append(a)
             self._uninstall_next(i + 1)
 
-        def failed(e):
-            self._kept.append((a, str(e)))
+        def failed_force(e):
+            self._kept.append((a, self._reason("force", str(e))))
             self._uninstall_next(i + 1)
-        self.worker.start(wait, done, failed)
+        self.worker.start(work, done_force, failed_force)
+
+    @staticmethod
+    def _log_forced(a, res):
+        """Anota en el historial y en un registro lo que hizo «Forzar desinstalación»."""
+        import winreg
+        hive = "HKCU" if a.hive == winreg.HKEY_CURRENT_USER else "HKLM"
+        slog = history.SessionLog("desinstalacion_forzada")
+        slog.write(_("Desinstalación FORZADA: {name}", name=a.name))
+        slog.write(f"{hive}\\{uninstall_flow.UNINSTALL}\\{a.key}")
+        slog.write((_("Entrada del registro borrada") if res["key_ok"] else
+                    _("NO se pudo borrar la entrada del registro ({e})", e=res["key_error"])))
+        if res["folder"] is None:
+            slog.write(_("Sin carpeta de instalación"))
+        elif res["folder"]:
+            slog.write(_("A LA PAPELERA") + f"  {a.location}")
+        else:
+            slog.write(_("NO SE PUDO ({why})", why=res["folder_error"]) + f"  {a.location}")
+        for lnk in res["shortcuts"]:
+            slog.write(_("A LA PAPELERA") + f"  {lnk}")
+        slog.close()
+        ok = bool(res["key_ok"])
+        history.add_entry("Desinstalación forzada", 0, [{"nombre": a.name, "liberado": 0, "borrados": 1 if ok else 0,
+                                                       "saltados": 0 if ok else 1}], 1 if ok else 0,
+                          0 if ok else 1, slog.path, None,
+                          extra=_("Entrada del registro quitada a la fuerza, sin el desinstalador del programa"))
 
     def _uninstall_finished(self):
         """Resumen y luego búsqueda de residuos de los que SÍ se desinstalaron (uno tras otro)."""
         removed, kept, n = self._removed, self._kept, len(self._queue)
         if n == 1:
             if kept:
-                self.status.configure(text=_("{name} sigue instalada (¿se canceló la desinstalación?). No se buscaron "
-                                             "residuos.", name=kept[0][0].name))
+                self.status.configure(text=_("{name} sigue instalada: {why}. No se buscaron residuos.",
+                                             name=kept[0][0].name, why=kept[0][1]))
         else:
             self.status.configure(text=_("Listo: se desinstalaron {ok} de {n} programas.", ok=len(removed), n=n))
             parts = []
@@ -603,7 +730,7 @@ class AppsPage(ctk.CTkFrame):
     def _leftovers_chain(self, removed, installed, k):
         if k >= len(removed):
             self.busy = False
-            self.btn_uninstall.configure(state="normal")
+            self._sel_changed()
             return
         a = removed[k]
         LeftoversFlow(self, self.worker, a.name, a.publisher, a.location, installed,

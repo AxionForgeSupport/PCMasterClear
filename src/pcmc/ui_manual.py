@@ -46,7 +46,14 @@ SECTIONS = [
     ]),
     ("apps", "Apps", [
         "Muestra las aplicaciones instaladas, de la que más ocupa a la que menos, con un buscador.",
-        "«Desinstalar» abre el desinstalador normal de Windows para ese programa. Solo tienes que seguir sus pasos.",
+        "Marca la casilla de uno o varios programas y presiona «Desinstalar seleccionados (n)». El número cuenta "
+        "cuántos llevas marcados. «Seleccionar todo» y «Quitar selección» ayudan. También puedes hacer clic en una "
+        "fila y usar Ctrl o Mayús para elegir varias: las casillas se marcan igual.",
+        "Se abre el desinstalador normal de cada programa, uno por uno. Si el programa está abierto, PC Master Clear "
+        "te pregunta si lo cierra. Si el desinstalador falla, te dice el motivo y puedes reintentar (hasta 3 intentos "
+        "en total). Después de 2 fallos aparece «Forzar desinstalación»: borra solo la entrada de ese programa en el "
+        "registro de Windows y su carpeta de instalación (la carpeta va a la Papelera). Te advierte antes, y no "
+        "ejecuta el desinstalador del programa.",
         "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de "
         "programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué "
         "eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.",
@@ -54,8 +61,9 @@ SECTIONS = [
     ("winapps", "Apps de Windows", [
         "Muestra las aplicaciones de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con un "
         "buscador. Las apps importantes del sistema (como la Microsoft Store o la Seguridad de Windows) no aparecen.",
-        "«Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la Microsoft Store. Después "
-        "se buscan sus residuos, igual que con los programas clásicos.",
+        "Marca con la casilla una o varias apps y presiona «Desinstalar seleccionados (n)»: se quitan todas con una "
+        "sola confirmación. «Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la "
+        "Microsoft Store. Después se buscan sus residuos, igual que con los programas clásicos.",
     ]),
     ("restore", "Restauración", [
         "Muestra los puntos de restauración del sistema. Con un punto puedes regresar la PC a como estaba ese día. "

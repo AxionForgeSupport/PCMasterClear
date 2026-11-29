@@ -210,6 +210,62 @@ def check_images(root, size=20):
     return imgs
 
 
+class CheckTable:
+    """Lista con una CASILLA por fila (primera columna). La casilla muestra la selección: clic en la casilla
+    marca o desmarca esa fila; clic en la fila, Ctrl+clic y Mayús+clic siguen seleccionando como siempre y
+    también actualizan las casillas. on_change() se llama cada vez que cambia la selección."""
+    CHECK_X = 40  # px desde el borde izquierdo de la primera columna: zona de la casilla
+
+    def __init__(self, parent, columns, headings, widths, anchors, title, on_change, stretch_col="__ninguna__"):
+        self.frame, self.tree = make_tree(parent, columns, headings, widths, show="tree headings", anchors=anchors,
+                                          stretch_col=stretch_col, style=LIST_STYLE)
+        self.tree.heading("#0", text=title, anchor="w")
+        self.img_on, self.img_off = check_images(parent, 18)
+        self._on_change = on_change
+        self.tree.bind("<Button-1>", self._click)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.refresh())
+
+    def insert(self, iid, text, values, tags=()):
+        self.tree.insert("", "end", iid=iid, text="  " + text, image=self.img_off, values=values, tags=tags)
+
+    def selected(self):
+        return list(self.tree.selection())
+
+    def _click(self, e):
+        if self.tree.identify_region(e.x, e.y) == "heading":
+            return None
+        row = self.tree.identify_row(e.y)
+        if not row or self.tree.identify_column(e.x) != "#0" or e.x >= self.CHECK_X:
+            return None  # clic normal en la fila: lo maneja Tk (seleccionar, Ctrl+clic, Mayús+clic)
+        if row in self.tree.selection():
+            self.tree.selection_remove(row)
+        else:
+            self.tree.selection_add(row)
+        self.refresh()
+        return "break"  # la casilla no cambia la selección de las demás filas
+
+    def refresh(self):
+        sel = set(self.tree.selection())
+        for iid in self.tree.get_children():
+            self.tree.item(iid, image=self.img_on if iid in sel else self.img_off)
+        self._on_change()
+
+    def select_all(self):
+        kids = self.tree.get_children()
+        if kids:
+            self.tree.selection_set(*kids)
+        self.refresh()
+
+    def select_none(self):
+        sel = self.tree.selection()
+        if sel:
+            self.tree.selection_remove(*sel)
+        self.refresh()
+
+    def clear(self):
+        self.tree.delete(*self.tree.get_children())
+
+
 class Loading(ctk.CTkFrame):
     """Indicador «Cargando…» con barra animada. Se muestra encima de una tabla mientras carga."""
 

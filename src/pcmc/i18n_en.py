@@ -720,4 +720,57 @@ EN = {
         "Privacy policy",
     "No recopila datos personales. Su política de privacidad está en Configuración → Privacidad.":
         "It does not collect personal data. Its privacy policy is in Settings → Privacy.",
+    # --- v1.0.22: desinstalación robusta (reintentos, forzar seguro) y lote con casillas
+    "Programas instalados, de mayor a menor tamaño. Marca con la casilla uno o varios programas y desinstálalos todos a la vez. Cada desinstalador se abre con sus pasos normales de Windows.":
+        "Installed programs, from largest to smallest. Tick the box of one or more programs and uninstall them all at once. Each uninstaller opens with its normal Windows steps.",
+    "Programa   (marca la casilla para elegir)": "Program   (tick the box to choose)",
+    "App   (marca la casilla para elegir)": "App   (tick the box to choose)",
+    "Desinstalar seleccionados ({n})": "Uninstall selected ({n})",
+    "Quitar selección": "Clear selection",
+    "Seleccionar todo": "Select all",
+    "Marca con la casilla al menos un programa.": "Tick the box of at least one program.",
+    "Marca con la casilla una o varias apps y desinstálalas todas a la vez. Si desinstalas una, la puedes volver a instalar desde la Microsoft Store.":
+        "Tick the box of one or more apps and uninstall them all at once. If you uninstall one, you can reinstall it from the Microsoft Store.",
+    "Aplicaciones de la Microsoft Store instaladas para tu usuario. Las apps importantes del sistema no aparecen aquí. Marca con la casilla una o varias apps y desinstálalas todas a la vez. Si desinstalas una, la puedes volver a instalar desde la Microsoft Store.":
+        "Microsoft Store apps installed for your user. Important system apps do not appear here. Tick the box of one or more apps and uninstall them all at once. If you uninstall one, you can reinstall it from the Microsoft Store.",
+    "Marca la casilla de uno o varios programas y presiona «Desinstalar seleccionados (n)». El número cuenta cuántos llevas marcados. «Seleccionar todo» y «Quitar selección» ayudan. También puedes hacer clic en una fila y usar Ctrl o Mayús para elegir varias: las casillas se marcan igual.":
+        "Tick the box of one or more programs and press “Uninstall selected (n)”. The number shows how many you have ticked. “Select all” and “Clear selection” help too. You can also click a row and use Ctrl or Shift to pick several: the boxes are ticked the same way.",
+    "Se abre el desinstalador normal de cada programa, uno por uno. Si el programa está abierto, PC Master Clear te pregunta si lo cierra. Si el desinstalador falla, te dice el motivo y puedes reintentar (hasta 3 intentos en total). Después de 2 fallos aparece «Forzar desinstalación»: borra solo la entrada de ese programa en el registro de Windows y su carpeta de instalación (la carpeta va a la Papelera). Te advierte antes, y no ejecuta el desinstalador del programa.":
+        "The normal uninstaller of each program opens, one at a time. If the program is open, PC Master Clear asks whether to close it. If the uninstaller fails, it tells you why and you can retry (up to 3 attempts in total). After 2 failures “Force uninstall” appears: it only deletes that program's entry in the Windows registry and its install folder (the folder goes to the Recycle Bin). It warns you first, and it does not run the program's uninstaller.",
+    "Marca con la casilla una o varias apps y presiona «Desinstalar seleccionados (n)»: se quitan todas con una sola confirmación. «Desinstalar» la quita solo para tu usuario: la puedes volver a instalar desde la Microsoft Store. Después se buscan sus residuos, igual que con los programas clásicos.":
+        "Tick the box of one or more apps and press “Uninstall selected (n)”: all of them are removed with a single confirmation. “Uninstall” removes it only for your user: you can reinstall it from the Microsoft Store. Then its leftovers are searched, just like with classic programs.",
+    "El programa sigue abierto": "The program is still open",
+    "El programa sigue abierto, ¿lo cierro para desinstalarlo?": "The program is still open. Should I close it so it can be uninstalled?",
+    "Sí, cerrarlo": "Yes, close it",
+    "No, seguir igual": "No, keep going",
+    "Cerrando {name}...": "Closing {name}...",
+    "no se pudo abrir el desinstalador: no existe el archivo {p}": "the uninstaller could not be opened: the file {p} does not exist",
+    "el desinstalador terminó, pero el programa sigue registrado en Windows (se esperaron {n} minutos)":
+        "the uninstaller finished, but the program is still registered in Windows ({n} minutes were waited)",
+    "no se pudo comprobar si el programa se quitó ({e})": "it could not be checked whether the program was removed ({e})",
+    "no se pudo forzar la desinstalación ({e})": "the forced uninstall failed ({e})",
+    "error desconocido": "unknown error",
+    "Motivo: {why}.": "Reason: {why}.",
+    "Intento {n} de {max}.": "Attempt {n} of {max}.",
+    "No se pudo desinstalar «{name}»": "Could not uninstall «{name}»",
+    "Reintentar": "Retry",
+    "Forzar desinstalación": "Force uninstall",
+    "No se vuelve a lanzar el desinstalador.": "The uninstaller will not be launched again.",
+    "«Forzar desinstalación» borra la entrada del programa en el registro de Windows y su carpeta de instalación (la carpeta va a la Papelera). No ejecuta el desinstalador del programa, así que sus archivos sueltos o configuraciones pueden quedar. Úsalo solo si el desinstalador normal ya falló.":
+        "“Force uninstall” deletes the program's entry in the Windows registry and its install folder (the folder goes to the Recycle Bin). It does not run the program's uninstaller, so loose files or settings may remain. Use it only if the normal uninstaller has already failed.",
+    "No se ofrece «Forzar desinstalación»: la carpeta de instalación no es segura de borrar.":
+        "“Force uninstall” is not offered: the install folder is not safe to delete.",
+    "¿Forzar la desinstalación?": "Force the uninstall?",
+    "Se borrará la entrada de «{name}» en el registro de Windows y su carpeta de instalación. La carpeta va a la Papelera; la entrada del registro no se puede recuperar desde el programa.":
+        "The entry of “{name}” in the Windows registry and its install folder will be deleted. The folder goes to the Recycle Bin; the registry entry cannot be recovered from the program.",
+    "Forzar": "Force",
+    "Forzando la desinstalación de {name}...": "Forcing the uninstall of {name}...",
+    "{name} sigue instalada: {why}. No se buscaron residuos.": "{name} is still installed: {why}. No leftovers were searched.",
+    "Desinstalación FORZADA: {name}": "FORCED uninstall: {name}",
+    "Entrada del registro borrada": "Registry entry deleted",
+    "NO se pudo borrar la entrada del registro ({e})": "Could NOT delete the registry entry ({e})",
+    "Sin carpeta de instalación": "No install folder",
+    "Entrada del registro quitada a la fuerza, sin el desinstalador del programa":
+        "Registry entry removed by force, without the program's uninstaller",
+    "Desinstalación forzada": "Forced uninstall",
 }
