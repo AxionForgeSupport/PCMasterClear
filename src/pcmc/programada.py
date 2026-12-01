@@ -7,7 +7,7 @@
 import os
 import sys
 
-from . import cleaner, history, i18n, restore
+from . import cleaner, history, i18n, medicion, restore
 from .i18n import _
 from .util import disk_free, fmt_size, is_admin, run
 
@@ -171,11 +171,16 @@ def _clean_silently(cfg, slog):
         all_skipped += len(r.skipped)
 
     free_after = disk_free()
-    freed = sum(s["liberado"] for s in summary)
+    m = medicion.medir(free_before, free_after, summary)
+    nota = medicion.nota_lleno(m)
     slog.write("\n" + _("Espacio libre después: {size}", size=fmt_size(free_after)))
-    slog.write(_("Total liberado: {size} · {d} borrados · {s} saltados", size=fmt_size(freed),
+    slog.write(_("Total liberado: {size} · {d} borrados · {s} saltados", size=fmt_size(m.liberado),
                  d=all_deleted, s=all_skipped))
+    slog.write(medicion.texto_liberado(m))
     extra = _("Automática · libre antes {a}, después {b}", a=fmt_size(free_before), b=fmt_size(free_after))
+    extra += " · " + medicion.texto_suma(m)
+    if nota:
+        extra += " · " + nota
     if skipped_note:
         extra += " · " + _("Navegador abierto, se saltó su caché: {apps}", apps=", ".join(skipped_note))
-    return _end(slog, summary, freed, all_deleted, all_skipped, extra, pdesc, rc=0)
+    return _end(slog, summary, m.liberado, all_deleted, all_skipped, extra, pdesc, rc=0)

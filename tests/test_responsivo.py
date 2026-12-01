@@ -24,6 +24,7 @@ RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, os.path.join(RAIZ, "src"))
 
 from pcmc.ui_common import fit_column_widths, wrap_rows, wrap_width  # noqa: E402
+from pcmc.medicion import Medicion  # noqa: E402
 from pcmc.util import APP_VERSION  # noqa: E402
 
 # ----------------------------------------------------------------- lógica pura (sin pantalla)
@@ -83,7 +84,7 @@ class TestAnchoDeTexto(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_1_0_23(self):
-        self.assertEqual(APP_VERSION, "1.0.23")
+        self.assertEqual(APP_VERSION, "1.0.24")
 
 
 # ----------------------------------------------------------------- ventana real (con pantalla)
@@ -310,7 +311,7 @@ if HAY_PANTALLA:
             fallos = []
             resumen = [{"nombre": "Archivos temporales de Windows con nombre largo", "liberado": 10 ** 9,
                         "borrados": 12, "saltados": 2}]
-            dlg = SummaryDialog(self.app, resumen, 10 ** 9, 10 ** 8, 10 ** 9, "C:\\registro.txt", "Punto de prueba " * 6)
+            dlg = SummaryDialog(self.app, resumen, Medicion(0, 10 ** 9, True), 10 ** 9, 10 ** 8, "C:\\registro.txt", "Punto de prueba " * 6)
             for ancho, alto in [(720, 560), (900, 700)]:  # 720x560 es el mínimo del resumen (ver SummaryDialog)
                 dlg.geometry(f"{ancho}x{alto}+0+0")
                 _asentar(dlg)

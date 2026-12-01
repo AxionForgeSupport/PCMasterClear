@@ -438,7 +438,7 @@ class WindowsUpdate(Category):
     def after_clean(self, log):
         log(_("Arrancando de nuevo el servicio Windows Update..."))
         run(["net", "start", "bits"], timeout=120)
-        code, _ = run(["net", "start", "wuauserv"], timeout=120)
+        code, _out = run(["net", "start", "wuauserv"], timeout=120)  # «_» es el traductor: no se pisa
         if _service_running("wuauserv"):
             log(_("Servicio Windows Update en marcha otra vez."))
         else:
@@ -567,12 +567,14 @@ class OldWindows(Category):
                 res.skipped.append((p, _("ruta no permitida")))
                 continue
             before = disk_free(SYSDRIVE)
-            log(_("Tomando permisos de {p} (puede tardar)...", p=p))
-            run(["icacls", p, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"], timeout=3600)
-            run(["icacls", p, "/grant", "*S-1-5-32-544:F", "/T", "/C", "/Q"], timeout=3600)
+            # v1.0.24: NO se usa «icacls /T»: sigue los enlaces (junctions) y Windows.old los tiene hacia carpetas
+            # vivas (Users, ProgramData), así que cambiaría permisos FUERA de la carpeta. Lo protegido se salta.
             log(_("Borrando {p}...", p=p))
 
             def onerr(func, path, exc):  # noqa: ARG001
+                if safety.is_reparse(path):
+                    res.skipped.append((path, _("es un enlace, no se toca")))
+                    return
                 try:
                     os.chmod(path, stat.S_IWRITE)
                     func(path)
@@ -582,11 +584,11 @@ class OldWindows(Category):
             shutil.rmtree(p, onexc=onerr)
             freed = max(0, disk_free(SYSDRIVE) - before)
             if not os.path.exists(p):
-                res.freed += it.size
+                res.freed += freed  # lo medido en el disco, no el tamaño escaneado
                 res.deleted.append((p, it.size))
                 log(_("Borrada la carpeta {p}", p=p))
             else:
-                left, _ = tree_size(p)
+                left, _count = tree_size(p)
                 res.freed += max(0, it.size - left)
                 res.deleted.append((p + " " + _("(parcial)"), max(0, it.size - left)))
                 log(_("Borrada en parte: {p} (quedan archivos protegidos). Liberado medido: {freed} bytes", p=p, freed=freed))

@@ -4,7 +4,7 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-from . import cleaner, history, icons, restore
+from . import cleaner, history, icons, medicion, restore
 from .i18n import _, num
 from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, LOG_BG, LOG_TEXT, MUTED, RED, TEXT, WARN_BG,
                         WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, fit_wrap, icon_label, font, info, make_tree,
@@ -89,7 +89,6 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
     fit_wrap(resumen, dlg, pad=40)
     frame, tree = make_tree(dlg, ("size",), (_("Tamaño"),), (120, 760), show="tree headings", anchors=("e",))
     tree.heading("#0", text=_("Qué se borra"))
-    frame.pack(fill="both", expand=True, padx=20, pady=10)
     lazy = {}
     for name, items in groups:
         nid = tree.insert("", "end", text=f"{name}  (" + _("{n} elementos", n=num(len(items))) + ")",
@@ -109,10 +108,10 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
 
     agree = ctk.BooleanVar(value=not warnings)
     bottom = ctk.CTkFrame(dlg, fg_color="transparent")
-    bottom.pack(fill="x", padx=20, pady=(0, 16))
+    bottom.pack(side="bottom", fill="x", padx=20, pady=(0, 16))
     if warnings:
         wbox = ctk.CTkFrame(dlg, fg_color=WARN_BG, corner_radius=10)
-        wbox.pack(fill="x", padx=20, pady=(0, 10), before=bottom)
+        wbox.pack(side="bottom", fill="x", padx=20, pady=(0, 10))
         for w in warnings:
             aviso = icon_label(wbox, w, "warning", 18, "danger", font=font(12), text_color=WARN_TEXT, justify="left",
                                wraplength=900, anchor="w")
@@ -121,6 +120,8 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
         ctk.CTkCheckBox(wbox, text=_("Entiendo lo anterior y quiero continuar"), variable=agree,
                         font=font(12, "bold"), text_color=TEXT, fg_color=RED, hover_color=RED,
                         command=lambda: upd()).pack(anchor="w", padx=14, pady=10)
+    # La tabla va al final: es la que se achica, para que los avisos y los botones nunca queden cortados.
+    frame.pack(fill="both", expand=True, padx=20, pady=10)
 
     def export():
         p = filedialog.asksaveasfilename(parent=dlg, defaultextension=".txt",
@@ -176,7 +177,7 @@ class CleanPage(ctk.CTkFrame):
         top.pack(fill="x", pady=(0, 12))
         left = ctk.CTkFrame(top, fg_color="transparent")
         left.pack(side="left", padx=20, pady=14)
-        ctk.CTkLabel(left, text=_("Espacio que puedes liberar"), font=font(13), text_color=MUTED).pack(anchor="w")
+        ctk.CTkLabel(left, text=_("Tamaño total encontrado (estimación)"), font=font(13), text_color=MUTED).pack(anchor="w")
         self.total = ctk.CTkLabel(left, text=_("Presiona «Analizar»"), font=font(30, "bold"), text_color=TEXT)
         self.total.pack(anchor="w")
         self.free_lbl = ctk.CTkLabel(left, text=self._free_text(disk_free()), font=font(12), text_color=MUTED)
@@ -371,7 +372,6 @@ class CleanPage(ctk.CTkFrame):
         self._cancel = False
         self.progress.set(0)
         self._pending_cats = cats
-        free_before = disk_free()
 
         def work():
             # 1) Punto de restauración SIEMPRE antes de limpiar (salvo confirmación explícita)
@@ -397,6 +397,7 @@ class CleanPage(ctk.CTkFrame):
                          if point.get("date") else str(point["seq"]))
                 self.worker.post(self.log, _("Punto de restauración creado: {p}", p=pdesc))
             # 2) Limpiar cada categoría
+            free_before = disk_free()  # ya con el punto de restauración creado: lo que él ocupa no es limpieza
             slog = history.SessionLog("limpieza")
             slog.write(_("Punto de restauración: {p}", p=pdesc))
             slog.write(_("Espacio libre antes: {size}", size=fmt_size(free_before)))
@@ -437,16 +438,24 @@ class CleanPage(ctk.CTkFrame):
                 summary.append({"nombre": cat.name, "liberado": r.freed, "borrados": len(r.deleted),
                                 "saltados": len(r.skipped)})
             free_after = disk_free()
-            freed = sum(s["liberado"] for s in summary)
+            m = medicion.medir(free_before, free_after, summary)
+            nota = medicion.nota_lleno(m)
             slog.write("\n" + _("Espacio libre después: {size}", size=fmt_size(free_after)))
-            slog.write(_("Total liberado: {size} · {d} borrados · {s} saltados", size=fmt_size(freed),
+            slog.write(_("Total liberado: {size} · {d} borrados · {s} saltados", size=fmt_size(m.liberado),
                          d=all_deleted, s=all_skipped))
+            slog.write(medicion.texto_liberado(m))
+            slog.write(medicion.texto_suma(m))
+            if nota:
+                slog.write(nota)
             slog.close()
             extra = _("Libre antes {a}, después {b}", a=fmt_size(free_before), b=fmt_size(free_after))
+            extra += " · " + medicion.texto_suma(m)
+            if nota:
+                extra += " · " + nota
             if self._cancel:
                 extra += " · " + _("Detenida por el usuario")
-            history.add_entry("Limpieza", freed, summary, all_deleted, all_skipped, slog.path, pdesc, extra=extra)
-            return ("ok", summary, freed, free_before, free_after, slog.path, pdesc)
+            history.add_entry("Limpieza", m.liberado, summary, all_deleted, all_skipped, slog.path, pdesc, extra=extra)
+            return ("ok", summary, m, free_before, free_after, slog.path, pdesc)
 
         self.worker.start(work, self._clean_done, lambda e: self._clean_failed(str(e)))
 
@@ -460,13 +469,17 @@ class CleanPage(ctk.CTkFrame):
         if r[0] in ("protection_off", "restore_error", "enable_failed"):
             self._handle_no_restore(r)
             return
-        _ok, summary, freed, fb, fa, logpath, pdesc = r
+        _ok, summary, m, fb, fa, logpath, pdesc = r
+        nota = medicion.nota_lleno(m)
         self.progress.set(1)
-        self.status.configure(text=_("¡Listo! Liberaste {size}", size=fmt_size(freed)))
-        self.log(_("=== Limpieza terminada: {size} liberados ===", size=fmt_size(freed)))
+        self.status.configure(text=medicion.texto_liberado(m))
+        self.log(_("=== Limpieza terminada: {size} liberados ===", size=fmt_size(m.liberado)))
+        self.log(medicion.texto_suma(m))
+        if nota:
+            self.log(nota)
         self.free_lbl.configure(text=self._free_text(fa))
         self.app.refresh_history()
-        SummaryDialog(self, summary, freed, fb, fa, logpath, pdesc)
+        SummaryDialog(self, summary, m, fb, fa, logpath, pdesc)
         # Volver a analizar para que los números queden al día
         for cat in self.cats:
             cat.scanned = False
@@ -520,7 +533,7 @@ class CleanPage(ctk.CTkFrame):
 
 
 class SummaryDialog(ctk.CTkToplevel):
-    def __init__(self, parent, summary, freed, fb, fa, logpath, pdesc):
+    def __init__(self, parent, summary, m, fb, fa, logpath, pdesc):
         super().__init__(parent)
         self.title(_("Resumen de la limpieza"))
         self.configure(fg_color=BG)
@@ -530,8 +543,14 @@ class SummaryDialog(ctk.CTkToplevel):
         icon_label(self, _("Limpieza terminada"), "sparkles", 26, "accent", font=font(22, "bold"),
                    text_color=TEXT).pack(
             anchor="w", padx=22, pady=(18, 2))
-        ctk.CTkLabel(self, text=_("Espacio liberado: {size}", size=fmt_size(freed)), font=font(28, "bold"),
+        ctk.CTkLabel(self, text=medicion.texto_liberado(m), font=font(24, "bold"),
                      text_color=GREEN).pack(anchor="w", padx=22)
+        ctk.CTkLabel(self, text=medicion.texto_suma(m), font=font(12), text_color=MUTED).pack(anchor="w", padx=22)
+        if m.se_lleno:
+            lleno = ctk.CTkLabel(self, text=medicion.nota_lleno(m), font=font(12, "bold"), text_color=YELLOW,
+                                 wraplength=660, justify="left")
+            lleno.pack(anchor="w", padx=22)
+            fit_wrap(lleno, self, pad=44, maxw=660)
         ctk.CTkLabel(self, text=_("Espacio libre en C:  antes {a}  →  ahora {b}", a=fmt_size(fb), b=fmt_size(fa)),
                      font=font(13), text_color=MUTED).pack(anchor="w", padx=22, pady=(2, 0))
         punto = ctk.CTkLabel(self, text=_("Punto de restauración creado antes de limpiar: {p}", p=pdesc), font=font(12),
@@ -550,7 +569,7 @@ class SummaryDialog(ctk.CTkToplevel):
         nota.pack(side="bottom", anchor="w", padx=22, pady=(4, 0))
         fit_wrap(nota, self, pad=44, maxw=660)
         frame, tree = make_tree(self, ("cat", "freed", "del", "skip"),
-                                (_("Categoría"), _("Liberado"), _("Borrados"), _("Saltados (en uso)")),
+                                (_("Categoría"), _("Tamaño borrado"), _("Borrados"), _("Saltados (en uso)")),
                                 (300, 110, 90, 130), anchors=("w", "e", "e", "e"), stretch_col="cat")
         frame.pack(fill="both", expand=True, padx=22, pady=6)
         for s in summary:

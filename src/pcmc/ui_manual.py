@@ -19,7 +19,7 @@ SECTIONS = [
         "• Optimización de entrega (archivos de actualizaciones compartidas)\n"
         "• Informes de errores y bloqueos de programas",
         "Cómo se usa:",
-        "1. Presiona «Analizar». Verás cuánto ocupa cada categoría y, arriba, el total que puedes liberar.\n"
+        "1. Presiona «Analizar». Verás cuánto ocupa cada categoría y, arriba, el tamaño total encontrado (es una estimación).\n"
         "2. Marca o desmarca las casillas. Con «Ver lista» ves cada archivo de una categoría.\n"
         "3. Presiona «Limpiar». Aparece la lista EXACTA de lo que se va a borrar.\n"
         "4. Si estás de acuerdo, confirma con «Limpiar ahora».",

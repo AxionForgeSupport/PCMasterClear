@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.23: qué hace y cómo se usa
+# PC Master Clear 1.0.24: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.23.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.24.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -65,6 +65,27 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## Liberado real (v1.0.24)
+
+**Por qué el número anterior podía verse más grande que el espacio real:** el programa sumaba el tamaño de cada archivo borrado. Eso no es lo que el disco libera: un mismo archivo puede aparecer en varias rutas (enlaces duros, muy comunes en Windows.old y WinSxS) y se contaba varias veces; los archivos comprimidos por NTFS ocupan menos de lo que pesan; y Windows vuelve a crear temporales y cachés al momento.
+
+**Ahora:**
+- El total principal es **«Liberado real (medido en el disco)»**: espacio libre en C: después menos antes, nunca negativo. Es lo que se ve al terminar, en el registro y en el Historial.
+- **«Suma de tamaños de archivos borrados»** queda como dato informativo, y la columna por categoría se llama «Tamaño borrado».
+- Si durante la limpieza quedó menos espacio libre que al empezar, el total es 0 y una nota lo explica.
+- El total de «Analizar» se llama **«Tamaño total encontrado (estimación)»**.
+
+**Decisiones tomadas:**
+- **Windows.old no se podía borrar:** un error de programación hacía fallar esa limpieza antes de borrar nada. Se corrigió, porque sin eso no hay nada que medir. A la vez se **quitó `icacls /T`**: se comprobó que sigue los enlaces de carpetas y cambia permisos de archivos que están fuera (Windows.old tiene enlaces hacia carpetas vivas). Sin ese paso, los archivos protegidos se saltan, así que el borrado puede quedar parcial. Lo que se elige borrar no cambió.
+- **Windows Update:** el mismo error impedía volver a arrancar los servicios (`wuauserv` y `bits`) después de limpiar y perdía el resultado de esa categoría. Corregido.
+- **El espacio «antes» se mide después de crear el punto de restauración**, para que lo que ocupa el punto no se reste de lo liberado.
+- **La limpieza programada** usa la misma medición, para que el Historial no mezcle dos criterios. Las entradas anteriores a la 1.0.24 conservan su número viejo (suma), también dentro de «Total liberado».
+- **El caso parcial de Windows.old no se tocó**, como se pidió. Su cifra por categoría sigue siendo tamaño escaneado menos lo que quedó; solo el mensaje usa lo medido. El total general sí es medido.
+- **Aviso cortado en la lista de lo que se borra:** `test_responsivo.py` ya fallaba en Windows con la 1.0.23 (con la ventana chica, la tabla aplastaba el aviso). Se corrigió acomodando la tabla al final, porque toda la suite debía pasar.
+- **Límite:** solo se mide C:. Lo que se vacíe de la Papelera en otras unidades aparece en la suma, pero no en el liberado.
+- **Push:** en esta PC el repositorio central de la Pi se llama `pi` (no hay `origin`), así que se subió a `pi`, rama `main`.
+- `pytest` no está instalado en esta PC: las pruebas se corrieron con `unittest`, que es compatible.
+
 ## Diseño responsivo (v1.0.23)
 
 La ventana se adapta al tamaño: al achicarla o agrandarla nada se distorsiona, se encima ni se corta. El tamaño mínimo sigue siendo **1100 × 680**. A 1000 × 640 el botón «Analizar» de la pantalla Limpieza ya no cabe, y bajar más exigiría rediseñar esa cabecera.
@@ -105,6 +126,8 @@ En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_r
   - Tablas con datos reales. Aquí estaban vacías, porque los escaneos de Windows no existen en Linux. Un texto muy largo dentro de una celda se corta dentro de su columna, igual que antes.
   - Diálogos con datos reales y el aviso de UAC.
   - Cómo se siente la barra del menú cuando aparece (a 680 px de alto).
+
+`test_liberado.py` (v1.0.24) comprueba el liberado medido con enlaces duros reales en una carpeta temporal y el espacio en disco simulado. Se ejecuta con `python -m unittest discover -s tests -p "test_liberado.py"`. No se probó con un Windows.old real.
 
 ## Para volver a compilar
 Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller). El código está en `src\`.

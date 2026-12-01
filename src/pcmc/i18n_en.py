@@ -203,8 +203,8 @@ EN = {
     "• Archivos temporales de Windows y de las aplicaciones\n• Prefetch (datos de arranque rápido de programas)\n• Papelera de reciclaje\n• Caché de navegadores (Chrome, Edge y Firefox)\n• Restos de Windows Update\n• Archivos de registro (logs) de Windows\n• Volcados de memoria y minidumps (los que deja una pantalla azul)\n• Caché de miniaturas e iconos\n• Caché de sombreadores DirectX (gráficos de juegos)\n• Optimización de entrega (archivos de actualizaciones compartidas)\n• Informes de errores y bloqueos de programas":
         "• Windows and app temporary files\n• Prefetch (quick-start data for programs)\n• Recycle Bin\n• Browser cache (Chrome, Edge and Firefox)\n• Windows Update leftovers\n• Windows log files\n• Memory dumps and minidumps (left by a blue screen)\n• Thumbnail and icon cache\n• DirectX shader cache (game graphics)\n• Delivery Optimization (shared update files)\n• Program error and crash reports",
     "Cómo se usa:": "How to use it:",
-    "1. Presiona «Analizar». Verás cuánto ocupa cada categoría y, arriba, el total que puedes liberar.\n2. Marca o desmarca las casillas. Con «Ver lista» ves cada archivo de una categoría.\n3. Presiona «Limpiar». Aparece la lista EXACTA de lo que se va a borrar.\n4. Si estás de acuerdo, confirma con «Limpiar ahora».":
-        "1. Press \"Analyze\". You'll see how much space each category takes and, at the top, the total you can free up.\n2. Check or uncheck the boxes. \"View list\" shows every file in a category.\n3. Press \"Clean\". The EXACT list of what will be deleted appears.\n4. If you agree, confirm with \"Clean now\".",
+    "1. Presiona «Analizar». Verás cuánto ocupa cada categoría y, arriba, el tamaño total encontrado (es una estimación).\n2. Marca o desmarca las casillas. Con «Ver lista» ves cada archivo de una categoría.\n3. Presiona «Limpiar». Aparece la lista EXACTA de lo que se va a borrar.\n4. Si estás de acuerdo, confirma con «Limpiar ahora».":
+        "1. Press \"Analyze\". You'll see how much space each category takes and, at the top, the total size found (an estimate).\n2. Check or uncheck the boxes. \"View list\" shows every file in a category.\n3. Press \"Clean\". The EXACT list of what will be deleted appears.\n4. If you agree, confirm with \"Clean now\".",
     "Nada se borra sin que veas antes la lista. Antes de limpiar se crea un punto de restauración, por si quieres regresar la PC a como estaba. Al terminar verás un resumen con el espacio liberado.":
         "Nothing is deleted before you see the list. A restore point is created before cleaning, in case you want to bring your PC back to how it was. When it's done you'll see a summary with the space freed.",
     "Muestra qué carpetas y archivos ocupan más espacio en tu disco, de mayor a menor, y los 100 archivos más grandes. Así sabes dónde se te está yendo el espacio.":
@@ -773,4 +773,11 @@ EN = {
     "Entrada del registro quitada a la fuerza, sin el desinstalador del programa":
         "Registry entry removed by force, without the program's uninstaller",
     "Desinstalación forzada": "Forced uninstall",
+    # --- v1.0.24: liberado real
+    "Liberado real (medido en el disco): {size}": "Actually freed (measured on disk): {size}",
+    "Suma de tamaños de archivos borrados: {size}": "Sum of deleted file sizes: {size}",
+    "Tamaño total encontrado (estimación)": "Total size found (estimate)",
+    "Tamaño borrado": "Deleted size",
+    "El disco se llenó durante la limpieza (Windows escribió archivos), por eso el liberado medido es 0 aunque se borraron archivos":
+        "The disk filled up during the cleanup (Windows wrote files), so the measured freed space is 0 even though files were deleted",
 }
