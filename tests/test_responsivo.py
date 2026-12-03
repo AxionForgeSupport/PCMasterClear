@@ -84,7 +84,7 @@ class TestAnchoDeTexto(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_actual(self):
-        self.assertEqual(APP_VERSION, "1.0.25")
+        self.assertEqual(APP_VERSION, "1.0.26")
 
 
 # ----------------------------------------------------------------- ventana real (con pantalla)

@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.25: qué hace y cómo se usa
+# PC Master Clear 1.0.26: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.25.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.26.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -89,6 +89,12 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Botón de actualización debajo de Manual de usuario (v1.0.26)
+
+Cuando hay una versión más nueva, el botón verde **«Actualizar a la X.Y.Z»** ahora es el último elemento del menú lateral, justo debajo de **Manual de usuario**. Antes salía arriba, debajo de «versión …». Como está dentro del menú, se desplaza junto con él si la ventana es bajita. Todo lo demás es igual: solo aparece si hay una versión más nueva, al pulsarlo descarga el instalador y cierra la app, y al cambiar de idioma vuelve a su sitio.
+
+**Decisiones tomadas:** el botón ocupa todo el ancho del menú, como los demás ítems, y tiene un poco más de espacio arriba para separarse de «Manual de usuario». En esta PC el repositorio central de la Pi se llama `pi` (no `origin`), así que el push se hizo a `pi`, rama `main`.
 
 ## Liberado real (v1.0.24)
 

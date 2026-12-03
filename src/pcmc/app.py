@@ -259,9 +259,11 @@ class App(ctk.CTk):
                 return
         except tk.TclError:
             pass
-        self.update_btn = button(self.side, self.update_text(), self.start_update, "green", width=200, height=34,
-                                 icon="refresh")
-        self.update_btn.pack(after=self.version_label, padx=14, pady=(0, 8))
+        # v1.0.26: último elemento del menú, debajo de «Manual de usuario» (se desplaza junto con el menú)
+        self.update_btn = button(self.navbox.inner, self.update_text(), self.start_update, "green", width=200,
+                                 height=34, icon="refresh")
+        self.update_btn.pack(after=self.nav["manual"], fill="x", padx=12, pady=(6, 3))
+        self.navbox.add_wheel(self.update_btn)
         if self.update_busy:
             self.update_btn.configure(state="disabled")
 
