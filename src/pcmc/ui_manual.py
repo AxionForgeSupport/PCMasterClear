@@ -104,7 +104,7 @@ SAFETY = [
     "Si un archivo está en uso, lo salta y lo anota. Nunca cierra tus programas.",
     "Las opciones delicadas (DISM, Windows.old y cookies) vienen desmarcadas y piden confirmación.",
     "Antes de limpiar crea un punto de restauración. Solo limpia sin él si tú lo confirmas expresamente.",
-    "Funciona 100% sin internet: no envía nada a ningún lado.",
+    "Funciona 100% en local. Solo se conecta a internet para buscar actualizaciones en GitHub, sin enviar datos personales.",
     "No recopila datos personales. Su política de privacidad está en Configuración → Privacidad.",
 ]
 

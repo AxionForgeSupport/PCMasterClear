@@ -1,14 +1,14 @@
 # PC Master Clear
 
-**Limpiador profundo para Windows, en español. 100% local, sin internet.**
+**Limpiador profundo para Windows, en español. 100% local, sin cuentas ni telemetría.**
 
-PC Master Clear limpia, optimiza y mantiene tu PC con Windows sin subir nada a internet y sin cuentas. Gratis y de código abierto (licencia MIT).
+PC Master Clear limpia, optimiza y mantiene tu PC con Windows sin subir nada a internet y sin cuentas. Solo se conecta para buscar actualizaciones, y te deja actualizar con un botón desde la misma app. Gratis y de código abierto (licencia MIT).
 
 ## Descargar
 
 Descarga el instalador para Windows desde la pestaña **[Releases](../../releases)**:
 
-👉 **[PC Master Clear 1.0.24 — Descargar instalador](../../releases/tag/v1.0.24)**
+👉 **[PC Master Clear 1.0.25 — Descargar instalador](../../releases/tag/v1.0.25)**
 
 Requisitos: Windows 10 o Windows 11 (64 bits).
 
@@ -50,4 +50,4 @@ Licencia MIT. Ver el archivo [LICENSE](LICENSE).
 
 ---
 
-*PC Master Clear is a free, open-source deep cleaner for Windows, in Spanish. 100% local, no internet, no ads, no trackers. MIT licensed.*
+*PC Master Clear is a free, open-source deep cleaner for Windows, in Spanish. 100% local, no ads, no trackers, no telemetry (it only goes online to check for updates). MIT licensed.*

@@ -1,7 +1,7 @@
-# PC Master Clear 1.0.24: qué hace y cómo se usa
+# PC Master Clear 1.0.25: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.24.exe` (un solo archivo, no necesita instalarse).
-Funciona 100% sin internet, sin anuncios y sin enviar nada a ningún lado.
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.25.exe` (un solo archivo, no necesita instalarse).
+Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
 
@@ -42,6 +42,7 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 Abajo del todo en el menú, separado por una línea, está **⚙ Configuración**. Ahí eliges:
 - **Idioma:** Español o English. Al cambiarlo, todo el programa cambia de inmediato, incluido el Manual.
 - **Tema:** Modo oscuro o Modo claro. Al cambiarlo, todo el programa cambia de inmediato.
+- **Actualizaciones:** botón **Buscar actualizaciones** (ver la sección «Actualizaciones»).
 - **Mostrar aviso de permisos de administrador:** viene encendido. Si lo apagas (o marcas "No mostrar de nuevo" en el aviso al abrir), el programa ya no muestra esa explicación y Windows pide el permiso directamente. Esto no cambia la seguridad: se sigue creando el punto de restauración y siempre verás la lista antes de borrar.
 
 Los ajustes se guardan en `C:\ProgramData\PCMasterClear\configuracion.json` (o en `%LOCALAPPDATA%\PCMasterClear` si no hay permiso) y se mantienen al volver a abrir el programa.
@@ -55,6 +56,30 @@ Sirve para que PC Master Clear limpie sola, en el horario que elijas, sin abrir 
 - **Qué pasa a la hora programada:** el programa se abre solo, en silencio y sin ventana. Antes de borrar crea un punto de restauración, igual que la limpieza normal; si no puede crearlo, no borra nada. Limpia solo las categorías que marcaste. Si un navegador está abierto, se salta su caché. No muestra ningún diálogo y se cierra al terminar.
 - **Historial:** el resultado queda en el Historial como «Limpieza programada», con el espacio liberado, lo borrado y lo saltado, para que lo revises después.
 - **Solo con la sesión abierta:** la tarea corre solo cuando tu sesión de Windows está iniciada. Si cierras sesión o la PC está apagada a esa hora, no se limpia.
+
+## Actualizaciones (v1.0.25)
+Ya no hace falta entrar a GitHub para actualizar: el programa avisa solo y se actualiza con un botón.
+
+- **Al abrir:** un segundo y medio después de que aparece la ventana, el programa pregunta en segundo plano a GitHub cuál es la última versión publicada (`https://api.github.com/repos/AxionForgeSupport/PCMasterClear/releases/latest`, con un máximo de 10 segundos de espera). Compara el número de la release (`v1.0.25`, sin la «v») con la versión instalada, número por número (1.0.25 es mayor que 1.0.24, y 1.0.10 es mayor que 1.0.9). La ventana nunca espera por esto. Si no hay internet, si GitHub no responde o si la respuesta viene mal, no pasa nada y no sale ningún aviso.
+- **Aviso en el menú lateral:** si hay una versión más nueva, debajo de «versión X» aparece el botón verde **Actualizar a la X.Y.Z**. Si ya estás en la última, no aparece nada.
+- **En Configuración:** la tarjeta «Actualizaciones» tiene el botón **Buscar actualizaciones**, que hace la misma revisión a mano. Debajo dice «Estás en la última versión.», «Hay una nueva versión X.Y.Z disponible.» o, si falló, «No se pudo comprobar si hay actualizaciones. Revisa tu conexión.». Cuando hay una versión nueva, al lado aparece también el botón **Actualizar a la X.Y.Z**.
+- **Al pulsar «Actualizar a la X.Y.Z»** (en el menú o en Configuración): descarga el instalador de esa release (`PC.Master.Clear.Setup.<versión>.exe`) a la carpeta temporal de Windows (`%TEMP%`). Mientras descarga, los dos botones quedan deshabilitados y dicen «Descargando… 45%». Al terminar, comprueba que el archivo pese exactamente lo que dice GitHub. Si no coincide, o si se cortó la descarga, borra el archivo y muestra «La descarga falló, inténtalo de nuevo.». Si coincide, abre el instalador y cierra el programa, para que el instalador pueda reemplazar sus archivos.
+
+**Decisiones tomadas (el pedido llegó cortado en «La instalación en…»):**
+- **El instalador se abre normal, con su asistente visible.** No se instala en silencio. Así ves lo que pasa, Windows pide su permiso de administrador como siempre (el instalador lo necesita) y puedes cancelar. Al final, el asistente ofrece abrir PC Master Clear otra vez.
+- **Si respondes «No» al aviso de Windows,** el instalador no se abre, el programa **no** se cierra y muestra «El instalador se descargó, pero no se abrió (¿se rechazó el permiso de Windows?). Inténtalo de nuevo.».
+- **No se actualiza en medio de una limpieza o un análisis:** pide esperar a que termine, para no cortar un borrado a la mitad.
+- **No pide una confirmación extra** antes de descargar: pulsar «Actualizar a la X.Y.Z» ya es la decisión, y el asistente del instalador se puede cancelar.
+- **Qué instalador se elige:** el asset con el nombre exacto `PC.Master.Clear.Setup.<versión>.exe`. Si no está, el único `.exe` con «Setup» en el nombre. Si no hay uno claro, se trata como un error (en silencio al abrir, con el mensaje de conexión en la revisión manual) y no se descarga nada.
+- **Solo se descarga desde GitHub y por https** (`github.com` y sus servidores de descarga `release-assets.githubusercontent.com` y `objects.githubusercontent.com`), también después de las redirecciones. El nombre del archivo se limpia para que no pueda salir de la carpeta temporal.
+- **Verificación:** solo se compara el tamaño, como se pidió. El instalador no está firmado, así que no hay firma que comprobar; si algún día se firma, convendría verificarla también.
+- **La revisión al abrir no se puede apagar** desde Configuración (no se pidió). Para las pruebas automáticas existe la variable de entorno `PCMC_NO_UPDATE_CHECK=1`, que la desactiva.
+- **«Sin internet» ya no era cierto,** así que se corrigieron esos textos: el pie del menú lateral ahora dice «100% local · sin anuncios / sin telemetría», y se actualizaron la política de privacidad (en el programa y en `PRIVACY.md`, con un punto nuevo, «Búsqueda de actualizaciones», y fecha del 3 de diciembre de 2026), el Manual, el README y este informe. La revisión no envía ningún dato personal ni información del equipo; GitHub, como cualquier sitio web, recibe la dirección IP.
+- **Inglés:** todos los textos nuevos tienen traducción. De paso se tradujeron los textos de la tarjeta «Limpieza programada» (y los días de la semana), que desde la 1.0.16 salían en español con el programa en inglés.
+
+**Probado aquí (en la Pi, sin pantalla):** `test_actualizaciones.py` (con respuestas simuladas) y una consulta real a GitHub: la API devolvió `v1.0.24` con el asset `PC.Master.Clear.Setup.1.0.24.exe`, la descarga redirigió a `release-assets.githubusercontent.com` y bajó completa (36.515.269 bytes, igual al tamaño anunciado).
+
+**Pendiente de probar en Windows:** el botón del menú lateral y la tarjeta con pantalla real, la apertura del instalador con el aviso de Windows, el cierre del programa y que el instalador reemplace los archivos. La primera prueba completa se podrá hacer cuando exista una release más nueva que la versión instalada (por ejemplo, instalar la 1.0.24 y publicar la 1.0.25 en GitHub).
 
 ## Donación
 El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito: el botón **Donar para el cafecito** está en el menú lateral, siempre visible, y también en **⚙ Configuración**, en la tarjeta «Apoyar el proyecto». Los dos abren https://paypal.me/ErickTavares en tu navegador. La donación es voluntaria.
@@ -92,7 +117,7 @@ La ventana se adapta al tamaño: al achicarla o agrandarla nada se distorsiona, 
 
 Solo cambió **cómo se acomoda** el diseño. Colores, textos y funciones son los mismos. En 1280 × 800 casi todo se ve igual que antes. Hay dos excepciones, y son arreglos: en la 1.0.22 ya se cortaban a ese tamaño los botones «Desinstalar seleccionados» y «Buscar residuos» (Apps) y «Seleccionar todo» (Apps de Windows); ahora pasan a una segunda línea. Y las columnas de Inicio se ajustan un poco para no pasarse del borde.
 
-- **Menú lateral:** la cabecera y el pie (Configuración, Donar, «100% local · sin internet» y el aviso «Sin administrador») quedan fijos y siempre visibles. El menú del medio se desplaza con la ruedita; su barra solo aparece si el menú no cabe (con 680 px de alto sí aparece).
+- **Menú lateral:** la cabecera y el pie (Configuración, Donar, «100% local · sin anuncios · sin telemetría» y el aviso «Sin administrador») quedan fijos y siempre visibles. El menú del medio se desplaza con la ruedita; su barra solo aparece si el menú no cabe (con 680 px de alto sí aparece).
 - **Barras de botones** (Disco, Duplicados, Inicio, Apps, Apps de Windows, Restauración, Historial, y la fila de días y horas de Configuración): si todo cabe, quedan en una línea como antes; si no, los botones pasan a la línea de abajo.
 - **Tablas** (Disco, Duplicados, Inicio, Apps, Apps de Windows, Restauración, Historial, residuos y resumen de la limpieza): las columnas se achican juntas sin bajar de lo que mide su título. La tabla no se corta ni se desplaza hacia un lado sin querer.
 - **Textos:** los subtítulos de cada pantalla, los avisos, las descripciones del Manual y de Configuración, y los mensajes de los diálogos se parten en más líneas al achicar la ventana. En ventanas grandes el ancho máximo es el de siempre.
@@ -111,6 +136,8 @@ En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_r
 - **Lógica pura (siempre se ejecuta, sin pantalla):** reparto de anchos de columnas, líneas de la barra de botones, ancho de los textos y versión.
 - **Ventana real (necesita pantalla):** recorre las 10 pantallas a 4 tamaños (1100 × 680, 1280 × 800, 1600 × 900 y 1920 × 1080), cambia el tamaño en caliente, revisa el pie del menú y los diálogos, y busca widgets que se salen de su contenedor, textos que piden más sitio del que tienen y columnas que suman más que la tabla. En Windows corre directo. En Linux necesita `DISPLAY` (por ejemplo, con Xvfb) y simula `winreg` y `ctypes.windll`. Sin pantalla, esa parte se omite.
 
+
+`test_actualizaciones.py` (v1.0.25) no se conecta a internet: simula las respuestas de GitHub. Se ejecuta con `python -m unittest tests/test_actualizaciones.py`. Cubre la comparación de versiones por números, la lectura de la release, la elección del instalador, los errores (sin internet, respuesta mal formada, release sin instalador), la descarga con verificación del tamaño (y el borrado si no coincide) y que solo se descargue desde GitHub por https. Las pruebas de interfaz ponen `PCMC_NO_UPDATE_CHECK=1` para no consultar GitHub.
 
 `test_desinstalacion.py` (v1.0.22) usa solo **mocks**: no abre ventanas, no toca el registro real ni borra nada. Se ejecuta con `python -m unittest discover -s tests -p "test_desinstalacion.py"` (desde la carpeta del proyecto). Cubre los reintentos, cuándo se ofrece «Forzar», el chequeo de seguridad (qué rutas prohíbe), la espera de 3 minutos con reloj falso, el forzado con un registro simulado (que solo borra la clave exacta), los textos en inglés y la versión.
 

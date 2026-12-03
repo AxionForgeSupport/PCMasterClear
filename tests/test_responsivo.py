@@ -83,8 +83,8 @@ class TestAnchoDeTexto(unittest.TestCase):
 
 
 class TestVersion(unittest.TestCase):
-    def test_version_1_0_23(self):
-        self.assertEqual(APP_VERSION, "1.0.24")
+    def test_version_actual(self):
+        self.assertEqual(APP_VERSION, "1.0.25")
 
 
 # ----------------------------------------------------------------- ventana real (con pantalla)
@@ -93,6 +93,7 @@ def _preparar_entorno():
     cfg = tempfile.mkdtemp(prefix="pcmc_resp_")
     os.environ["ProgramData"] = os.path.join(cfg, "pd")
     os.environ["LOCALAPPDATA"] = os.path.join(cfg, "la")
+    os.environ["PCMC_NO_UPDATE_CHECK"] = "1"  # v1.0.25: sin consultar GitHub
     if sys.platform == "win32":
         return
     import ctypes

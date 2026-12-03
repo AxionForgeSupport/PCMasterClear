@@ -1,4 +1,4 @@
-"""Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador y limpieza programada."""
+"""Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador, limpieza programada y actualizaciones."""
 import webbrowser
 
 import customtkinter as ctk
@@ -13,13 +13,13 @@ DONATE_URL = "https://paypal.me/ErickTavares"
 
 # Texto de la política de privacidad (el mismo de PRIVACY.md, sin formato). Va incrustado en el programa
 # para que se vea también dentro del .exe.
-PRIVACY_ES = """Última actualización: 28 de noviembre de 2026.
+PRIVACY_ES = """Última actualización: 3 de diciembre de 2026.
 
 PC Master Clear es una aplicación gratuita y de código abierto para limpiar Windows. Esta política explica qué datos maneja la aplicación.
 
 1. No recopilamos ningún dato personal
 
-PC Master Clear no recopila, no almacena ni transmite ningún dato personal. La aplicación funciona 100% en local, sin conexión a internet. No tiene anuncios, no tiene rastreadores y no envía telemetría. No crea cuentas ni pide nombre, correo, ni ningún dato personal.
+PC Master Clear no recopila, no almacena ni transmite ningún dato personal. La aplicación funciona 100% en local: la única conexión a internet es para buscar actualizaciones (punto 3). No tiene anuncios, no tiene rastreadores y no envía telemetría. No crea cuentas ni pide nombre, correo, ni ningún dato personal.
 
 2. Qué hace la aplicación en tu equipo
 
@@ -27,21 +27,28 @@ La aplicación solo lee y elimina los archivos que tú seleccionas en tu propio 
 
 El historial de limpiezas y los registros se guardan solo en tu equipo (en la carpeta de datos del programa, C:\\ProgramData\\PCMasterClear). Puedes borrarlos cuando quieras: el botón «Carpeta de registros», en la pantalla Historial, abre la carpeta donde están los registros, y el historial (historial.json) está en la carpeta de datos, junto a ella.
 
-3. Enlaces externos
+3. Búsqueda de actualizaciones
+
+Al abrirse, y cuando pulsas «Buscar actualizaciones» en Configuración, la aplicación consulta en GitHub (api.github.com) cuál es la última versión publicada. Si eliges actualizar, descarga el instalador desde GitHub. Estas conexiones no envían ningún dato personal ni información de tu equipo, archivos o limpiezas; como cualquier sitio web, GitHub recibe tu dirección IP y tiene su propia política de privacidad. Si no hay internet, la aplicación funciona igual.
+
+4. Enlaces externos
 
 El botón «Donar para el cafecito» abre la página de PayPal en tu navegador. PayPal es un servicio externo con su propia política de privacidad; PC Master Clear no recibe ningún dato de esa visita.
 
-4. Cambios a esta política
+5. Cambios a esta política
 
 Si esta política cambia, la nueva versión se publicará en este repositorio junto con la versión de la aplicación que la incluye.
 
-5. Contacto
+6. Contacto
 
 Si tienes preguntas sobre esta política, escríbenos a axionforge.support@gmail.com.
 """
 
-PRIVACY_EN = ("PC Master Clear collects no personal data. It works 100% locally with no internet connection, "
-              "no ads, no trackers and no telemetry. Nothing leaves your computer.")
+PRIVACY_EN = ("PC Master Clear collects no personal data. It works 100% locally, with no ads, no trackers and no "
+              "telemetry. Its only internet connection is to check GitHub for updates when it opens or when you press "
+              "\"Check for updates\" (and to download the installer if you choose to update). No personal data or "
+              "information about your computer is sent; like any website, GitHub sees your IP address. Without "
+              "internet the app works the same.")
 
 
 def _segmented(parent, values, current, command):
@@ -106,6 +113,21 @@ class SettingsPage(ctk.CTkFrame):
         paths_lbl.pack(anchor="w", fill="x", pady=(8, 0))
         fit_wrap(paths_lbl, self.body, pad=40, maxw=900)
 
+        # --- Actualizaciones (v1.0.25): la misma revisión que se hace al abrir, pero a mano
+        card = self._card(_("Actualizaciones"), _("Revisa si hay una versión nueva de PC Master Clear."), "refresh")
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(anchor="w", padx=20, pady=(4, 6))
+        self.check_btn = button(row, _("Buscar actualizaciones"), self.on_check_updates, "ghost", width=230,
+                                height=38, icon="refresh")
+        self.check_btn.pack(side="left")
+        # «Actualizar a la X.Y.Z»: solo se muestra cuando hay una versión más nueva
+        self.update_btn = button(row, "", self.app.start_update, "green", width=230, height=38, icon="refresh")
+        self.update_status = ctk.CTkLabel(card, text="", font=font(12), text_color=MUTED, justify="left", anchor="w",
+                                          wraplength=900)
+        self.update_status.pack(anchor="w", fill="x", padx=20, pady=(0, 18))
+        fit_wrap(self.update_status, card, pad=40, maxw=900)
+        self.refresh_update()
+
         # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
         card = self._card(_("Apoyar el proyecto"),
                           _("El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal."), "globe")
@@ -118,6 +140,42 @@ class SettingsPage(ctk.CTkFrame):
                           "shield")
         button(card, _("Ver política de privacidad"), self.on_privacy, "ghost", width=260, height=38).pack(
             anchor="w", padx=20, pady=(4, 18))
+
+    # ------------------------------------------------------------ actualizaciones
+    def refresh_update(self):
+        """Muestra u oculta «Actualizar a la X.Y.Z» según lo que sepa la ventana principal."""
+        u = self.app.update_info
+        if u:
+            self.update_btn.configure(text=self.app.update_text(),
+                                      state="disabled" if self.app.update_busy else "normal")
+            if not self.update_btn.winfo_manager():
+                self.update_btn.pack(side="left", padx=(10, 0))
+            self.update_status.configure(text=_("Hay una nueva versión {v} disponible.", v=u.version))
+        else:
+            self.update_btn.pack_forget()
+
+    def on_check_updates(self):
+        self.check_btn.configure(state="disabled")
+        self.update_status.configure(text=_("Buscando actualizaciones…"))
+        self.app.check_updates(on_done=self._update_checked)
+
+    def _update_checked(self, kind, upd):
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+        if kind == "busy":  # justo se estaba haciendo la revisión automática: probar de nuevo en un momento
+            self.after(1000, lambda: self.app.check_updates(on_done=self._update_checked))
+            return
+        self.check_btn.configure(state="normal")
+        self.refresh_update()
+        if kind == "new" and upd:
+            self.update_status.configure(text=_("Hay una nueva versión {v} disponible.", v=upd.version))
+        elif kind == "latest":
+            self.update_status.configure(text=_("Estás en la última versión."))
+        else:
+            self.update_status.configure(text=_("No se pudo comprobar si hay actualizaciones. Revisa tu conexión."))
 
     def on_donate(self):
         webbrowser.open(DONATE_URL)

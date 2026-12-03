@@ -11,7 +11,7 @@ EN = {
     "Abrir solo para ver": "Open in view-only mode",
     "(sin permisos de administrador)": "(without administrator permission)",
     "versión {v}": "version {v}",
-    "100% local · sin internet\nsin anuncios · sin telemetría": "100% local · no internet\nno ads · no telemetry",
+    "100% local · sin anuncios\nsin telemetría": "100% local · no ads\nno telemetry",
     "Sin administrador:\nsolo puedes ver, no limpiar": "No administrator:\nyou can look, but not clean",
 
     # --- Menú
@@ -242,7 +242,8 @@ EN = {
         "Sensitive options (DISM, Windows.old and cookies) are unchecked by default and ask for confirmation.",
     "Antes de limpiar crea un punto de restauración. Solo limpia sin él si tú lo confirmas expresamente.":
         "It creates a restore point before cleaning. It only cleans without one if you explicitly confirm it.",
-    "Funciona 100% sin internet: no envía nada a ningún lado.": "It works 100% offline: it doesn't send anything anywhere.",
+    "Funciona 100% en local. Solo se conecta a internet para buscar actualizaciones en GitHub, sin enviar datos personales.":
+        "It works 100% locally. It only goes online to check GitHub for updates, without sending any personal data.",
 
     # --- Disco
     "Carpetas más grandes": "Largest folders",
@@ -780,4 +781,53 @@ EN = {
     "Tamaño borrado": "Deleted size",
     "El disco se llenó durante la limpieza (Windows escribió archivos), por eso el liberado medido es 0 aunque se borraron archivos":
         "The disk filled up during the cleanup (Windows wrote files), so the measured freed space is 0 even though files were deleted",
+
+    # --- v1.0.25: actualizaciones desde la app
+    "Actualizar a la {v}": "Update to {v}",
+    "Descargando…": "Downloading…",
+    "Descargando… {p}%": "Downloading… {p}%",
+    "Actualizaciones": "Updates",
+    "Revisa si hay una versión nueva de PC Master Clear.": "Check whether there's a new version of PC Master Clear.",
+    "Buscar actualizaciones": "Check for updates",
+    "Buscando actualizaciones…": "Checking for updates…",
+    "Estás en la última versión.": "You're on the latest version.",
+    "Hay una nueva versión {v} disponible.": "A new version {v} is available.",
+    "No se pudo comprobar si hay actualizaciones. Revisa tu conexión.": "Couldn't check for updates. Check your connection.",
+    "No se pudo actualizar": "Couldn't update",
+    "La descarga falló, inténtalo de nuevo.": "The download failed, please try again.",
+    "El instalador se descargó, pero no se abrió (¿se rechazó el permiso de Windows?). Inténtalo de nuevo.":
+        "The installer was downloaded but didn't open (was the Windows permission declined?). Please try again.",
+    "Hay una limpieza o un análisis en curso. Actualiza cuando termine.":
+        "A cleanup or scan is in progress. Update when it finishes.",
+
+    # --- v1.0.25: textos de «Limpieza programada» (1.0.16) que no tenían inglés
+    "Limpia sola, en el horario que elijas, sin abrir el programa. Solo limpia las categorías seguras que marques aquí. Funciona si la PC está encendida y tu sesión iniciada a esa hora. Para programarla hace falta abrir el programa como administrador.":
+        "Cleans on its own, at the time you choose, without opening the program. It only cleans the safe categories you check here. It works if the PC is on and your session is signed in at that time. To schedule it you need to open the program as administrator.",
+    "Encendida": "On",
+    "Apagada": "Off",
+    "Diaria": "Daily",
+    "Semanal": "Weekly",
+    "Mensual": "Monthly",
+    "Día": "Day",
+    "Hora": "Time",
+    "Lunes": "Monday",
+    "Martes": "Tuesday",
+    "Miércoles": "Wednesday",
+    "Jueves": "Thursday",
+    "Viernes": "Friday",
+    "Sábado": "Saturday",
+    "Domingo": "Sunday",
+    "Categorías que se limpian solas": "Categories cleaned automatically",
+    "Guardar": "Save",
+    "Apagada. Presiona «Guardar» para quitar la tarea de Windows.": "Off. Press \"Save\" to remove the Windows task.",
+    "Cada {d} a las {h}": "Every {d} at {h}",
+    "El día {d} de cada mes a las {h}": "On day {d} of every month at {h}",
+    "Todos los días a las {h}": "Every day at {h}",
+    "Programada: {c}.": "Scheduled: {c}.",
+    "Falta una categoría": "A category is missing",
+    "Marca al menos una categoría para la limpieza programada.": "Check at least one category for the scheduled cleanup.",
+    "Para programar la limpieza, abre PC Master Clear como administrador. Al abrirlo, el programa te explica cómo.":
+        "To schedule the cleanup, open PC Master Clear as administrator. When it opens, the program explains how.",
+    "No se pudo programar la limpieza": "Couldn't schedule the cleanup",
+    "Windows no aceptó el cambio.": "Windows didn't accept the change.",
 }

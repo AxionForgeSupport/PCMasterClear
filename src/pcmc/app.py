@@ -1,14 +1,16 @@
 """Ventana principal de PC Master Clear."""
+import os
 import sys
 import tkinter as tk
 import webbrowser
 
 import customtkinter as ctk
 
-from . import i18n, icons
+from . import i18n, icons, updates
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, button, c, font, setup_styles
+from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Worker, button, c, font,
+                        info, setup_styles)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
 from .ui_settings import DONATE_URL, SettingsPage
@@ -100,8 +102,18 @@ class App(ctk.CTk):
         self.grid_rowconfigure(0, weight=1)
         self.side = None
         self.content = None
+        # v1.0.25: actualizaciones desde la app
+        self.worker = Worker(self)
+        self.update_info = None      # updates.Update cuando hay una versión más nueva
+        self.update_busy = False     # descargando el instalador
+        self._checking = False
+        self.update_btn = None
         self._build()
         self.show("clean")
+        # Revisión automática en segundo plano, cuando la ventana ya se ve (nunca retrasa la apertura).
+        # PCMC_NO_UPDATE_CHECK=1 la apaga (lo usan las pruebas).
+        if not os.environ.get("PCMC_NO_UPDATE_CHECK"):
+            self.after(1500, self.check_updates)
 
     # ------------------------------------------------------------ armado
     def _build(self):
@@ -113,7 +125,9 @@ class App(ctk.CTk):
         self.side = side
         ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(10, 2))
         ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
-        ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED).pack(pady=(0, 6))
+        self.version_label = ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED)
+        self.version_label.pack(pady=(0, 6))
+        self.update_btn = None  # «Actualizar a la X.Y.Z»: solo existe si hay una versión más nueva
 
         # Abajo del todo (siempre visible): Configuración, Donar y los avisos. Se empaqueta antes que el menú
         # para que, con la ventana chica, lo que se achica sea el menú (que tiene barra de desplazamiento).
@@ -129,7 +143,7 @@ class App(ctk.CTk):
         self.donate_btn.pack(side="bottom", fill="x", padx=12, pady=(4, 3))
         ctk.CTkFrame(foot, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16,
                                                                            pady=(6, 4))
-        ctk.CTkLabel(foot, text=_("100% local · sin internet\nsin anuncios · sin telemetría"),
+        ctk.CTkLabel(foot, text=_("100% local · sin anuncios\nsin telemetría"),
                      font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
         if not self.admin:
             ctk.CTkLabel(foot, text=_("Sin administrador:\nsolo puedes ver, no limpiar"),
@@ -148,6 +162,8 @@ class App(ctk.CTk):
         self.content.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
         self.pages = {}
         self.current = None
+        if self.update_info:  # al cambiar de idioma se rearma todo: el aviso vuelve a aparecer
+            self._show_update_button()
 
     def _nav_button(self, parent, key, icon, label):
         b = ctk.CTkButton(parent, text="  " + _(label), anchor="w", height=42, corner_radius=10,
@@ -200,6 +216,128 @@ class App(ctk.CTk):
     def refresh_history(self):
         if "history" in self.pages:
             self.pages["history"].refresh()
+
+    # ------------------------------------------------------------ actualizaciones (v1.0.25)
+    def update_text(self):
+        if self.update_busy:
+            return _("Descargando…")
+        return _("Actualizar a la {v}", v=self.update_info.version) if self.update_info else ""
+
+    def check_updates(self, on_done=None):
+        """Revisa GitHub en segundo plano. on_done(estado, update) con estado "new" / "latest" / "error".
+        Sin on_done (revisión al abrir) un error no muestra nada: la app sigue normal."""
+        if self._checking:
+            if on_done:
+                on_done("busy", None)
+            return
+        self._checking = True
+
+        def work():
+            try:
+                return ("ok", updates.check())
+            except Exception:  # noqa: BLE001  sin internet, GitHub no responde, respuesta mal formada
+                return ("error", None)
+
+        def done(r):
+            self._checking = False
+            kind, upd = r
+            if kind == "ok":
+                if not self.update_busy:
+                    self.update_info = upd
+                    self._show_update_button() if upd else self._hide_update_button()
+                    self._settings_refresh()
+                kind = "new" if upd else "latest"
+            if on_done:
+                on_done(kind, self.update_info if kind == "new" else None)
+        self.worker.start(work, done, lambda e: done(("error", None)))
+
+    def _show_update_button(self):
+        try:
+            if self.update_btn is not None and self.update_btn.winfo_exists():
+                self.update_btn.configure(text=self.update_text(),
+                                          state="disabled" if self.update_busy else "normal")
+                return
+        except tk.TclError:
+            pass
+        self.update_btn = button(self.side, self.update_text(), self.start_update, "green", width=200, height=34,
+                                 icon="refresh")
+        self.update_btn.pack(after=self.version_label, padx=14, pady=(0, 8))
+        if self.update_busy:
+            self.update_btn.configure(state="disabled")
+
+    def _hide_update_button(self):
+        try:
+            if self.update_btn is not None and self.update_btn.winfo_exists():
+                self.update_btn.destroy()
+        except tk.TclError:
+            pass
+        self.update_btn = None
+
+    def _settings_refresh(self):
+        p = self.pages.get("settings")
+        if p is not None and hasattr(p, "refresh_update"):
+            try:
+                p.refresh_update()
+            except tk.TclError:
+                pass
+
+    def _set_update_state(self, text=None):
+        """Aplica el estado (texto y habilitado) al botón de la barra lateral y al de Configuración."""
+        if self.update_info:
+            self._show_update_button()
+            if text and self.update_btn is not None:
+                self.update_btn.configure(text=text)
+        self._settings_refresh()
+        p = self.pages.get("settings")
+        if text and p is not None and getattr(p, "update_btn", None) is not None:
+            try:
+                p.update_btn.configure(text=text)
+            except tk.TclError:
+                pass
+
+    def start_update(self):
+        """Descarga el instalador de la versión nueva a la carpeta temporal, lo abre y cierra la app."""
+        u = self.update_info
+        if not u or self.update_busy:
+            return
+        clean = self.pages.get("clean")
+        if clean is not None and getattr(clean, "busy", False):
+            info(self, _("Espera un momento"), _("Hay una limpieza o un análisis en curso. Actualiza cuando termine."))
+            return
+        self.update_busy = True
+        self._set_update_state()
+        last = {"p": -1}
+
+        def progress(got, total):
+            pct = int(got * 100 / total) if total else 0
+            if pct != last["p"]:
+                last["p"] = pct
+                self.worker.post(self._set_update_state, _("Descargando… {p}%", p=pct))
+
+        def work():
+            try:
+                return updates.download(u, progress)
+            except Exception:  # noqa: BLE001  tamaño distinto, sin internet, etc. (el archivo ya se borró)
+                return None
+        self.worker.start(work, self._update_downloaded, lambda e: self._update_downloaded(None))
+
+    def _update_downloaded(self, path):
+        if not path:
+            self.update_busy = False
+            self._set_update_state()
+            info(self, _("No se pudo actualizar"), _("La descarga falló, inténtalo de nuevo."))
+            return
+        try:
+            updates.launch_installer(path)
+        except OSError:
+            # Por ejemplo: se respondió «No» al aviso de Windows. La app sigue abierta.
+            self.update_busy = False
+            self._set_update_state()
+            info(self, _("No se pudo actualizar"), _("El instalador se descargó, pero no se abrió (¿se rechazó el "
+                                                     "permiso de Windows?). Inténtalo de nuevo."))
+            return
+        # Se cierra para que el instalador pueda reemplazar los archivos del programa
+        self.after(300, self.destroy)
 
 
 def admin_gate() -> bool | None:

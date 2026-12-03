@@ -9,6 +9,7 @@ CAPTURAS = os.path.join(AQUI, "_capturas")
 sys.path.insert(0, os.path.join(os.path.dirname(AQUI), "src"))
 os.makedirs(SANDBOX, exist_ok=True)
 os.makedirs(CAPTURAS, exist_ok=True)
+os.environ["PCMC_NO_UPDATE_CHECK"] = "1"  # v1.0.25: las pruebas no consultan GitHub
 
 import customtkinter as ctk  # noqa: E402
 from PIL import ImageGrab  # noqa: E402
