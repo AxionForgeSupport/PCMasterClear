@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.37: qué hace y cómo se usa
+# PC Master Clear 1.0.38: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,19 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Transición más suave en Medianoche (v1.0.38)
+
+La animación de plegar y expandir la barra curva de Medianoche se veía un poco pixeleada. Tenía dos causas:
+- **Cuadros en baja calidad:** para que fuera rápida, cada cuadro se dibujaba sin suavizado, así que los costados curvos salían con escalones.
+- **La ventana entera se reacomodaba en cada cuadro:** al cambiar el ancho de la barra cuadro a cuadro, todas las pantallas se volvían a acomodar. Cada cuadro tardaba unos 38 ms y la animación iba a tirones.
+
+**Ahora:**
+- La barra ancha se dibuja una vez con suavizado completo (unos 23 ms). Cada cuadro se arma cortándola por el medio y juntando la mitad izquierda y la derecha al ancho de ese momento, así que los costados curvos y las esquinas siempre salen suaves.
+- Durante la animación, el lienzo mantiene el ancho mayor y solo cambia el dibujo. El resto de la ventana se acomoda una sola vez: al empezar si se expande, al terminar si se pliega.
+- Hay más cuadros (14 en vez de 8) y una curva de velocidad que arranca rápido y frena suave al final. Toda la animación dura unos 0,4 segundos.
+
+Solo cambió la animación de Medianoche. Los demás temas y el resto del programa no cambiaron.
 
 ## Menú de Medianoche como el video (v1.0.37)
 

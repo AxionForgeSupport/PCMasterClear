@@ -969,15 +969,37 @@ class CurvedNav(ctk.CTkFrame):
         end = self.width
         if self._win is not None:
             self.canvas.itemconfigure(self._win, state="hidden")
-        steps = 8
+        # v1.0.38: la transición ya no se dibuja en baja calidad (se veía pixeleada). Se dibuja UNA vez la barra
+        # ancha con suavizado completo, y cada cuadro se arma cortándola por el medio: la mitad izquierda y la
+        # derecha, juntas al ancho de ese momento. Los costados curvos y las esquinas quedan siempre suaves, y
+        # cada cuadro tarda muy poco, así que la animación tiene más cuadros.
+        from PIL import Image, ImageTk
+        h = max(self.canvas.winfo_height(), 2)
+        ancho = max(start, end)
+        base = _render_curva(ancho, h, self._bg, 3, self.BOW)
+        steps = 14
+
+        def cuadro(w):
+            w = max(2, min(ancho, w))
+            izq = w // 2
+            img = Image.new("RGB", (ancho, h), self._bg)
+            img.paste(base.crop((0, 0, izq, h)), (0, 0))
+            img.paste(base.crop((ancho - (w - izq), 0, ancho, h)), (izq, 0))
+            return img
+
+        # El lienzo queda con el ancho mayor durante toda la animación y solo cambia el dibujo: así el resto de la
+        # ventana se acomoda UNA vez (al empezar si se expande, al terminar si se pliega) y no en cada cuadro,
+        # que era lo que hacía que la animación fuera a tirones.
+        self.canvas.configure(width=ancho)
 
         def step(i=1):
-            w = round(start + (end - start) * (1 - (1 - i / steps) ** 2))  # se frena al final
-            self.canvas.configure(width=w)
-            self._size = None
-            self._redraw(scale=1)
+            t = i / steps
+            w = round(start + (end - start) * (1 - (1 - t) ** 3))  # arranca rápido y se frena suave al final
+            self._photo = ImageTk.PhotoImage(cuadro(w), master=self.canvas)
+            self.canvas.itemconfigure(self._img_item, image=self._photo)
+            self._size = (w, h, "anim")
             if i < steps:
-                self._anim = self.after(16, lambda: step(i + 1))
+                self._anim = self.after(15, lambda: step(i + 1))
             else:
                 self._anim = None
                 self.build()
