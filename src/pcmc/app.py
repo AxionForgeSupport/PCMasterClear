@@ -154,6 +154,14 @@ class App(ctk.CTk):
         de siempre."""
         look = self._nav_look
         for k, b in self.nav.items():
+            # v1.0.37: los botones que se dibujan solos (la barra curva de Medianoche) saben marcarse ellos mismos
+            style = getattr(b, "_pcmc_style", None)
+            if style is not None:
+                try:
+                    style(k == key)
+                except tk.TclError:
+                    pass
+                continue
             # Los menús con colores propios (la barra de cuero de Atardecer) dicen cómo se ve un botón sin elegir
             idle = getattr(b, "_pcmc_idle", None) or {"hover": CARD2, "text": TEXT, "icon": "text"}
             try:

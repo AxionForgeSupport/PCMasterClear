@@ -171,11 +171,9 @@ class TestNavegaciones(unittest.TestCase):
                     self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
                     self.assertIsNotNone(app.folio)
                     self.assertGreater(int(str(info["padx"]).strip("()").replace(",", " ").split()[0]), 0)
-                elif tema == "medianoche":  # riel de solo iconos, con su nombre al pasar el mouse
-                    self.assertEqual(app.side.cget("width"), 72)
-                    for k in PANTALLAS:
-                        self.assertEqual(app.nav[k].cget("text"), "", k)
-                        self.assertTrue(getattr(app.nav[k], "_pcmc_tip", None), k)
+                elif tema == "medianoche":  # v1.0.37: barra de vidrio curva (video «Menu curva»)
+                    self.assertIsNotNone(app.curva)
+                    self.assertEqual(int(app.curva.canvas.cget("width")), app.curva.W_EXPANDED)
                 elif tema == "glass":  # píldora flotante, separada del borde
                     self.assertIsNotNone(app.glass)
                     self.assertGreater(int(str(info["padx"]).strip("()").replace(",", " ").split()[0]), 0)
@@ -252,6 +250,59 @@ class TestNavegaciones(unittest.TestCase):
         self.assertTrue(f.expanded)
         self._comprobar_completa(app, "atardecer expandida")
 
+    def test_barra_curva_de_medianoche(self):
+        """v1.0.37: como el video «Menu curva»: vidrio con los costados curvos, perfil con insignia, submenú con
+        árbol que se abre y se cierra, ítem activo como pastilla de vidrio con borde brillante, borde de luz al
+        pasar el mouse, tarjeta tipo «NOTICE» y plegado con animación."""
+        from pcmc import ui_nav
+        app = self._abrir("medianoche", admin=False)
+        cv = app.curva
+        self.assertTrue(cv.expanded)
+        app.update()
+        cv._redraw()
+        self.assertIsNotNone(cv._photo, "fondo de vidrio curvo dibujado")
+        # La forma: en el medio del costado el vidrio está hacia adentro (se ve el fondo de la ventana)
+        img = ui_nav._render_curva(200, 400, "#000000", scale=1, bow=9)
+        self.assertEqual(img.getpixel((2, 200)), (0, 0, 0), "costado curvo hacia adentro en el medio")
+        self.assertNotEqual(img.getpixel((40, 200)), (0, 0, 0))
+        # Insignia «SOLO VER» con el aviso de administrador
+        textos = " ".join(t for _w, t in app.notices)
+        self.assertIn("Sin administrador", textos)
+        # Pastilla de vidrio con borde brillante en el activo
+        app.show("disk")
+        self.assertEqual(app.nav["disk"].cget("fg_color"), ui_nav.CURVA["active"])
+        self.assertEqual(app.nav["disk"].cget("border_width"), 1)
+        self.assertEqual(app.nav["clean"].cget("border_width"), 0)
+        # Borde de luz al pasar el mouse
+        app.nav["clean"].event_generate("<Enter>")
+        app.nav["clean"]._canvas.event_generate("<Enter>")
+        # Submenú: cerrar y abrir
+        self.assertTrue(app.nav["apps"].winfo_ismapped())
+        cv.toggle_group()
+        app.update()
+        self.assertFalse(app.nav["apps"].winfo_ismapped())
+        self.assertEqual(set(app.nav), PANTALLAS, "cerrado, sus pantallas siguen existiendo")
+        cv.toggle_group()
+        app.update()
+        self.assertTrue(app.nav["apps"].winfo_ismapped())
+        self.assertIsNotNone(getattr(cv, "card", None), "tarjeta tipo NOTICE")
+        # Plegar con animación
+        cv.fold.invoke()
+        while cv._anim is not None:
+            app.update()
+        app.update()
+        self.assertFalse(cv.expanded)
+        self.assertEqual(int(cv.canvas.cget("width")), cv.W_COLLAPSED)
+        for k in PANTALLAS:
+            self.assertEqual(app.nav[k].cget("text"), "", k)
+            self.assertTrue(getattr(app.nav[k], "_pcmc_tip", None), k)
+        self._comprobar_completa(app, "medianoche plegada")
+        cv.fold.invoke()
+        while cv._anim is not None:
+            app.update()
+        self.assertTrue(cv.expanded)
+        self._comprobar_completa(app, "medianoche expandida")
+
     def test_buscador_del_menu_glass(self):
         app = self._abrir("glass")
         app._glass_expanded = True
@@ -325,7 +376,7 @@ class TestNavegaciones(unittest.TestCase):
         appmod.apply_appearance()
         self.assertEqual(ui_common.ACTIVE["theme"], "medianoche")
         app = self._abrir(i18n.THEME)
-        self.assertEqual(app.side.cget("width"), 72)
+        self.assertIsNotNone(app.curva, "abre con la barra curva de Medianoche")
 
     def test_nada_se_corta_en_ninguna_navegacion_en_el_tamano_minimo(self):
         """Con cada menú (y el aviso de actualización a la vista) las pantallas caben en 1100 × 680."""

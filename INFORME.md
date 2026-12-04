@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.36: qué hace y cómo se usa
+# PC Master Clear 1.0.37: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -90,6 +90,27 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## Menú de Medianoche como el video (v1.0.37)
+
+El tema Medianoche tiene ahora el menú del video «Menu curva» (`A:\Sync\Menu curva.mp4`, un «Curved Sidebar»), con sus efectos:
+- **Vidrio con los costados curvos hacia adentro:** el fondo de la barra se dibuja con PIL, suavizado: la forma curva, un degradado de vidrio (más claro arriba), un borde tenue alrededor, el borde con luz arriba y a la izquierda y un reflejo blanco arriba. Se vuelve a dibujar cuando cambia el alto de la ventana, una sola vez cuando se queda quieta (como el resto del redimensionado).
+- **Arriba:** el logo en un cuadrito de vidrio, «P C  M A S T E R  C L E A R» en versalitas y el botón «« / »» para plegar.
+- **Perfil** (como «Nova PRO» del video): un círculo con las iniciales del nombre del equipo y un punto verde (administrador) o amarillo (solo ver), el nombre del equipo, una insignia **ADMIN** o **SOLO VER** (con el aviso de administrador al pasar el mouse) y «100% local · sin anuncios · sin telemetría».
+- **Menú:** iconos en cuadritos de vidrio. **Programas** es un submenú (como «Bookings»): se abre y se cierra con su flecha y muestra Inicio, Apps y Apps de Windows con una línea de árbol.
+- **El ítem activo** es una pastilla de vidrio con borde brillante. **Al pasar el mouse** sobre un ítem le sale un borde de luz.
+- **Tarjeta tipo «NOTICE»:** crema a la izquierda con «AVISO» y el espacio usado del disco C:, y azul noche a la derecha con el cristal (el logo).
+- **Abajo:** Configuración y Donar.
+- **Plegar y expandir con animación:** la barra se encoge o se ensancha en unos 0,3 segundos y frena al final. Plegada quedan los iconos en sus cuadritos (con el nombre al pasar el mouse), el círculo del perfil, el cristal, Configuración y Donar.
+
+**Qué no se pudo, con honestidad:**
+- **No hay refracción ni transparencia real:** en el video, el vidrio deja ver el fondo detrás y lo deforma. Aquí el vidrio es un dibujo encima del fondo de la ventana (Medianoche no usa el desenfoque de Windows, que es solo del tema Glass). Por dentro, detrás de los botones, el vidrio es de un solo color, porque cada botón pinta su propio fondo.
+- **El borde de luz del mouse no sigue al cursor píxel a píxel** como en el video: se enciende al entrar en el ítem y se apaga al salir.
+- **No hay foto de perfil:** se usan las iniciales del nombre del equipo, que solo se muestran en la app.
+
+**Decisiones tomadas:** solo cambió el menú, y las pantallas de Medianoche conservan sus colores. Los otros temas no cambiaron. El submenú es «Programas» porque es el único grupo natural de pantallas, y empieza abierto. La barra empieza expandida, como cuando se abre en el video.
+
+**Pruebas:** en `test_temas.py`, Medianoche ahora es la barra curva. La prueba nueva revisa la forma curva, la insignia, la pastilla del activo, el submenú, la tarjeta y que, al plegar y expandir con animación, siguen estando todas las pantallas. Se mantiene la prueba de que nada se corta en 1100 × 680.
+
 ## Menú de Atardecer como el video (v1.0.36)
 
 El tema Atardecer ya no tiene la barra de abajo: ahora su menú es como el del video «Menu atardecer» (`A:\Sync\Menu atardecer.mp4`, un «Skeuomorphism Dashboard V2»). Es una barra lateral flotante color cuero, separada del borde y con esquinas redondeadas, con:
@@ -162,7 +183,7 @@ En **Configuración → Tema** hay cinco opciones. Cada una cambia los colores *
 | **Modo oscuro** | Los de siempre: fondo casi negro y morado | La barra lateral de siempre, a la izquierda, con iconos y texto. La cabecera y el pie quedan fijos y el menú se desplaza solo si no cabe. No se rediseñó. |
 | **Modo claro** | Los de siempre: fondo gris claro y morado | Barra superior con las pantallas como pestañas y el contenido debajo. A la derecha de la barra van «100% local…», Donar (corazón), Configuración y, sin permisos, un aviso con su texto al pasar el mouse. Si las pestañas no caben en una línea, pasan a la siguiente. |
 | **Glass** | Fondo azul pálido (`#e4ecf6`), tarjetas casi blancas (`#fbfdff`), bordes suaves (`#cdd9e8`), acento azul (`#2f7cf6`) | Píldora flotante de cristal, separada del borde, como el video «Glassy SideBar V5». Plegada muestra solo iconos: logo, flecha «>», buscador, una pantalla por icono (el nombre sale al pasar el mouse), avisos, Donar y Configuración abajo como «avatar», con un puntito rojo si hay una versión nueva. Con «>» se expande a un panel con logo, nombre y versión, el buscador «Buscar pantallas» (filtra mientras escribes), las pantallas por sección (PRINCIPAL, PROGRAMAS, SISTEMA, AYUDA) y abajo los avisos, Donar y Configuración. El ítem activo queda con un fondo blanco «escarchado» y el texto en azul. Con «<» se pliega. |
-| **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Riel fijo a la izquierda de solo iconos, sin texto. El nombre de cada pantalla, y el texto de cada aviso, salen al pasar el mouse. |
+| **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Barra de vidrio curva, como el video «Menu curva» (ver la sección de la v1.0.37). Hasta la 1.0.36 era un riel fijo de solo iconos. |
 | **Atardecer** | Cálidos: fondo marrón oscuro `#1f1612`, tarjetas `#2f221b`, acento naranja `#e8803f`, verde suave | Barra lateral de cuero flotante, como el video «Menu atardecer» (ver la sección de la v1.0.36). Hasta la 1.0.35 era una barra inferior con pestañas. |
 
 **Cómo funciona:** los colores de la app están en `src/pcmc/ui_common.py`. Ahora son pares que se pueden cambiar en el sitio, y `apply_palette(tema)` carga los de cada tema, también los de los iconos. Glass y Claro van sobre el modo claro de customtkinter; Oscuro, Medianoche y Atardecer sobre el oscuro. Al cambiar de tema se rearma la ventana entera, igual que al cambiar de idioma, así que todas las pantallas, el menú, el Manual y los diálogos toman los colores nuevos. Se pasaron a la paleta los colores que estaban escritos a mano en algunas pantallas: la línea del pie, el interruptor de Configuración, los botones deshabilitados y el borde de las casillas. Las navegaciones están en `src/pcmc/ui_nav.py`.

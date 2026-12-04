@@ -15,6 +15,7 @@ Todas tienen las mismas piezas, que la ventana usa igual en cualquier tema:
   app.side         el marco de la navegación (se destruye al rearmar)
   app._place_update()  crea y coloca el botón «Actualizar a la X.Y.Z» en el sitio de esa navegación
 """
+import os
 import tkinter as tk
 import webbrowser
 
@@ -823,8 +824,414 @@ def build_folio(app, pages, settings):
     _content(app)
 
 
+# ------------------------------------------------------------ Medianoche: barra de vidrio curva (v1.0.37)
+# Como el video «Menu curva» (Curved Sidebar): una barra de vidrio con los costados curvos hacia adentro y bordes
+# con luz, iconos en cuadritos de vidrio, perfil con insignia, submenú desplegable con líneas de árbol, el ítem
+# activo como una pastilla de vidrio con borde brillante, una tarjeta tipo «NOTICE» y plegado con animación.
+# La forma curva y el vidrio se dibujan con PIL (suavizados); los colores son propios del menú: las pantallas de
+# Medianoche no cambian.
+CURVA = {
+    "glass": "#16223e", "glass_top": "#24375f", "rim": "#d6e4ff", "rim_soft": "#4f6694", "shine": "#ffffff",
+    "text": "#e8eefb", "muted": "#8ea3c9", "box": "#22335a", "box_edge": "#3d5585", "hover": "#203157",
+    "hover_edge": "#7d9bd6", "active": "#2b4071", "active_edge": "#d6e4ff", "card_left": "#ece7dd",
+    "card_ink": "#121a2c", "card_muted": "#6d7488", "card_right": "#0c1530", "crystal": "#9cc4ff",
+    "online": "#2fd39b", "solo_ver": "#ffc857",
+}
+CURVA_GROUP = ("Programas", "apps", ["startup", "apps", "winapps"])  # el submenú (como «Bookings» del video)
+CURVA_FLAT_TOP = ["clean", "disk", "dup"]
+CURVA_FLAT_BOTTOM = ["restore", "history", "manual"]
+
+
+def _boxed_icon(name, size=16, box=28, bg=None, edge=None, color=None):
+    """Icono dentro de un cuadrito de vidrio redondeado (como los del video), dibujado con PIL y suavizado."""
+    bg, edge, color = bg or CURVA["box"], edge or CURVA["box_edge"], color or CURVA["text"]
+    # En la misma caché que los demás iconos: se vacía junto con ella (al cambiar de tema o de ventana)
+    key = ("caja", name, size, box, bg, edge, color)
+    if key not in icons._cache:
+        from PIL import Image, ImageDraw
+        s = 4
+        img = Image.new("RGBA", (box * s, box * s), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([s, s, box * s - s, box * s - s], radius=8 * s, fill=bg, outline=edge, width=s)
+        d.line([(9 * s, 2 * s), (box * s - 9 * s, 2 * s)], fill=(255, 255, 255, 90), width=s)  # brillo arriba
+        img = img.resize((box, box), Image.LANCZOS)
+        ic = icons.render(name, size, color)
+        img.alpha_composite(ic, ((box - size) // 2, (box - size) // 2))
+        icons._cache[key] = ctk.CTkImage(light_image=img, dark_image=img, size=(box, box))
+    return icons._cache[key]
+
+
+def _render_curva(w, h, bg, scale=3, bow=9):
+    """Fondo de la barra: vidrio con los costados curvos hacia adentro (bow px en el medio), degradado de arriba
+    a abajo, borde con luz (brillante arriba y a la izquierda) y un reflejo blanco arriba. Devuelve una imagen."""
+    import math
+
+    from PIL import Image, ImageDraw
+    W, H, r, b = w * scale, h * scale, 26 * scale, bow * scale
+    pts = []
+    n = 48
+    for i in range(n + 1):  # costado derecho, de arriba a abajo (se curva hacia adentro)
+        y = r + (H - 2 * r) * i / n
+        pts.append((W - 1 - b * math.sin(math.pi * i / n), y))
+    for a in range(0, 91, 10):  # esquina abajo derecha
+        t = math.radians(a)
+        pts.append((W - 1 - r + r * math.cos(t), H - 1 - r + r * math.sin(t)))
+    for a in range(90, 181, 10):  # esquina abajo izquierda
+        t = math.radians(a)
+        pts.append((r + r * math.cos(t), H - 1 - r + r * math.sin(t)))
+    left = []
+    for i in range(n + 1):  # costado izquierdo, de abajo a arriba
+        y = H - r - (H - 2 * r) * i / n
+        left.append((b * math.sin(math.pi * i / n), y))
+    pts += left
+    top = []
+    for a in range(180, 271, 10):  # esquina arriba izquierda
+        t = math.radians(a)
+        top.append((r + r * math.cos(t), r + r * math.sin(t)))
+    for a in range(270, 361, 10):  # esquina arriba derecha
+        t = math.radians(a)
+        top.append((W - 1 - r + r * math.cos(t), r + r * math.sin(t)))
+    pts += top
+    # Vidrio: degradado vertical recortado con la forma
+    grad = Image.new("RGB", (1, 256))
+    c1 = tuple(int(CURVA["glass_top"][i:i + 2], 16) for i in (1, 3, 5))
+    c2 = tuple(int(CURVA["glass"][i:i + 2], 16) for i in (1, 3, 5))
+    for y in range(256):
+        t = min(1.0, y / 90)  # el tono claro solo arriba: el resto es el color del vidrio (detrás de los botones)
+        grad.putpixel((0, y), tuple(int(c1[k] + (c2[k] - c1[k]) * t) for k in range(3)))
+    grad = grad.resize((W, H))
+    img = Image.new("RGB", (W, H), bg)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(pts, fill=255)
+    img.paste(grad, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    d.line(pts + [pts[0]], fill=CURVA["rim_soft"], width=2 * scale)  # borde tenue alrededor
+    d.line(left[n // 8:] + top[:len(top) // 2 + 1] + [(W - r, 0)], fill=CURVA["rim"], width=2 * scale)  # luz
+    d.line([(r + 10 * scale, 5 * scale), (W - r - 10 * scale, 5 * scale)], fill=CURVA["shine"], width=scale)
+    return img.resize((w, h), Image.LANCZOS)
+
+
+class CurvedNav(ctk.CTkFrame):
+    W_EXPANDED = 236
+    W_COLLAPSED = 78
+    BOW = 9
+
+    def __init__(self, app, pages, settings):
+        super().__init__(app, fg_color="transparent", corner_radius=0)
+        self.app, self.pages, self.settings = app, pages, settings
+        self._bg = c(app.cget("fg_color"))
+        self.canvas = tk.Canvas(self, width=self.width, highlightthickness=0, bd=0, background=self._bg)
+        self.canvas.pack(fill="y", expand=True)
+        self._img_item = self.canvas.create_image(0, 0, anchor="nw")
+        self._photo = None
+        self._size = None
+        self.inner = None
+        self._win = None
+        self._anim = None
+        self._redraw_soon = Coalescer(self, self._redraw)
+        self.canvas.bind("<Configure>", self._redraw_soon)
+        self.build()
+
+    @property
+    def expanded(self):
+        return bool(getattr(self.app, "_curva_expanded", True))  # como en el video al abrir el panel
+
+    @property
+    def width(self):
+        return self.W_EXPANDED if self.expanded else self.W_COLLAPSED
+
+    @property
+    def group_open(self):
+        return bool(getattr(self.app, "_curva_group_open", True))
+
+    # ---- fondo
+    def _redraw(self, scale=3):
+        w, h = int(self.canvas.cget("width")), self.canvas.winfo_height()
+        if h <= 1:
+            return
+        if self._size == (w, h, scale):
+            return
+        self._size = (w, h, scale)
+        from PIL import ImageTk
+        self._photo = ImageTk.PhotoImage(_render_curva(w, h, self._bg, scale, self.BOW), master=self.canvas)
+        self.canvas.itemconfigure(self._img_item, image=self._photo)
+        if self._win is not None:
+            mx, my = self.BOW + 7, 12
+            self.canvas.coords(self._win, mx, my)
+            self.canvas.itemconfigure(self._win, width=max(1, w - 2 * mx), height=max(1, h - 2 * my))
+
+    # ---- plegar / expandir con animación
+    def toggle(self):
+        if self._anim is not None:
+            return
+        start = int(self.canvas.cget("width"))
+        self.app._curva_expanded = not self.expanded
+        end = self.width
+        if self._win is not None:
+            self.canvas.itemconfigure(self._win, state="hidden")
+        steps = 8
+
+        def step(i=1):
+            w = round(start + (end - start) * (1 - (1 - i / steps) ** 2))  # se frena al final
+            self.canvas.configure(width=w)
+            self._size = None
+            self._redraw(scale=1)
+            if i < steps:
+                self._anim = self.after(16, lambda: step(i + 1))
+            else:
+                self._anim = None
+                self.build()
+                self.app._restyle_nav(self.app.current)
+        step()
+
+    def toggle_group(self):
+        self.app._curva_group_open = not self.group_open
+        self.build()
+        self.app._restyle_nav(self.app.current)
+
+    # ---- piezas
+    def _item(self, parent, key, icon, label, small=False, command=None):
+        app, exp = self.app, self.expanded
+        if exp and small:  # hijo del submenú: sin cuadrito, con un punto (como Upcoming / Calendar del video)
+            b = ctk.CTkButton(parent, text="•  " + _(label), anchor="w", height=28, width=20, corner_radius=10,
+                              font=font(12), fg_color="transparent", hover_color=CURVA["hover"],
+                              text_color=CURVA["muted"], border_width=0, command=command or (lambda: app.show(key)))
+        else:
+            b = ctk.CTkButton(parent, text=("  " + _(label)) if exp else "", anchor="w" if exp else "center",
+                              height=38, width=20 if exp else 44, corner_radius=12, font=font(13, "bold"),
+                              fg_color="transparent", hover_color=CURVA["hover"], text_color=CURVA["text"],
+                              border_width=0, image=_boxed_icon(icon), compound="left",
+                              command=command or (lambda: app.show(key)))
+        b._pcmc_icon, b._pcmc_size, b._pcmc_label = icon, 18, label
+        if not exp:
+            Tip(b, _(label))
+
+        def style(active, b=b, small=small and exp, icon=icon):
+            # Activo: pastilla de vidrio con borde brillante (como en el video); si no, transparente
+            b.configure(fg_color=CURVA["active"] if active else "transparent",
+                        border_width=1 if active else 0, border_color=CURVA["active_edge"],
+                        text_color=CURVA["text"] if (active or not small) else CURVA["muted"],
+                        hover_color=CURVA["active"] if active else CURVA["hover"])
+            b._pcmc_active = active
+        b._pcmc_style = style
+
+        def enter(_e=None, b=b):  # al pasar el mouse, un borde de luz (el reflejo que sigue al cursor del video)
+            if not getattr(b, "_pcmc_active", False):
+                b.configure(border_width=1, border_color=CURVA["hover_edge"])
+
+        def leave(_e=None, b=b):
+            if not getattr(b, "_pcmc_active", False):
+                b.configure(border_width=0)
+        b.bind("<Enter>", enter, add="+")
+        b.bind("<Leave>", leave, add="+")
+        style(False)
+        return b
+
+    def _small_caps(self, parent, text):
+        return ctk.CTkLabel(parent, text=" ".join(_(text).upper()), font=font(9, "bold"),
+                            text_color=CURVA["muted"], anchor="w", height=18)
+
+    def _sep(self, parent):
+        ctk.CTkFrame(parent, height=1, fg_color=CURVA["rim_soft"]).pack(fill="x", padx=10, pady=6)
+
+    def build(self):
+        app = self.app
+        if self.inner is not None and self.inner.winfo_exists():
+            self.inner.destroy()
+        app.nav, app.notices, app.update_btn = {}, [], None
+        exp = self.expanded
+        self.canvas.configure(width=self.width)
+        inner = self.inner = ctk.CTkFrame(self.canvas, fg_color=CURVA["glass"], corner_radius=0)
+        mx, my = self.BOW + 7, 12
+        if self._win is not None:
+            self.canvas.delete(self._win)
+        self._win = self.canvas.create_window(mx, my, window=inner, anchor="nw")
+        self._size = None
+
+        # Cabecera: logo en cuadrito, nombre en versalitas y botón de plegar
+        head = ctk.CTkFrame(inner, fg_color="transparent")
+        head.pack(fill="x", pady=(6, 4))
+        fold = ctk.CTkButton(head, text="«" if exp else "»", width=30, height=30, corner_radius=10,
+                             font=font(14, "bold"), text_color=CURVA["text"], fg_color=CURVA["box"],
+                             hover_color=CURVA["hover"], border_width=1, border_color=CURVA["box_edge"],
+                             command=self.toggle)
+        Tip(fold, _("Plegar menú") if exp else _("Expandir menú"))
+        self.fold = fold
+        logo = ctk.CTkLabel(head, text="", image=_boxed_icon("sparkles", 16, 28, color=CURVA["crystal"]))
+        app.version_label = logo
+        if exp:
+            logo.pack(side="left", padx=(4, 0))
+            ctk.CTkLabel(head, text="  " + " ".join("PC MASTER CLEAR"), font=font(9, "bold"),
+                         text_color=CURVA["muted"]).pack(side="left")
+            fold.pack(side="right", padx=(0, 2))
+        else:
+            fold.pack()
+        self._sep(inner)
+
+        # Perfil: el equipo, con un punto verde (administrador) o amarillo (solo ver) y su insignia
+        prof = ctk.CTkFrame(inner, fg_color="transparent")
+        prof.pack(fill="x", pady=(0, 2))
+        nombre = (os.environ.get("COMPUTERNAME") or "PC").strip() or "PC"
+        partes = nombre.replace("-", " ").replace("_", " ").split()
+        ini = ("".join(p[0] for p in partes[:2]) if len(partes) > 1 else nombre[:2]).upper() or "PC"
+        av = ctk.CTkFrame(prof, width=44, height=44, corner_radius=22, fg_color=CURVA["box"], border_width=2,
+                          border_color=CURVA["rim"])
+        av.pack_propagate(False)
+        ctk.CTkLabel(av, text=ini, font=font(14, "bold"), text_color=CURVA["text"]).place(relx=0.5, rely=0.5,
+                                                                                          anchor="center")
+        dot = ctk.CTkFrame(av, width=11, height=11, corner_radius=6, border_width=0,
+                           fg_color=CURVA["online"] if app.admin else CURVA["solo_ver"])
+        dot.place(relx=1.0, rely=1.0, x=-6, y=-6, anchor="center")
+        insignia_txt = _("ADMIN") if app.admin else _("SOLO VER")
+        if exp:
+            av.pack(side="left", padx=(4, 8))
+            col = ctk.CTkFrame(prof, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True)
+            row = ctk.CTkFrame(col, fg_color="transparent")
+            row.pack(anchor="w")
+            ctk.CTkLabel(row, text=nombre[:14], font=font(14, "bold"), text_color=CURVA["text"],
+                         height=20).pack(side="left")
+            badge = ctk.CTkLabel(row, text=insignia_txt, font=font(8, "bold"), height=16, corner_radius=8,
+                                 fg_color=CURVA["card_left"], text_color=CURVA["card_ink"])
+            badge.pack(side="left", padx=(6, 0))
+            local = ctk.CTkLabel(col, text=_(LOCAL_TEXT_1L), font=font(9), text_color=CURVA["muted"],
+                                 anchor="w", justify="left", wraplength=150, height=26)
+            local.pack(anchor="w", fill="x")
+            app.notices.append((local, _(LOCAL_TEXT_1L)))
+            if not app.admin:
+                Tip(badge, _(ADMIN_TEXT_1L), "bottom")
+                app.notices.append((badge, _(ADMIN_TEXT_1L)))
+        else:
+            av.pack()
+            Tip(av, nombre + " · " + insignia_txt + ("" if app.admin else "\n" + _(ADMIN_TEXT_1L)) +
+                "\n" + _(LOCAL_TEXT_1L))
+            app.notices.append((av, _(LOCAL_TEXT_1L)))
+            if not app.admin:
+                app.notices.append((dot, _(ADMIN_TEXT_1L)))
+        self._sep(inner)
+
+        # Abajo (siempre visible): tarjeta «NOTICE», Configuración y Donar
+        foot = ctk.CTkFrame(inner, fg_color="transparent")
+        foot.pack(side="bottom", fill="x", pady=(2, 4))
+        names = {k: (i, l) for k, i, l, _c in self.pages + [self.settings]}
+        app.donate_btn = self._item(foot, "donate", "heart", DONATE_TEXT, command=lambda: _donate(app))
+        app.donate_btn.pack(side="bottom", fill="x" if exp else None, pady=1)
+        key = self.settings[0]
+        app.nav[key] = self._item(foot, key, names[key][0], names[key][1])
+        app.nav[key].pack(side="bottom", fill="x" if exp else None, pady=1)
+        self._sep_bottom = ctk.CTkFrame(foot, height=1, fg_color=CURVA["rim_soft"])
+        self._sep_bottom.pack(side="bottom", fill="x", padx=10, pady=6)
+        self._card(foot, exp)
+
+        # Menú (con desplazamiento si no cabe)
+        box = self.box = ScrollNav(inner, bg=CURVA["glass"])
+        box.pack(side="top", fill="both", expand=True)
+        app.navbox = box
+        if exp:
+            self._small_caps(box.inner, "Menú").pack(fill="x", padx=8, pady=(2, 2))
+
+        def add(k, small=False, parent=None):
+            i, l = names[k]
+            b = self._item(parent or box.inner, k, i, l, small=small)
+            b.pack(fill="x" if exp else None, padx=2 if exp else 0, pady=1)
+            box.add_wheel(b)
+            app.nav[k] = b
+
+        for k in CURVA_FLAT_TOP:
+            add(k)
+        title, gicon, kids = CURVA_GROUP
+        if exp:
+            g = ctk.CTkButton(box.inner, text="  " + _(title), anchor="w", height=38, width=20, corner_radius=12,
+                              font=font(13, "bold"), fg_color="transparent", hover_color=CURVA["hover"],
+                              text_color=CURVA["text"], image=_boxed_icon(gicon), compound="left",
+                              command=self.toggle_group)
+            g.pack(fill="x", padx=2, pady=1)
+            box.add_wheel(g)
+            chev = ctk.CTkLabel(g, text="˅" if self.group_open else "›", font=font(13, "bold"),
+                                text_color=CURVA["muted"], fg_color="transparent", width=14)
+            chev.place(relx=1.0, x=-12, rely=0.5, anchor="e")
+            chev.bind("<Button-1>", lambda _e: self.toggle_group())
+            self.group_btn = g
+            if self.group_open:
+                tree = ctk.CTkFrame(box.inner, fg_color="transparent")
+                tree.pack(fill="x", padx=(16, 2))
+                # Línea del árbol: alto mínimo (se estira con los hijos; con el alto por defecto dejaba un hueco)
+                ctk.CTkFrame(tree, width=1, height=4, fg_color=CURVA["rim_soft"]).pack(side="left", fill="y",
+                                                                                        pady=(0, 10))
+                kidbox = ctk.CTkFrame(tree, fg_color="transparent")
+                kidbox.pack(side="left", fill="x", expand=True, padx=(6, 0))
+                for k in kids:
+                    add(k, small=True, parent=kidbox)
+            else:
+                for k in kids:  # cerrado: sus pantallas siguen existiendo (se abren desde el grupo)
+                    i, l = names[k]
+                    b = self._item(box.inner, k, i, l, small=True)
+                    app.nav[k] = b  # sin empaquetar
+        else:
+            for k in kids:
+                add(k)
+        for k in CURVA_FLAT_BOTTOM:
+            add(k)
+
+        def place_update():
+            if self.expanded:
+                b = button(box.inner, app.update_text(), app.start_update, "green", width=180, height=34,
+                           icon="refresh")
+                b.pack(after=app.nav["manual"], fill="x", padx=4, pady=(6, 3))
+            else:
+                b = button(box.inner, "", app.start_update, "green", width=42, height=42, icon="refresh")
+                b._pcmc_compact = True
+                Tip(b, app.update_text())
+                b.pack(after=app.nav["manual"], pady=(6, 3))
+            box.add_wheel(b)
+            return b
+        app._place_update = place_update
+        if app.update_info:
+            app._show_update_button()
+        self.after_idle(self._redraw)
+
+    def _card(self, foot, exp):
+        """Tarjeta tipo «NOTICE» del video: crema a la izquierda (texto) y azul noche a la derecha (el cristal).
+        Aquí avisa del disco C: (o de la versión nueva, si la hay)."""
+        uso = _disk_usage()
+        pct = int(round(uso[0] * 100 / uso[1])) if uso and uso[1] else None
+        if not exp:
+            ic = ctk.CTkLabel(foot, text="", image=_boxed_icon("sparkles", 26, 44, bg=CURVA["card_right"],
+                                                               color=CURVA["crystal"]))
+            Tip(ic, _("Disco C: {p} % usado", p=pct) if pct is not None else "PC Master Clear")
+            ic.pack(side="bottom", pady=4)
+            self.card = ic
+            return
+        card = ctk.CTkFrame(foot, fg_color=CURVA["card_right"], corner_radius=14, border_width=1,
+                            border_color=CURVA["rim_soft"], height=78)
+        card.pack(side="bottom", fill="x", padx=2, pady=(4, 2))
+        card.pack_propagate(False)
+        left = ctk.CTkFrame(card, fg_color=CURVA["card_left"], corner_radius=12, width=118)
+        left.pack(side="left", fill="y", padx=(3, 0), pady=3)
+        left.pack_propagate(False)
+        ctk.CTkLabel(left, text=" ".join(_("Boletín").upper()) + " · C:", font=font(7, "bold"),
+                     text_color=CURVA["card_muted"], anchor="w", height=12).pack(fill="x", padx=8, pady=(6, 0))
+        ctk.CTkLabel(left, text=_("AVISO"), font=ctk.CTkFont(family="Impact", size=20), text_color=CURVA["card_ink"],
+                     anchor="w", height=26).pack(fill="x", padx=8)
+        ctk.CTkLabel(left, text=(_("Disco C: {p} % usado", p=pct) if pct is not None else _("versión {v}", v=APP_VERSION)),
+                     font=font(8, "bold"), text_color=CURVA["card_muted"], anchor="w", height=12).pack(
+            fill="x", padx=8)
+        ctk.CTkLabel(card, text="", image=_boxed_icon("sparkles", 30, 46, bg=CURVA["card_right"],
+                                                       edge=CURVA["card_right"], color=CURVA["crystal"])).pack(
+            side="left", expand=True)
+        self.card = card
+
+
+def build_curva(app, pages, settings):
+    nav = CurvedNav(app, pages, settings)
+    nav.grid(row=1, column=0, sticky="ns", padx=(12, 0), pady=12)
+    app.side = nav
+    app.curva = nav
+    _content(app)
+
+
 BUILDERS = {"dark": build_lateral, "light": lambda a, p, s: build_bar(a, p, s, "top"), "glass": build_glass,
-            "medianoche": build_rail, "atardecer": build_folio}  # v1.0.36: Atardecer con la barra de cuero
+            "medianoche": build_curva, "atardecer": build_folio}  # v1.0.37: Medianoche con la barra curva  # v1.0.36: Atardecer con la barra de cuero
 LOOKS = {"glass": LOOK_GLASS, "atardecer": LOOK_FOLIO}
 
 
@@ -835,6 +1242,7 @@ def build(app, theme, pages, settings):
     app.navbox = None
     app.glass = None
     app.folio = None
+    app.curva = None
     app._nav_dots = lambda on: None
     app._nav_look = LOOK_GLASS_LIQUID if (theme == "glass" and ACTIVE.get("liquid")) else LOOKS.get(theme, LOOK_DEFAULT)
     BUILDERS.get(theme, build_lateral)(app, pages, settings)
