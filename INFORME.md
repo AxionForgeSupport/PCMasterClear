@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.38: qué hace y cómo se usa
+# PC Master Clear 1.0.39: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,26 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Menú del tema Oscuro como el video (v1.0.39)
+
+El tema Oscuro tiene ahora el menú del video «Dasboard Modo Oscuro» (`A:\Sync\Dasboard Modo Oscuro.mp4`, un «Dashboard V29»), con sus efectos:
+- **Riel negro flotante,** delgado y redondeado, solo con iconos, separado del borde de la ventana. Arriba está el logo en coral (con el nombre y la versión al pasar el mouse).
+- **El activo es un círculo coral con brillo alrededor y un puntito al costado.** Al elegir otra pantalla, los dos **se deslizan** hasta ella: 14 cuadros en unos 0,2 segundos, arrancando rápido y frenando suave al final.
+- **Al pasar el mouse** el icono se ilumina, aparece un disco gris detrás y sale el nombre de la pantalla en una pastilla oscura al lado (como «Messages» en el video).
+- **Abajo** (como buscar, sol y salir del video): el aviso de administrador si falta el permiso (icono amarillo), «100% local · sin anuncios · sin telemetría» (escudo), Donar y Configuración, cada uno con su nombre al pasar el mouse.
+- **Actualizar:** cuando hay una versión nueva, aparece un icono verde debajo del Manual, con «Actualizar a la X.Y.Z» al pasar el mouse.
+- Si la ventana es bajita, los iconos se acercan entre sí para que todos quepan sin encimarse. Al cambiar el alto, el riel se vuelve a dibujar una sola vez, cuando la ventana se queda quieta.
+
+**Por qué es tan suave:** todo el riel es un solo lienzo con dibujos suavizados (PIL). Deslizar el círculo es mover un dibujo: no se reacomoda nada de la ventana, así que cada cuadro tarda muy poco.
+
+**Decisiones tomadas:**
+- **Solo cambió el menú.** Las pantallas de Oscuro conservan sus colores (fondo casi negro y botones morados). El círculo activo es coral, como en el video, porque es parte del efecto del menú.
+- **El puntito del costado es coral y no negro:** en el video es negro sobre un fondo claro, y aquí el fondo es oscuro, así que negro no se vería.
+- **Sin animación de entrada:** en el video el riel aparece creciendo desde un punto al cargar la página. Aquí el menú aparece al abrir la ventana, como en los demás temas.
+- **La barra lateral con texto de antes** (la del tema Oscuro hasta la 1.0.38) ya no la usa ningún tema. Su código sigue en `ui_nav.py`.
+
+**Pruebas:** `test_temas.py` revisa el riel: que el círculo se desliza en varios cuadros, siempre hacia el mismo lado, y termina justo en la pantalla elegida; el nombre al pasar el mouse; que el pie y los avisos quedan dentro de la ventana; y el icono de actualizar. `test_responsivo.py` comprueba que en todos los tamaños caben todos los iconos sin encimarse. `test_boton_actualizar.py` ahora prueba el botón «Actualizar a la X.Y.Z» en el menú Glass expandido, que es la barra lateral con texto donde ese botón sigue igual que antes.
 
 ## Transición más suave en Medianoche (v1.0.38)
 
@@ -193,7 +213,7 @@ En **Configuración → Tema** hay cinco opciones. Cada una cambia los colores *
 
 | Tema | Colores | Navegación |
 |---|---|---|
-| **Modo oscuro** | Los de siempre: fondo casi negro y morado | La barra lateral de siempre, a la izquierda, con iconos y texto. La cabecera y el pie quedan fijos y el menú se desplaza solo si no cabe. No se rediseñó. |
+| **Modo oscuro** | Los de siempre: fondo casi negro y morado | Riel negro con círculo coral que se desliza, como el video «Dasboard Modo Oscuro» (ver la sección de la v1.0.39). Hasta la 1.0.38 era la barra lateral con iconos y texto. |
 | **Modo claro** | Los de siempre: fondo gris claro y morado | Barra superior con las pantallas como pestañas y el contenido debajo. A la derecha de la barra van «100% local…», Donar (corazón), Configuración y, sin permisos, un aviso con su texto al pasar el mouse. Si las pestañas no caben en una línea, pasan a la siguiente. |
 | **Glass** | Fondo azul pálido (`#e4ecf6`), tarjetas casi blancas (`#fbfdff`), bordes suaves (`#cdd9e8`), acento azul (`#2f7cf6`) | Píldora flotante de cristal, separada del borde, como el video «Glassy SideBar V5». Plegada muestra solo iconos: logo, flecha «>», buscador, una pantalla por icono (el nombre sale al pasar el mouse), avisos, Donar y Configuración abajo como «avatar», con un puntito rojo si hay una versión nueva. Con «>» se expande a un panel con logo, nombre y versión, el buscador «Buscar pantallas» (filtra mientras escribes), las pantallas por sección (PRINCIPAL, PROGRAMAS, SISTEMA, AYUDA) y abajo los avisos, Donar y Configuración. El ítem activo queda con un fondo blanco «escarchado» y el texto en azul. Con «<» se pliega. |
 | **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Barra de vidrio curva, como el video «Menu curva» (ver la sección de la v1.0.37). Hasta la 1.0.36 era un riel fijo de solo iconos. |

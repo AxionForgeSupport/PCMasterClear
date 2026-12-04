@@ -18,6 +18,7 @@ Todas tienen las mismas piezas, que la ventana usa igual en cualquier tema:
 import os
 import tkinter as tk
 import webbrowser
+from types import SimpleNamespace
 
 import customtkinter as ctk
 
@@ -1252,8 +1253,341 @@ def build_curva(app, pages, settings):
     _content(app)
 
 
-BUILDERS = {"dark": build_lateral, "light": lambda a, p, s: build_bar(a, p, s, "top"), "glass": build_glass,
-            "medianoche": build_curva, "atardecer": build_folio}  # v1.0.37: Medianoche con la barra curva  # v1.0.36: Atardecer con la barra de cuero
+# ------------------------------------------------------------ Oscuro: riel negro con círculo coral (v1.0.39)
+# Como el video «Dasboard Modo Oscuro» (Dashboard V29): un riel negro flotante, delgado y redondeado, solo con
+# iconos. El activo es un círculo coral con brillo y un puntito negro al costado, y los dos SE DESLIZAN suave hasta
+# la pantalla elegida. Al pasar el mouse el icono se ilumina y sale su nombre en una pastilla oscura.
+# Todo es un solo lienzo (tk.Canvas) con imágenes suavizadas (PIL): mover el círculo es mover un dibujo, sin
+# reacomodar nada de la ventana, por eso el deslizamiento es fluido. Las pantallas de Oscuro no cambian.
+RAIL = {
+    "rail": "#121214", "edge": "#2b2b31", "icon": "#9d9da8", "icon_on": "#ffffff", "hover": "#25252b",
+    "active": "#f26b5b", "glow": "#f26b5b", "logo": "#f26b5b", "tip_bg": "#1c1c21", "tip_fg": "#f4f4f6",
+    "update": "#2fd39b",
+}
+RAIL_W = 62      # ancho del riel
+RAIL_PAD = 10    # sitio a los lados para el brillo y el puntito
+RAIL_FRAMES, RAIL_MS = 14, 15  # deslizamiento: 14 cuadros de 15 ms, con frenado suave al final
+
+
+class _RailItem:
+    """Botón del riel (un dibujo en el lienzo). Responde como un botón: invoke(), cget("text"), winfo_exists()."""
+
+    def __init__(self, rail, key, icon, label, command):
+        self.rail, self.key, self._icon, self._label, self.command = rail, key, icon, label, command
+        self._pcmc_icon, self._pcmc_size, self._pcmc_label, self._pcmc_compact = icon, 20, label, True
+        self.y = 0
+        self.active = False
+        self._pcmc_tip = _CanvasTip(rail, self, _(label))
+        self.tag = f"it_{id(self)}"
+
+    def invoke(self):
+        self.command()
+
+    def cget(self, name):
+        return "" if name == "text" else None
+
+    def configure(self, **kw):  # el riel decide su aspecto; esto es solo para que responda como un botón
+        if "state" in kw:
+            self.disabled = kw["state"] == "disabled"
+
+    config = configure
+
+    def winfo_exists(self):
+        try:
+            return bool(self.rail.canvas.winfo_exists()) and self in self.rail.items
+        except tk.TclError:
+            return False
+
+    def destroy(self):
+        self.rail.remove(self)
+
+    def _pcmc_style(self, active):
+        self.active = active
+        self.rail._paint(self)
+        if active:
+            self.rail.slide_to(self)
+
+
+class _CanvasTip:
+    """Nombre en una pastilla oscura al lado del icono (como «Messages» en el video)."""
+
+    def __init__(self, rail, item, text):
+        self.rail, self.item, self.text = rail, item, text
+        self._win = None
+
+    def set_text(self, text):
+        self.text = text
+
+    def show(self):
+        self.hide()
+        if not self.text:
+            return
+        try:
+            cv = self.rail.canvas
+            win = tk.Toplevel(cv)
+            win.wm_overrideredirect(True)
+            win.attributes("-topmost", True)
+            tk.Label(win, text=self.text, bg=RAIL["tip_bg"], fg=RAIL["tip_fg"], font=("Segoe UI", 10, "bold"),
+                     padx=10, pady=4, justify="left").pack()
+            win.update_idletasks()
+            x = cv.winfo_rootx() + RAIL_PAD + RAIL_W + 10
+            y = cv.winfo_rooty() + int(self.item.y) - win.winfo_reqheight() // 2
+            win.geometry(f"+{x}+{max(0, y)}")
+            self._win = win
+        except tk.TclError:
+            self._win = None
+
+    def hide(self):
+        if self._win is not None:
+            try:
+                self._win.destroy()
+            except tk.TclError:
+                pass
+            self._win = None
+
+
+def _rail_img(size, draw):
+    """Imagen RGBA suavizada (dibujada 4 veces más grande y reducida)."""
+    from PIL import Image, ImageDraw
+    s = 4
+    img = Image.new("RGBA", (size[0] * s, size[1] * s), (0, 0, 0, 0))
+    draw(ImageDraw.Draw(img), s, img)
+    return img.resize(size, Image.LANCZOS)
+
+
+class DarkRail(ctk.CTkFrame):
+    def __init__(self, app, pages, settings):
+        super().__init__(app, fg_color="transparent", corner_radius=0)
+        self.app, self.pages, self.settings = app, pages, settings
+        self._bg = c(app.cget("fg_color"))
+        self.canvas = tk.Canvas(self, width=RAIL_W + 2 * RAIL_PAD, highlightthickness=0, bd=0,
+                                background=self._bg)
+        self.canvas.pack(fill="y", expand=True)
+        self.items = []
+        self._imgs = {}
+        self._hover = None
+        self._ind_y = None
+        self._anim = None
+        self._h = None
+        # Al cambiar el alto de la ventana el riel se vuelve a dibujar una vez, cuando la ventana se queda quieta
+        self._sync_soon = Coalescer(self, self._layout)
+        self.canvas.bind("<Configure>", self._sync_soon)
+        self.canvas.bind("<Leave>", lambda _e: self._set_hover(None))
+        self._build()
+
+    # ---- dibujos (cacheados)
+    def _photo(self, key, make):
+        if key not in self._imgs:
+            from PIL import ImageTk
+            self._imgs[key] = ImageTk.PhotoImage(make(), master=self.canvas)
+        return self._imgs[key]
+
+    def _icon(self, name, color, size=20):
+        return self._photo(("ic", name, color, size), lambda: icons.render(name, size, color))
+
+    def _glow(self):
+        """Círculo coral con su brillo alrededor (como el activo del video)."""
+        def make():
+            from PIL import Image, ImageDraw, ImageFilter
+            n = 84
+            img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+            halo = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+            col = tuple(int(RAIL["glow"][i:i + 2], 16) for i in (1, 3, 5))
+            ImageDraw.Draw(halo).ellipse([16, 16, n - 16, n - 16], fill=col + (235,))
+            img.alpha_composite(halo.filter(ImageFilter.GaussianBlur(11)))
+            core = _rail_img((44, 44), lambda d, s, _i: d.ellipse([s, s, 43 * s, 43 * s], fill=RAIL["active"]))
+            img.alpha_composite(core, ((n - 44) // 2, (n - 44) // 2))
+            return img
+        return self._photo(("glow",), make)
+
+    def _hover_disc(self):
+        return self._photo(("hover",), lambda: _rail_img((40, 40), lambda d, s, _i: d.ellipse(
+            [s, s, 39 * s, 39 * s], fill=RAIL["hover"])))
+
+    def _nub(self):
+        # En el video el puntito es negro sobre fondo claro; aquí el fondo es oscuro, así que es coral para verse
+        return self._photo(("nub",), lambda: _rail_img((9, 9), lambda d, s, _i: d.ellipse(
+            [0, 0, 9 * s - 1, 9 * s - 1], fill=RAIL["active"])))
+
+    def _rail_shape(self, h):
+        def draw(d, s, _img):
+            d.rounded_rectangle([0, 0, RAIL_W * s - 1, h * s - 1], radius=(RAIL_W // 2) * s, fill=RAIL["rail"],
+                                outline=RAIL["edge"], width=s)
+        from PIL import ImageTk
+        img = _rail_img((RAIL_W, h), draw)
+        return ImageTk.PhotoImage(img, master=self.canvas)
+
+    # ---- armado
+    def _add(self, key, icon, label, command=None, group="top"):
+        app = self.app
+        it = _RailItem(self, key, icon, label, command or (lambda k=key: app.show(k)))
+        it.group = group
+        self.items.append(it)
+        return it
+
+    def _build(self):
+        app = self.app
+        app.nav, app.notices = {}, []
+        for _k, icon, label, _c in self.pages:
+            app.nav[_k] = self._add(_k, icon, label)
+        self._update_item = None
+        if not app.admin:
+            w = self._add("aviso_admin", "warning", ADMIN_TEXT_1L, command=lambda: None, group="bottom")
+            w.color = "warn"
+            app.notices.append((w, _(ADMIN_TEXT_1L)))
+        local = self._add("aviso_local", "shield", LOCAL_TEXT_1L, command=lambda: None, group="bottom")
+        app.notices.append((local, _(LOCAL_TEXT_1L)))
+        app.donate_btn = self._add("donate", "heart", DONATE_TEXT, command=lambda: _donate(app), group="bottom")
+        key, icon, label, _c = self.settings
+        app.nav[key] = self._add(key, icon, label, group="bottom")
+        self._layout(force=True)
+
+    def remove(self, it):
+        if it in self.items:
+            self.items.remove(it)
+            self.canvas.delete(it.tag)
+            it._pcmc_tip.hide()
+            if it is self._update_item:
+                self._update_item = None
+            self._layout(force=True)
+
+    def add_update(self):
+        it = _RailItem(self, "update", "refresh", "", self.app.start_update)
+        it.group = "top"
+        it.color = "update"
+        it._pcmc_tip.set_text(self.app.update_text())
+        manual = self.app.nav.get("manual")
+        i = self.items.index(manual) + 1 if manual in self.items else len(self.items)
+        self.items.insert(i, it)
+        self._update_item = it
+        self._layout(force=True)
+        return it
+
+    def _layout(self, force=False):
+        """Coloca todo según el alto disponible (se llama al armar y cuando la ventana se queda quieta)."""
+        cv = self.canvas
+        h = cv.winfo_height()
+        if h <= 1:
+            h = max(self.app.winfo_height() - 28, 400)
+        if not force and h == self._h:
+            return
+        self._h = h
+        cv.delete("all")
+        x0 = RAIL_PAD
+        self._shape = self._rail_shape(h)
+        cv.create_image(x0, 0, image=self._shape, anchor="nw", tags=("rail",))
+        cx = x0 + RAIL_W // 2
+        cv.create_image(cx, 34, image=self._icon("sparkles", RAIL["logo"], 24), tags=("logo",))
+        self._logo_tip = _CanvasTip(self, SimpleNamespace(y=34), "PC Master Clear · " +
+                                    _("versión {v}", v=APP_VERSION))
+        cv.tag_bind("logo", "<Enter>", lambda _e: self._logo_tip.show())
+        cv.tag_bind("logo", "<Leave>", lambda _e: self._logo_tip.hide())
+        self.app.version_label = self
+        top = [it for it in self.items if it.group == "top"]
+        bottom = [it for it in self.items if it.group == "bottom"]
+        n = len(top) + len(bottom)
+        disponible = h - 70 - 18 - 16  # logo arriba, margen abajo y separación entre los dos grupos
+        paso = max(30, min(46, disponible // max(n, 1)))
+        y = 70 + paso // 2
+        for it in top:
+            it.y = y
+            y += paso
+        y = h - 18 - paso // 2
+        for it in reversed(bottom):
+            it.y = y
+            y -= paso
+        # Puntito y círculo coral (debajo de los iconos), y el disco de «al pasar el mouse»
+        self._hover_item = cv.create_image(-100, -100, image=self._hover_disc(), tags=("hover",))
+        self._nub_item = cv.create_image(-100, -100, image=self._nub(), tags=("ind",))
+        self._glow_item = cv.create_image(-100, -100, image=self._glow(), tags=("ind",))
+        for it in self.items:
+            img = cv.create_image(cx, it.y, image=self._icon(it._icon, self._color(it)), tags=(it.tag, "icon"))
+            it.img = img
+            # zona de clic más grande que el icono (invisible)
+            cv.create_rectangle(x0, it.y - paso // 2, x0 + RAIL_W, it.y + paso // 2, outline="", fill="",
+                                tags=(it.tag, "hit"))
+            cv.tag_bind(it.tag, "<Enter>", lambda _e, it=it: self._set_hover(it))
+            cv.tag_bind(it.tag, "<Leave>", lambda _e, it=it: self._set_hover(None) if self._hover is it else None)
+            cv.tag_bind(it.tag, "<Button-1>", lambda _e, it=it: (it._pcmc_tip.hide(), it.invoke()))
+        activo = next((it for it in self.items if it.active), None)
+        if activo is not None:
+            self._ind_y = activo.y
+            self._place_indicator(activo.y)
+
+    def _color(self, it):
+        if it.active:
+            return RAIL["icon_on"]
+        if getattr(it, "color", None) == "warn":
+            return "#ffc857"
+        if getattr(it, "color", None) == "update":
+            return RAIL["update"]
+        return RAIL["icon_on"] if it is self._hover else RAIL["icon"]
+
+    def _paint(self, it):
+        try:
+            if getattr(it, "img", None) is not None:
+                self.canvas.itemconfigure(it.img, image=self._icon(it._icon, self._color(it)))
+        except tk.TclError:
+            pass
+
+    def _set_hover(self, it):
+        old, self._hover = self._hover, it
+        for x in (old, it):
+            if x is not None:
+                self._paint(x)
+        if old is not None and old is not it:
+            old._pcmc_tip.hide()
+        cv = self.canvas
+        if it is None or it.active:
+            cv.coords(self._hover_item, -100, -100)
+        else:
+            cv.coords(self._hover_item, RAIL_PAD + RAIL_W // 2, it.y)
+            it._pcmc_tip.show()
+
+    def _place_indicator(self, y):
+        cx = RAIL_PAD + RAIL_W // 2
+        self.canvas.coords(self._glow_item, cx, y)
+        self.canvas.coords(self._nub_item, RAIL_PAD + RAIL_W + 4, y)  # el puntito asoma a la derecha del riel
+
+    def slide_to(self, it):
+        """Desliza el círculo coral hasta el ítem, con frenado suave (solo se mueve un dibujo)."""
+        if self._anim is not None:
+            try:
+                self.after_cancel(self._anim)
+            except tk.TclError:
+                pass
+            self._anim = None
+        start = self._ind_y if self._ind_y is not None else it.y
+        end = it.y
+        if start == end:
+            self._ind_y = end
+            self._place_indicator(end)
+            return
+
+        def step(i=1):
+            t = i / RAIL_FRAMES
+            y = start + (end - start) * (1 - (1 - t) ** 3)
+            self._ind_y = y
+            self._place_indicator(y)
+            if i < RAIL_FRAMES:
+                self._anim = self.after(RAIL_MS, lambda: step(i + 1))
+            else:
+                self._anim = None
+        step()
+
+
+def build_rail_dark(app, pages, settings):
+    nav = DarkRail(app, pages, settings)
+    nav.grid(row=1, column=0, sticky="ns", padx=(8, 0), pady=14)
+    app.side = nav
+    app.navbox = nav
+    app.rail = nav
+    app._place_update = nav.add_update
+    _content(app)
+
+
+BUILDERS = {"dark": build_rail_dark, "light": lambda a, p, s: build_bar(a, p, s, "top"), "glass": build_glass,
+            "medianoche": build_curva, "atardecer": build_folio}  # v1.0.36-1.0.39: menús de los videos
 LOOKS = {"glass": LOOK_GLASS, "atardecer": LOOK_FOLIO}
 
 
@@ -1265,6 +1599,7 @@ def build(app, theme, pages, settings):
     app.glass = None
     app.folio = None
     app.curva = None
+    app.rail = None
     app._nav_dots = lambda on: None
     app._nav_look = LOOK_GLASS_LIQUID if (theme == "glass" and ACTIVE.get("liquid")) else LOOKS.get(theme, LOOK_DEFAULT)
     BUILDERS.get(theme, build_lateral)(app, pages, settings)

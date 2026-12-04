@@ -86,7 +86,7 @@ class TestAnchoDeTexto(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_actual(self):
-        self.assertEqual(APP_VERSION, "1.0.38")
+        self.assertEqual(APP_VERSION, "1.0.39")
 
 
 # ----------------------------------------------------------------- ventana real (con pantalla)
@@ -251,34 +251,29 @@ class TestVentanaResponsiva(unittest.TestCase):
         self.assertEqual(fallos, [])
 
     def test_pie_del_menu_siempre_visible(self):
-        """Configuración y los avisos del pie quedan dentro de la ventana, en el tamaño mínimo."""
+        """Configuración, Donar y los avisos del pie quedan dentro de la ventana, en el tamaño mínimo.
+        v1.0.39: el menú de Oscuro es el riel del video (dibujos en un lienzo), así que se mira su posición."""
         self._tamano(*TAMANOS[0])
         app = self.app
-        top = app.winfo_rooty() + app.winfo_height()
-        encontrados = []
-
-        def revisar(x):
-            for ch in x.winfo_children():
-                if isinstance(ch, ctk.CTkLabel) and "100%" in str(ch.cget("text")) and _mapeado(ch):
-                    encontrados.append(ch)
-                    self.assertLessEqual(ch.winfo_rooty() + ch.winfo_height(), top + 2,
-                                         "el pie «100% local» queda fuera de la ventana")
-                    self.assertLessEqual(ch.winfo_reqheight(), ch.winfo_height() + 3)
-                if isinstance(ch, ctk.CTkButton) and str(ch.cget("text")).strip().startswith("Configuraci") and _mapeado(ch):
-                    encontrados.append(ch)
-                    self.assertLessEqual(ch.winfo_rooty() + ch.winfo_height(), top + 2,
-                                         "Configuración queda fuera de la ventana")
-                revisar(ch)
-        revisar(app.side)
-        self.assertGreaterEqual(len(encontrados), 2, "no encontré el pie del menú")
+        rail = app.rail
+        alto = rail.canvas.winfo_height()
+        pie = [app.nav["settings"], app.donate_btn] + [w for w, _t in app.notices]
+        textos = " ".join(t for _w, t in app.notices)
+        self.assertIn("100% local", textos)
+        for it in pie:
+            self.assertTrue(it.winfo_exists())
+            self.assertLess(it.y + 15, alto, f"{it._pcmc_label} queda fuera de la ventana")
 
     def test_menu_con_desplazamiento_solo_si_no_cabe(self):
-        """La barra del menú aparece solo cuando el menú no cabe en la altura de la ventana."""
+        """v1.0.39: el riel reparte los iconos según el alto: en todos los tamaños caben todos, sin encimarse."""
         for ancho, alto in TAMANOS:
             self._tamano(ancho, alto)
-            nav = self.app.navbox
-            cabe = nav.inner.winfo_reqheight() <= nav.canvas.winfo_height()
-            self.assertEqual(bool(nav.sb.winfo_ismapped()), not cabe, f"{ancho}x{alto}")
+            rail = self.app.rail
+            h = rail.canvas.winfo_height()
+            ys = sorted(it.y for it in rail.items)
+            self.assertGreater(ys[0], 50, f"{ancho}x{alto}: un icono se encima con el logo")
+            self.assertLess(ys[-1], h - 10, f"{ancho}x{alto}: un icono queda fuera")
+            self.assertTrue(all(b - a >= 28 for a, b in zip(ys, ys[1:])), f"{ancho}x{alto}: iconos encimados")
 
     def test_programada_diaria_semanal_y_mensual_sin_recortes(self):
         """Configuración: la fila de frecuencia, día y hora cambia de ancho con cada frecuencia."""

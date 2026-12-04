@@ -160,10 +160,12 @@ class TestNavegaciones(unittest.TestCase):
                 if tema in ui_common.PALETTES:
                     self.assertEqual(ui_common.BG[0], ui_common.PALETTES[tema]["BG"])
                 info = app.side.grid_info()
-                if tema == "dark":  # la barra lateral de siempre
+                if tema == "dark":  # v1.0.39: riel negro con círculo coral (video «Dasboard Modo Oscuro»)
                     self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
-                    self.assertEqual(app.side.cget("width"), 230)
-                    self.assertTrue(app.nav["clean"].cget("text").strip())
+                    self.assertIsNotNone(app.rail)
+                    for k in PANTALLAS:
+                        self.assertEqual(app.nav[k].cget("text"), "", k)
+                        self.assertTrue(app.nav[k]._pcmc_tip.text, k)
                 elif tema == "light":  # barra superior
                     self.assertEqual(int(info["row"]), 0)
                     self.assertEqual(int(info["columnspan"]), 2)
@@ -249,6 +251,48 @@ class TestNavegaciones(unittest.TestCase):
         app.update()
         self.assertTrue(f.expanded)
         self._comprobar_completa(app, "atardecer expandida")
+
+    def test_riel_de_oscuro_con_circulo_que_se_desliza(self):
+        """v1.0.39: como el video «Dasboard Modo Oscuro»: riel negro solo con iconos; el activo es un círculo
+        coral con brillo que se DESLIZA suave hasta la pantalla elegida; al pasar el mouse sale el nombre."""
+        from pcmc import ui_nav
+        app = self._abrir("dark", admin=False)
+        r = app.rail
+        app.update()
+        r._layout(force=True)
+        self.assertAlmostEqual(r._ind_y, app.nav["clean"].y, delta=1, msg="empieza en Limpieza")
+        # Deslizamiento: varios cuadros intermedios, de menos a más, y termina justo en el ítem
+        app.nav["history"].invoke()
+        ys = []
+        while r._anim is not None:
+            app.update()
+            ys.append(r._ind_y)
+        self.assertGreaterEqual(len(ys), 3, "se mueve en varios cuadros (no salta)")
+        self.assertEqual(ys, sorted(ys), "siempre hacia el mismo lado")
+        self.assertAlmostEqual(r._ind_y, app.nav["history"].y, delta=0.5)
+        self.assertTrue(app.nav["history"].active)
+        self.assertFalse(app.nav["clean"].active)
+        # Al pasar el mouse: el icono se ilumina y sale el nombre
+        r._set_hover(app.nav["apps"])
+        self.assertIsNotNone(app.nav["apps"]._pcmc_tip._win, "nombre en la pastilla oscura")
+        self.assertEqual(r._color(app.nav["apps"]), ui_nav.RAIL["icon_on"])
+        r._set_hover(None)
+        self.assertIsNone(app.nav["apps"]._pcmc_tip._win)
+        # Avisos y pie dentro del riel, en el tamaño mínimo
+        h = r.canvas.winfo_height()
+        for w, _t in app.notices:
+            self.assertTrue(0 < w.y < h)
+        self.assertTrue(0 < app.nav["settings"].y < h and 0 < app.donate_btn.y < h)
+        # Botón de actualizar: icono verde después del Manual, con su texto al pasar el mouse
+        app.update_info = SimpleNamespace(version="9.9.9")
+        app._show_update_button()
+        app._show_update_button()
+        items = r.items
+        self.assertEqual(sum(1 for it in items if it.key == "update"), 1, "no se duplica")
+        self.assertIs(items[items.index(app.nav["manual"]) + 1], app.update_btn)
+        self.assertEqual(app.update_btn._pcmc_tip.text, "Actualizar a la 9.9.9")
+        app._hide_update_button()
+        self.assertFalse(any(it.key == "update" for it in r.items))
 
     def test_barra_curva_de_medianoche(self):
         """v1.0.37: como el video «Menu curva»: vidrio con los costados curvos, perfil con insignia, submenú con

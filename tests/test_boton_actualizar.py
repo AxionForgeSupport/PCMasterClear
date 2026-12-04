@@ -1,5 +1,9 @@
 """Botón «Actualizar a la X.Y.Z» en el menú lateral (v1.0.26). Ventana real, sin conectarse a internet.
 
+v1.0.39: el tema Oscuro ya no tiene la barra lateral con texto (ahora es el riel del video, que se prueba en
+test_temas.py). Esta prueba usa el menú Glass expandido, que es una barra lateral con texto donde el botón va
+igual que antes: último elemento del menú, debajo de «Manual de usuario».
+
 Ejecutar:  python -m unittest discover -s tests -p "test_boton_actualizar.py"   (desde la carpeta del proyecto)
 """
 import os
@@ -23,11 +27,21 @@ class TestBotonActualizar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # Una sola ventana para todas las pruebas de la clase (sin pantalla: se salta). Nunca consulta GitHub.
-        cls.app = nueva_app(admin=False)
+        from unittest import mock
+        cls._env = mock.patch.dict(os.environ, {"PCMC_NO_LIQUID": "1"})  # Glass plano: lo que importa es el menú
+        cls._env.start()
+        cls.app = nueva_app(admin=False, theme="glass")
+        cls.app._glass_expanded = True
+        cls.app.rebuild("clean")
+        cls.app.update()
 
     @classmethod
     def tearDownClass(cls):
         cerrar(cls.app)
+        cls._env.stop()
+        i18n.THEME = "dark"
+        from pcmc import ui_common
+        ui_common.apply_palette("dark")
 
     def setUp(self):  # cada prueba empieza sin actualización pendiente
         self.app.update_info = None
