@@ -5,10 +5,10 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from . import ayudante, i18n, icons, instancia, ui_nav, updates
+from . import ayudante, i18n, icons, instancia, liquid, ui_nav, updates
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import (ACCENT, BG, BORDER, CARD2, MUTED, TEXT, YELLOW, Worker, apply_palette, button, c, font,
+from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, TEXT, YELLOW, Worker, apply_palette, button, c, font,
                         info, setup_styles, solo_eventos_propios)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
@@ -72,6 +72,7 @@ class App(ctk.CTk):
         self.update_btn = None
         self._build()
         self.show("clean")
+        self._aplicar_vidrio()
         # Revisión automática en segundo plano, cuando la ventana ya se ve (nunca retrasa la apertura).
         # PCMC_NO_UPDATE_CHECK=1 la apaga (lo usan las pruebas).
         if not os.environ.get("PCMC_NO_UPDATE_CHECK"):
@@ -103,9 +104,28 @@ class App(ctk.CTk):
         """Cambia de tema al instante: colores y navegación (v1.0.32). Se rearma la ventana entera, igual que al
         cambiar de idioma, para que todas las pantallas y el menú usen los colores del tema nuevo."""
         apply_appearance()
+        if not ACTIVE.get("liquid") and liquid.activo(self):
+            liquid.desactivar(self)  # se sale del Glass líquido: fuera el desenfoque de Windows
         self.configure(fg_color=BG)
         setup_styles(self)
         self.rebuild(self.current or "clean")
+        self._aplicar_vidrio()
+
+    def _aplicar_vidrio(self):
+        """v1.0.33: con el Glass líquido, pone el desenfoque acrílico real de Windows detrás de la ventana y pinta
+        su fondo de negro puro (donde Windows muestra el vidrio). Si Windows no lo permite, vuelve al Glass plano
+        de la 1.0.32 sin errores: el efecto es un extra, nunca un requisito para abrir."""
+        if not ACTIVE.get("liquid"):
+            return False
+        if liquid.activo(self) or liquid.activar(self):
+            self.configure(fg_color=LIQUID["window"])
+            return True
+        # Falló: liquid.disponible() ya da False, así que esto carga el Glass plano y rearma la ventana
+        apply_appearance()
+        self.configure(fg_color=BG)
+        setup_styles(self)
+        self.rebuild(self.current or "clean")
+        return False
 
     # ------------------------------------------------------------ navegación
     def page(self, key):

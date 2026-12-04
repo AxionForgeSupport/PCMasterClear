@@ -102,8 +102,27 @@ ICON_PALETTES = {
     "atardecer": {"text": "#f6e9df", "muted": "#c4a896", "accent": "#ffa66b", "white": "#ffffff",
                   "on_green": "#1a120d", "warn": "#ffcc66", "danger": "#ff8a80", "safe": "#7fd38f"},
 }
+# v1.0.33: Glass con el desenfoque acrílico real de Windows («Liquid Glass», ver liquid.py). Sobre ese vidrio
+# Windows SUMA cada color al fondo desenfocado: los fondos son tintes oscuros (se ven translúcidos) y TODO lo que
+# va encima (texto, iconos, texto de los botones) es claro, porque un color oscuro desaparecería.
+# BG solo se ve en los diálogos (que son ventanas opacas); la ventana principal pinta negro puro (= vidrio).
+PALETTES["glass_liquid"] = {
+    "BG": "#0f1626", "SIDEBAR": "#0b111e", "CARD": "#1a2436", "CARD2": "#26334b", "BORDER": "#43567a",
+    "TEXT": "#ffffff", "MUTED": "#cdd7ea", "ACCENT": "#1a428f", "ACCENT_HOVER": "#21509f",
+    "GREEN": "#0a5a40", "GREEN_HOVER": "#0e6a4c", "RED": "#8c2234", "RED_HOVER": "#9c2a3e",
+    "YELLOW": "#ffd978", "LOG_BG": "#111a2b", "LOG_TEXT": "#eef3fb", "WARN_BG": "#3a1f2a",
+    "WARN_TEXT": "#ffd0d7", "SAFE_BG": "#143a32", "TAB_SELECTED": "#264478", "TAB_SELECTED_HOVER": "#2e5089",
+    "ROW_LINE": "#2e3d58", "SEPARATOR": "#43567a", "NAV_ACTIVE": "#344670", "PRIMARY_DISABLED": "#9db4dc",
+    "GREEN_DISABLED": "#9fd6c2", "DANGER_DISABLED": "#e4a8b2", "ON_GREEN": "#ffffff",
+    "CHECK_BORDER": "#b4c3dd",
+}
+ICON_PALETTES["glass_liquid"] = {"text": "#ffffff", "muted": "#cdd7ea", "accent": "#9cc4ff", "white": "#ffffff",
+                                 "on_green": "#ffffff", "warn": "#ffd978", "danger": "#ff9aa8", "safe": "#6ee7b7"}
+# Luz del vidrio (solo Glass líquido): borde brillante arriba y a la izquierda, más tenue abajo y a la derecha,
+# y un reflejo blanco fino arriba de cada panel.
+LIQUID = {"rim": "#e9f1ff", "rim_soft": "#7f93b8", "shine": "#ffffff", "window": "#000000"}
 _ORIGINAL = {n: tuple(globals()[n]) for n in _NOMBRES}
-ACTIVE = {"theme": "dark"}  # tema cuyos colores están cargados
+ACTIVE = {"theme": "dark", "liquid": False}  # tema cuyos colores están cargados (y si es el Glass líquido)
 
 
 def normalize_theme(theme):
@@ -114,16 +133,50 @@ def apply_palette(theme):
     """Carga los colores del tema en los pares compartidos (y en los iconos). Después hay que volver a armar la
     ventana para que los widgets nuevos los usen (App.apply_theme lo hace)."""
     theme = normalize_theme(theme)
+    # v1.0.33: Glass usa la paleta líquida si Windows permite el desenfoque real; si no, el Glass plano (1.0.32)
+    from . import liquid
+    liquido = theme == "glass" and liquid.disponible()
+    pal = "glass_liquid" if liquido else theme
     for n in _NOMBRES:
         par = globals()[n]
-        if theme in PALETTES:
-            v = PALETTES[theme][n]
+        if pal in PALETTES:
+            v = PALETTES[pal][n]
             par[:] = [v, v]
         else:
             par[:] = list(_ORIGINAL[n])
-    icons.set_palette(ICON_PALETTES.get(theme))
-    ACTIVE["theme"] = theme
-    return THEME_MODE[theme]
+    icons.set_palette(ICON_PALETTES.get(pal))
+    ACTIVE["theme"], ACTIVE["liquid"] = theme, liquido
+    return "dark" if liquido else THEME_MODE[theme]
+
+
+def _cristal_en_tarjetas():
+    """v1.0.33: con el Glass líquido, cada tarjeta (marco con el color CARD) lleva borde de luz: un borde fino
+    claro alrededor, una línea de reflejo blanco arriba y otra a la izquierda (la luz «le da» desde arriba a la
+    izquierda). Con cualquier otro tema no cambia nada."""
+    if getattr(ctk.CTkFrame, "_pcmc_cristal", False):
+        return
+    original = ctk.CTkFrame.__init__
+
+    def init(self, *args, **kw):
+        if ACTIVE.get("liquid") and kw.get("fg_color") is CARD and "border_width" not in kw:
+            kw["border_width"] = 1
+            kw["border_color"] = LIQUID["rim_soft"]
+        original(self, *args, **kw)
+        if ACTIVE.get("liquid") and kw.get("fg_color") is CARD:
+            try:
+                r = max(int(kw.get("corner_radius", 10) or 0), 6)
+                top = tk.Frame(self, height=1, bg=LIQUID["shine"], bd=0, highlightthickness=0)
+                top.place(x=r, y=1, relwidth=1.0, width=-2 * r, height=1)
+                left = tk.Frame(self, width=1, bg=LIQUID["rim"], bd=0, highlightthickness=0)
+                left.place(x=1, y=r, relheight=1.0, height=-2 * r, width=1)
+                self._pcmc_brillo = (top, left)
+            except tk.TclError:
+                pass
+    ctk.CTkFrame.__init__ = init
+    ctk.CTkFrame._pcmc_cristal = True
+
+
+_cristal_en_tarjetas()
 
 
 def c(color):

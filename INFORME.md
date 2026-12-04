@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.32: qué hace y cómo se usa
+# PC Master Clear 1.0.33: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,35 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Tema Glass con efecto Liquid Glass (v1.0.33)
+
+El Glass de la 1.0.32 se veía plano porque eran colores sólidos. Ahora usa el **desenfoque acrílico real de Windows** detrás de la ventana: se ve, borroso, lo que hay detrás (el escritorio u otras ventanas), y los paneles son vidrio translúcido encima. Solo cambió el tema Glass, y solo cómo se ve: la píldora plegable con su buscador funciona igual.
+
+**Qué se logró:**
+- **Desenfoque real**, no pintado. En Windows 11 (compilación 22621 o más nueva, como esta PC) se usa el fondo acrílico de Windows (`DwmSetWindowAttribute`, tipo «transient window») con el vidrio extendido a toda la ventana (`DwmExtendFrameIntoClientArea`). En Windows más viejos se intenta el desenfoque con `SetWindowCompositionAttribute`. La ventana **no** usa `-alpha`: el texto y los botones no se transparentan.
+- **Paneles translúcidos:** las tarjetas, la píldora y las listas dejan ver el fondo desenfocado con un tinte azulado (el exterior, la píldora, casi transparente; el interior, las tarjetas, con más tinte).
+- **Bordes con luz:** cada tarjeta tiene un borde fino claro, una línea de reflejo blanco arriba y otra a la izquierda. La píldora es la que más brilla: borde brillante de 2 px arriba y a la izquierda, más tenue abajo y a la derecha, y un reflejo blanco fino por dentro, arriba.
+- **Ítem activo** con fondo escarchado y texto blanco.
+- **Si Windows no lo permite** (versión vieja, la llamada falla o devuelve error), la app abre igual con el Glass plano de la 1.0.32, sin mostrar errores. El efecto se quita al cambiar a otro tema y se vuelve a poner al volver a Glass.
+
+**Qué no se pudo, con honestidad:**
+- **El Glass líquido es oscuro, con texto blanco.** No es un capricho de diseño, es cómo funciona el vidrio de Windows con este tipo de ventana: Windows **suma** cada color que pinta la app al fondo desenfocado. Un color claro se ve sólido y un color oscuro casi desaparece. En la primera prueba, el texto oscuro del Glass plano no se veía. Por eso todo lo que va encima (texto, iconos y texto de los botones) es claro, y los fondos son tintes oscuros. Los botones de color también se ven más claros de lo que están pintados. El Glass plano (claro) sigue saliendo solo cuando no hay efecto.
+- **No hay sombra de verdad:** por esa misma suma no se puede pintar nada más oscuro que el fondo. La sensación de luz sale de los bordes: brillantes arriba y a la izquierda, tenues abajo y a la derecha.
+- **No hay refracción** (el vidrio de Apple deforma lo que hay detrás) **ni brillo que se mueva.** Windows solo ofrece desenfoque y tinte, y customtkinter no puede desenfocar ni deformar por panel. Es el acrílico de Windows con bordes de luz, parecido al Liquid Glass, pero no igual.
+- **La lectura depende un poco del fondo:** si detrás de la ventana hay algo muy brillante, el vidrio se aclara. El acrílico oscuro de Windows lo atenúa bastante. Las pruebas comprueban el contraste del texto sobre cada panel, tanto pintado tal cual como sumado a un fondo gris medio. En esta PC, con un fondo de escritorio muy colorido detrás, se leía bien.
+- **Los diálogos** (listas, resúmenes, avisos) son ventanas aparte. No llevan desenfoque y usan los mismos colores oscuros con texto blanco.
+
+**Probado aquí:** con la ventana real en esta PC (Windows 11, compilación 26300) el desenfoque quedó puesto y se revisó con capturas en Limpieza, Apps y Configuración, con la píldora plegada y expandida. `test_liquid_glass.py` comprueba:
+- que todo lo que va encima es claro y que el texto contrasta sobre cada fondo;
+- que la app abre con Glass y el efecto, y que cae al Glass plano si Windows falla o devuelve error;
+- que el efecto se quita al cambiar de tema;
+- que nada se corta en 1100 × 680;
+- que los colores de Oscuro, Claro, Medianoche y Atardecer son exactamente los de la 1.0.32 (por huella).
+
+`PCMC_NO_LIQUID=1` apaga el efecto, y `test_temas.py` lo usa para seguir probando el Glass plano.
+
+**Push:** el remoto de la Pi en esta PC se llama `pi`, rama `main`.
 
 ## Cinco temas, cada uno con su navegación (v1.0.32)
 

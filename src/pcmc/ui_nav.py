@@ -22,8 +22,8 @@ import customtkinter as ctk
 
 from . import icons
 from .i18n import _
-from .ui_common import (ACCENT, ACCENT_HOVER, BORDER, CARD2, MUTED, NAV_ACTIVE, RED, SEPARATOR, SIDEBAR, TEXT,
-                        YELLOW, Coalescer, Toolbar, button, c, font)
+from .ui_common import (ACCENT, ACCENT_HOVER, ACTIVE, BORDER, CARD2, LIQUID, MUTED, NAV_ACTIVE, RED, SEPARATOR,
+                        SIDEBAR, TEXT, YELLOW, Coalescer, Toolbar, button, c, font)
 from .util import APP_VERSION
 
 LOCAL_TEXT = "100% local · sin anuncios\nsin telemetría"
@@ -43,6 +43,8 @@ GLASS_SECTIONS = [
 LOOK_DEFAULT = {"fg": ACCENT, "hover": ACCENT_HOVER, "text": "#ffffff", "icon": "white"}
 # Glass: el ítem activo queda con un fondo «escarchado» (casi blanco) y el icono y el texto en azul
 LOOK_GLASS = {"fg": NAV_ACTIVE, "hover": NAV_ACTIVE, "text": ACCENT, "icon": "accent"}
+# Glass líquido (v1.0.33): fondo escarchado más marcado y texto blanco (sobre el vidrio solo se lee lo claro)
+LOOK_GLASS_LIQUID = {"fg": NAV_ACTIVE, "hover": NAV_ACTIVE, "text": "#ffffff", "icon": "white"}
 
 
 # ------------------------------------------------------------ piezas comunes
@@ -403,15 +405,32 @@ class GlassNav(ctk.CTkFrame):
 
     def build(self):
         app = self.app
-        if self.pill is not None:
-            self.pill.destroy()
+        for w in (getattr(self, "shell", None), self.pill):
+            if w is not None and w.winfo_exists():
+                w.destroy()
+        self.shell = None
         app.nav, app.notices, app.update_btn = {}, [], None
         self._rows = []
         self.search = None
         exp = self.expanded
-        pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=1,
-                                        border_color=BORDER, width=self.W_EXPANDED if exp else self.W_COLLAPSED)
-        pill.pack(fill="y", expand=True)
+        width = self.W_EXPANDED if exp else self.W_COLLAPSED
+        if ACTIVE.get("liquid"):
+            # v1.0.33 Liquid Glass: la píldora deja ver el fondo desenfocado de Windows (su tinte es casi negro) y
+            # lleva luz en el borde: brillante arriba y a la izquierda, tenue abajo y a la derecha, y un reflejo
+            # blanco fino arriba por dentro. Es la pieza que más brilla.
+            shell = self.shell = ctk.CTkFrame(self, fg_color=LIQUID["rim_soft"], corner_radius=28)
+            shell.pack(fill="y", expand=True)
+            pill = self.pill = ctk.CTkFrame(shell, fg_color=SIDEBAR, corner_radius=26, width=width)
+            pill.pack(fill="y", expand=True, padx=(2, 1), pady=(2, 1))
+            for kw in ({"x": 22, "y": 0, "relwidth": 1.0, "width": -44, "height": 2},
+                       {"x": 0, "y": 22, "relheight": 1.0, "height": -44, "width": 2}):
+                tk.Frame(shell, bg=LIQUID["rim"], bd=0, highlightthickness=0).place(**kw)
+            tk.Frame(pill, bg=LIQUID["shine"], bd=0, highlightthickness=0).place(x=24, y=3, relwidth=1.0,
+                                                                                 width=-48, height=1)
+        else:
+            pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=1,
+                                            border_color=BORDER, width=width)
+            pill.pack(fill="y", expand=True)
         pill.pack_propagate(False)
 
         # Cabecera: logo (y nombre, si está expandida) y la flecha
@@ -591,5 +610,5 @@ def build(app, theme, pages, settings):
     app.navbox = None
     app.glass = None
     app._nav_dots = lambda on: None
-    app._nav_look = LOOKS.get(theme, LOOK_DEFAULT)
+    app._nav_look = LOOK_GLASS_LIQUID if (theme == "glass" and ACTIVE.get("liquid")) else LOOKS.get(theme, LOOK_DEFAULT)
     BUILDERS.get(theme, build_lateral)(app, pages, settings)

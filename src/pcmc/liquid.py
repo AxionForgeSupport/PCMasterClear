@@ -1,0 +1,135 @@
+"""Efecto «Liquid Glass» del tema Glass (v1.0.33): el desenfoque acrílico real de Windows detrás de la ventana.
+
+Cómo funciona:
+- Windows 11 (compilación 22621 o más nueva): DwmExtendFrameIntoClientArea extiende el «vidrio» de la ventana a
+  todo su interior y DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = acrílico) pone el fondo acrílico real.
+  Es la versión oscura porque el Glass líquido usa el modo oscuro de customtkinter (que también pone oscura la
+  barra de título de Windows).
+- Windows más viejos: SetWindowCompositionAttribute con el acento «desenfoque detrás».
+- Donde la ventana pinta negro puro (#000000) se ve el fondo desenfocado. Por eso, con el efecto activo, el fondo
+  de la ventana principal es negro y los paneles son tintes oscuros (la ventana NO usa -alpha: el texto y los
+  botones no se transparentan).
+
+Límite importante (es de Windows, no se puede evitar con customtkinter): sobre ese vidrio, Windows SUMA cada color
+al fondo desenfocado. Un color claro se ve sólido; un color oscuro casi desaparece. Por eso el Glass líquido es un
+vidrio oscuro translúcido con texto claro: el texto oscuro del Glass plano no se leería. Tampoco se puede pintar
+una sombra más oscura que el fondo.
+
+Si Windows no lo permite o la llamada falla, activar() devuelve False y la app usa el Glass plano de la 1.0.32.
+Nunca lanza errores. PCMC_NO_LIQUID=1 lo apaga (lo usan las pruebas).
+"""
+import os
+import sys
+
+ESTADO = {"fallo": False, "hwnd": None, "modo": None}
+
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_SYSTEMBACKDROP_TYPE = 38
+DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW = 1, 3  # 3 = acrílico
+WCA_ACCENT_POLICY = 19
+ACCENT_DISABLED, ACCENT_ENABLE_BLURBEHIND = 0, 3
+
+
+def _build():
+    try:
+        return sys.getwindowsversion().build
+    except AttributeError:
+        return 0
+
+
+def disponible():
+    """True si se puede intentar el efecto (Windows 10 1809 o más nuevo, sin un fallo anterior)."""
+    if os.environ.get("PCMC_NO_LIQUID"):
+        return False
+    return sys.platform == "win32" and not ESTADO["fallo"] and _build() >= 17763
+
+
+def _hwnd(win):
+    import ctypes
+    win.update_idletasks()
+    hid = win.winfo_id()
+    parent = ctypes.windll.user32.GetParent(hid)
+    return parent or hid
+
+
+def _margins(l, r, t, b):
+    import ctypes
+
+    class MARGINS(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+    return MARGINS(l, r, t, b)
+
+
+def _dwm_attr(hwnd, attr, value):
+    import ctypes
+    v = ctypes.c_int(value)
+    return ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+
+
+def _accent(hwnd, state, color=0):
+    import ctypes
+
+    class ACCENT(ctypes.Structure):
+        _fields_ = [("AccentState", ctypes.c_int), ("AccentFlags", ctypes.c_int), ("GradientColor", ctypes.c_uint),
+                    ("AnimationId", ctypes.c_int)]
+
+    class WCAD(ctypes.Structure):
+        _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p), ("SizeOfData", ctypes.c_size_t)]
+    acc = ACCENT(state, 2, color, 0)
+    data = WCAD(WCA_ACCENT_POLICY, ctypes.cast(ctypes.pointer(acc), ctypes.c_void_p), ctypes.sizeof(acc))
+    return ctypes.windll.user32.SetWindowCompositionAttribute(hwnd, ctypes.byref(data))
+
+
+def activar(win):
+    """Pone el fondo acrílico real detrás de la ventana. True si quedó puesto; False (sin errores) si no."""
+    if not disponible():
+        return False
+    try:
+        import ctypes
+        hwnd = _hwnd(win)
+        if _build() >= 22621:
+            dwm = ctypes.windll.dwmapi
+            ok = dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(-1, -1, -1, -1))) == 0
+            ok = ok and _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW) == 0
+            modo = "acrilico"
+        else:
+            ok = bool(_accent(hwnd, ACCENT_ENABLE_BLURBEHIND))
+            modo = "desenfoque"
+        if not ok:
+            desactivar(win, hwnd)
+            ESTADO["fallo"] = True
+            return False
+        ESTADO["hwnd"], ESTADO["modo"] = hwnd, modo
+        return True
+    except Exception:  # noqa: BLE001  el efecto es un extra: nunca debe impedir que la app abra
+        ESTADO["fallo"] = True
+        return False
+
+
+def desactivar(win=None, hwnd=None):
+    """Quita el efecto (al cambiar a otro tema). Nunca lanza errores."""
+    try:
+        import ctypes
+        hwnd = hwnd or ESTADO["hwnd"] or (_hwnd(win) if win is not None else None)
+        if not hwnd:
+            return
+        if _build() >= 22621:
+            ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(0, 0, 0, 0)))
+            _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE)
+        else:
+            _accent(hwnd, ACCENT_DISABLED)
+    except Exception:  # noqa: BLE001
+        pass
+    ESTADO["hwnd"], ESTADO["modo"] = None, None
+
+
+def activo(win=None):
+    """True si el efecto está puesto (en esa ventana, si se da: una ventana nueva necesita el suyo)."""
+    if ESTADO["hwnd"] is None:
+        return False
+    if win is None:
+        return True
+    try:
+        return _hwnd(win) == ESTADO["hwnd"]
+    except Exception:  # noqa: BLE001
+        return False

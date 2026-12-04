@@ -32,8 +32,9 @@ _ENTORNO = {}
 
 def setUpModule():
     tmp = tempfile.mkdtemp(prefix="pcmc_temas_")
+    # v1.0.33: estas pruebas son las de la 1.0.32 (Glass plano). El Glass líquido se prueba en test_liquid_glass.py
     env = mock.patch.dict(os.environ, {"ProgramData": os.path.join(tmp, "pd"),
-                                       "LOCALAPPDATA": os.path.join(tmp, "la")})
+                                       "LOCALAPPDATA": os.path.join(tmp, "la"), "PCMC_NO_LIQUID": "1"})
     env.start()
     _ENTORNO.update(env=env, tmp=tmp, estado=(i18n.LANG, i18n.THEME))
 
