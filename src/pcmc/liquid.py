@@ -1,8 +1,9 @@
 """Efecto «Liquid Glass» del tema Glass (v1.0.33): el desenfoque acrílico real de Windows detrás de la ventana.
 
 Cómo funciona:
-- Windows 11 (compilación 22621 o más nueva): DwmExtendFrameIntoClientArea extiende el «vidrio» de la ventana a
-  todo su interior y DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = acrílico) pone el fondo acrílico real.
+- v1.0.34: SetWindowCompositionAttribute con el acento acrílico (y un tinte azul noche). En la 1.0.33 se usaba el
+  fondo de sistema de Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE), pero Windows lo vuelve gris sólido cuando la
+  ventana no tiene el foco.
   Es la versión oscura porque el Glass líquido usa el modo oscuro de customtkinter (que también pone oscura la
   barra de título de Windows).
 - Windows más viejos: SetWindowCompositionAttribute con el acento «desenfoque detrás».
@@ -27,7 +28,10 @@ DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_SYSTEMBACKDROP_TYPE = 38
 DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW = 1, 3  # 3 = acrílico
 WCA_ACCENT_POLICY = 19
-ACCENT_DISABLED, ACCENT_ENABLE_BLURBEHIND = 0, 3
+ACCENT_DISABLED, ACCENT_ENABLE_BLURBEHIND, ACCENT_ENABLE_ACRYLICBLURBEHIND = 0, 3, 4
+# Tinte del acrílico (formato AABBGGRR): azul noche con 50 % de opacidad. Oscurece lo que hay detrás para que el
+# texto blanco se lea aunque detrás haya algo muy claro, y deja ver el desenfoque.
+TINTE = 0x801C1410
 
 
 def _build():
@@ -87,12 +91,12 @@ def activar(win):
     try:
         import ctypes
         hwnd = _hwnd(win)
-        if _build() >= 22621:
-            dwm = ctypes.windll.dwmapi
-            ok = dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(-1, -1, -1, -1))) == 0
-            ok = ok and _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW) == 0
-            modo = "acrilico"
-        else:
+        # v1.0.34: acento acrílico (SetWindowCompositionAttribute) en todas las versiones. El fondo de sistema de
+        # Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE, el de la 1.0.33) se vuelve gris sólido cuando la ventana no
+        # tiene el foco; este acento mantiene el vidrio también con la ventana inactiva (probado en esta PC).
+        ok = bool(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
+        modo = "acrilico"
+        if not ok:  # versiones que no tienen el acrílico: desenfoque simple
             ok = bool(_accent(hwnd, ACCENT_ENABLE_BLURBEHIND))
             modo = "desenfoque"
         if not ok:
@@ -113,11 +117,10 @@ def desactivar(win=None, hwnd=None):
         hwnd = hwnd or ESTADO["hwnd"] or (_hwnd(win) if win is not None else None)
         if not hwnd:
             return
-        if _build() >= 22621:
+        _accent(hwnd, ACCENT_DISABLED)
+        if _build() >= 22621:  # por si quedó puesto el fondo de sistema de la 1.0.33
             ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(0, 0, 0, 0)))
             _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE)
-        else:
-            _accent(hwnd, ACCENT_DISABLED)
     except Exception:  # noqa: BLE001
         pass
     ESTADO["hwnd"], ESTADO["modo"] = None, None

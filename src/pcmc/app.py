@@ -54,7 +54,9 @@ class App(ctk.CTk):
         self.admin = admin
         self.geometry("1280x800")
         self.minsize(1100, 680)
-        self.configure(fg_color=BG)
+        # v1.0.34: con el Glass líquido, el fondo negro (vidrio) va ANTES de armar la ventana: así todo lo
+        # «transparente» (esquinas redondeadas, áreas que se desplazan) toma ese fondo y no un gris pintado.
+        self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
         setup_styles(self)
         _set_icon(self)
         self.after(300, lambda: _set_icon(self))
@@ -106,7 +108,9 @@ class App(ctk.CTk):
         apply_appearance()
         if not ACTIVE.get("liquid") and liquid.activo(self):
             liquid.desactivar(self)  # se sale del Glass líquido: fuera el desenfoque de Windows
-        self.configure(fg_color=BG)
+        # v1.0.34: con el Glass líquido, el fondo negro (vidrio) va ANTES de armar la ventana: así todo lo
+        # «transparente» (esquinas redondeadas, áreas que se desplazan) toma ese fondo y no un gris pintado.
+        self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
         setup_styles(self)
         self.rebuild(self.current or "clean")
         self._aplicar_vidrio()

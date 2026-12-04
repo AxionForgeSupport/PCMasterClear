@@ -405,8 +405,8 @@ class GlassNav(ctk.CTkFrame):
 
     def build(self):
         app = self.app
-        for w in (getattr(self, "shell", None), self.pill):
-            if w is not None and w.winfo_exists():
+        for w in {getattr(self, "shell", None), self.pill} - {None}:
+            if w.winfo_exists():
                 w.destroy()
         self.shell = None
         app.nav, app.notices, app.update_btn = {}, [], None
@@ -418,15 +418,18 @@ class GlassNav(ctk.CTkFrame):
             # v1.0.33 Liquid Glass: la píldora deja ver el fondo desenfocado de Windows (su tinte es casi negro) y
             # lleva luz en el borde: brillante arriba y a la izquierda, tenue abajo y a la derecha, y un reflejo
             # blanco fino arriba por dentro. Es la pieza que más brilla.
-            shell = self.shell = ctk.CTkFrame(self, fg_color=LIQUID["rim_soft"], corner_radius=28)
-            shell.pack(fill="y", expand=True)
-            pill = self.pill = ctk.CTkFrame(shell, fg_color=SIDEBAR, corner_radius=26, width=width)
-            pill.pack(fill="y", expand=True, padx=(2, 1), pady=(2, 1))
-            for kw in ({"x": 22, "y": 0, "relwidth": 1.0, "width": -44, "height": 2},
-                       {"x": 0, "y": 22, "relheight": 1.0, "height": -44, "width": 2}):
-                tk.Frame(shell, bg=LIQUID["rim"], bd=0, highlightthickness=0).place(**kw)
-            tk.Frame(pill, bg=LIQUID["shine"], bd=0, highlightthickness=0).place(x=24, y=3, relwidth=1.0,
-                                                                                 width=-48, height=1)
+            # v1.0.34: un solo marco con su borde redondeado (antes eran dos marcos anidados y las esquinas del de
+            # adentro asomaban como cuadritos fuera de la curva). La luz va encima, solo en los tramos rectos.
+            pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=2,
+                                            border_color=LIQUID["rim_soft"], width=width)
+            pill.pack(fill="y", expand=True)
+            self.shell = pill
+            # Borde izquierdo brillante (la luz le da desde arriba a la izquierda)
+            tk.Frame(pill, bg=LIQUID["rim"], bd=0, highlightthickness=0).place(x=0, y=30, relheight=1.0,
+                                                                               height=-60, width=2)
+            if exp:  # reflejo blanco fino por dentro, arriba (plegada, el tramo recto de arriba mide casi nada)
+                tk.Frame(pill, bg=LIQUID["shine"], bd=0, highlightthickness=0).place(x=34, y=5, relwidth=1.0,
+                                                                                     width=-68, height=1)
         else:
             pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=1,
                                             border_color=BORDER, width=width)

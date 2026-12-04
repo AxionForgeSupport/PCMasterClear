@@ -127,6 +127,27 @@ class TestPaletaLiquida(unittest.TestCase):
             ui_common.apply_palette(t)
             self.assertFalse(ui_common.ACTIVE["liquid"], t)
 
+    def test_vidrio_tambien_con_la_ventana_inactiva(self):
+        """v1.0.34: se usa el acento acrílico (sigue con la ventana sin foco), no el fondo de sistema de
+        Windows 11, que se vuelve gris sólido cuando la ventana no está activa."""
+        llamadas = []
+
+        class Ventana:
+            def update_idletasks(self):
+                pass
+
+            def winfo_id(self):
+                return 1234
+
+        with mock.patch.object(liquid, "disponible", return_value=True), \
+                mock.patch.object(liquid, "_hwnd", return_value=5678), \
+                mock.patch.object(liquid, "_accent", side_effect=lambda h, st, color=0: llamadas.append(st) or 1), \
+                mock.patch.object(liquid, "_dwm_attr") as dwm:
+            self.assertTrue(liquid.activar(Ventana()))
+        self.assertEqual(llamadas, [liquid.ACCENT_ENABLE_ACRYLICBLURBEHIND])
+        dwm.assert_not_called()
+        liquid.ESTADO.update(hwnd=None, modo=None)
+
     def test_activar_nunca_lanza_errores(self):
         class Rota:
             def update_idletasks(self):
@@ -184,8 +205,7 @@ class TestVentanaLiquida(unittest.TestCase):
 
     def test_si_la_llamada_devuelve_error_tambien_cae_al_plano(self):
         with mock.patch.object(liquid, "disponible", side_effect=lambda: not liquid.ESTADO["fallo"]), \
-                mock.patch.object(liquid, "_build", return_value=22631), \
-                mock.patch.object(liquid, "_dwm_attr", return_value=-2147024809):  # E_INVALIDARG
+                mock.patch.object(liquid, "_accent", return_value=0):  # Windows dice que no
             self.app = app = nueva_app(admin=False, theme="glass", geometry="1100x680+0+0")
             app.update()
         self.assertFalse(ui_common.ACTIVE["liquid"])
@@ -212,6 +232,26 @@ class TestVentanaLiquida(unittest.TestCase):
             app.update()
             self.assertTrue(ui_common.ACTIVE["liquid"])
             self.assertEqual(app.cget("fg_color"), "#000000")
+
+    def test_v1034_arreglos_de_la_captura(self):
+        """Los problemas de la captura de la 1.0.33 (fondo pintado, esquinas de la píldora, botones grises)."""
+        with mock.patch.object(liquid, "disponible", return_value=True), \
+                mock.patch.object(liquid, "activar", return_value=True), \
+                mock.patch.object(liquid, "activo", return_value=False):
+            self.app = app = nueva_app(admin=True, theme="glass", geometry="1100x680+0+0")
+            app.show("settings")
+            app.update()
+            page = app.page("settings")
+            # El área que se desplaza no pinta un gris propio: deja ver el vidrio (negro = vidrio)
+            self.assertEqual(str(page.body._parent_canvas.cget("bg")).lower(), "#000000")
+            # La píldora es un solo marco con borde redondeado (sin marcos anidados que asomen en las esquinas)
+            g = app.glass
+            self.assertEqual(g.pill.cget("border_width"), 2)
+            marcos = [w for w in g.winfo_children() if isinstance(w, ui_common.ctk.CTkFrame)]
+            self.assertEqual(marcos, [g.pill])
+            # Los botones grises llevan borde de luz para distinguirse de la tarjeta
+            self.assertEqual(page.check_btn.cget("border_width"), 1)
+            self.assertNotEqual(ui_common.CARD2[0], ui_common.CARD[0])
 
     def test_nada_se_corta_con_el_glass_liquido(self):
         import test_responsivo as tr

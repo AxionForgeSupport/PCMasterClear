@@ -107,7 +107,7 @@ ICON_PALETTES = {
 # va encima (texto, iconos, texto de los botones) es claro, porque un color oscuro desaparecería.
 # BG solo se ve en los diálogos (que son ventanas opacas); la ventana principal pinta negro puro (= vidrio).
 PALETTES["glass_liquid"] = {
-    "BG": "#0f1626", "SIDEBAR": "#0b111e", "CARD": "#1a2436", "CARD2": "#26334b", "BORDER": "#43567a",
+    "BG": "#0f1626", "SIDEBAR": "#0b111e", "CARD": "#1a2436", "CARD2": "#34466a", "BORDER": "#5a6f96",
     "TEXT": "#ffffff", "MUTED": "#cdd7ea", "ACCENT": "#1a428f", "ACCENT_HOVER": "#21509f",
     "GREEN": "#0a5a40", "GREEN_HOVER": "#0e6a4c", "RED": "#8c2234", "RED_HOVER": "#9c2a3e",
     "YELLOW": "#ffd978", "LOG_BG": "#111a2b", "LOG_TEXT": "#eef3fb", "WARN_BG": "#3a1f2a",
@@ -1089,9 +1089,15 @@ class PageHeader(ctk.CTkFrame):
 ICON_COLOR = {"primary": "white", "green": "on_green", "danger": "white", "ghost": "text"}
 
 
+def _borde_cristal():
+    """v1.0.34: en el Glass líquido, los botones grises llevan un borde de luz para que se distingan de la
+    tarjeta (sobre el vidrio, dos tintes oscuros parecidos se ven casi iguales)."""
+    return {"border_width": 1, "border_color": LIQUID["rim_soft"]} if ACTIVE.get("liquid") else {}
+
+
 def small_button(parent, text, command, width=80, height=24):
     return ctk.CTkButton(parent, text=text, width=width, height=height, font=font(11), fg_color=CARD2,
-                         hover_color=BORDER, text_color=TEXT, command=command)
+                         hover_color=BORDER, text_color=TEXT, command=command, **_borde_cristal())
 
 
 def button(parent, text, command, kind="primary", width=150, height=38, big=False, icon=None):
@@ -1105,7 +1111,7 @@ def button(parent, text, command, kind="primary", width=150, height=38, big=Fals
                          width=width, height=height, corner_radius=10, text_color=colors[2],
                          text_color_disabled=colors[3], font=font(16 if big else 13, "bold"),
                          image=icons.icon(icon, 22 if big else 18, ICON_COLOR[kind]) if icon else None,
-                         compound="left")
+                         compound="left", **(_borde_cristal() if kind == "ghost" else {}))
 
 
 def icon_label(parent, text, icon, size=20, color="text", **kw):

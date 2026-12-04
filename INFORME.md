@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.33: qué hace y cómo se usa
+# PC Master Clear 1.0.34: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,19 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Arreglos del Liquid Glass (v1.0.34)
+
+Con la 1.0.33 instalada se vieron cuatro problemas en el tema Glass. Los cuatro quedaron arreglados. Solo cambió el tema Glass.
+
+1. **Se veía gris y plano con la ventana inactiva.** El fondo de sistema de Windows 11 que usaba la 1.0.33 se vuelve gris sólido en cuanto la ventana pierde el foco. Ahora se usa el acento acrílico de Windows (`SetWindowCompositionAttribute`) con un tinte azul noche al 50 %, que mantiene el desenfoque también con la ventana inactiva. Se probó en esta PC con la ventana activa y sin el foco: se ve igual.
+2. **Cuadritos en las esquinas de la píldora del menú.** El borde de luz eran dos marcos uno dentro del otro, y las esquinas del de adentro asomaban fuera de la curva. Ahora es un solo marco con su borde redondeado (borde de 2 px), más una línea brillante en el lado izquierdo y el reflejo blanco arriba (este último solo con la píldora expandida, porque plegada el tramo recto de arriba mide casi nada).
+3. **Un rectángulo gris detrás de las tarjetas.** Las zonas «transparentes» (el área que se desplaza, las esquinas redondeadas) tomaban el color del fondo cuando se creaban, y en la 1.0.33 la ventana se pintaba de negro (= vidrio) recién después. Ahora el fondo negro se pone antes de armar la ventana, así que todo eso deja ver el vidrio. El corte recto de arriba que queda al desplazar es el borde normal de la zona que se desplaza.
+4. **Botones grises que no se distinguían de la tarjeta.** Los botones grises («Buscar actualizaciones», «Ver política de privacidad», «Ver lista», etc.) tienen ahora un tinte más claro y un borde de luz de 1 px. El texto sigue con buen contraste (lo comprueba la prueba de contraste).
+
+**Decisión tomada:** el acento acrílico tiene una pega conocida en algunas versiones de Windows: al arrastrar o redimensionar la ventana, el movimiento puede ir un poco detrás del ratón. No se pudo comprobar desde aquí (no se puede sentir el arrastre en una prueba automática). Si pasa, se puede volver al fondo de sistema solo mientras la ventana está activa.
+
+**Pruebas nuevas** en `test_liquid_glass.py`: que se usa el acento acrílico y no el fondo de sistema de Windows 11; que el área que se desplaza no pinta un color propio; que la píldora es un solo marco con borde; que los botones grises llevan borde. La que simula un error de Windows ahora lo simula en el acento acrílico.
 
 ## Tema Glass con efecto Liquid Glass (v1.0.33)
 
