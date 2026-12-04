@@ -154,11 +154,13 @@ class App(ctk.CTk):
         de siempre."""
         look = self._nav_look
         for k, b in self.nav.items():
+            # Los menús con colores propios (la barra de cuero de Atardecer) dicen cómo se ve un botón sin elegir
+            idle = getattr(b, "_pcmc_idle", None) or {"hover": CARD2, "text": TEXT, "icon": "text"}
             try:
                 b.configure(fg_color=look["fg"] if k == key else "transparent",
-                            hover_color=look["hover"] if k == key else CARD2,
-                            text_color=look["text"] if k == key else TEXT,
-                            image=icons.icon(b._pcmc_icon, b._pcmc_size, look["icon"] if k == key else "text"))
+                            hover_color=look["hover"] if k == key else idle["hover"],
+                            text_color=look["text"] if k == key else idle["text"],
+                            image=icons.icon(b._pcmc_icon, b._pcmc_size, look["icon"] if k == key else idle["icon"]))
             except tk.TclError:
                 pass
 

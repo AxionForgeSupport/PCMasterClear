@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.35: qué hace y cómo se usa
+# PC Master Clear 1.0.36: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -90,6 +90,23 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## Menú de Atardecer como el video (v1.0.36)
+
+El tema Atardecer ya no tiene la barra de abajo: ahora su menú es como el del video «Menu atardecer» (`A:\Sync\Menu atardecer.mp4`, un «Skeuomorphism Dashboard V2»). Es una barra lateral flotante color cuero, separada del borde y con esquinas redondeadas, con:
+- **Arriba:** el logo en una moneda dorada, «PC Master Clear» en letra con serifa (Georgia) y la versión en versalitas.
+- **Secciones en versalitas:** PRINCIPAL (Limpieza, Disco, Duplicados), PROGRAMAS (Inicio, Apps, Apps de Windows), SISTEMA (Restauración, Historial), AYUDA (Manual de usuario) y AJUSTES (Configuración, Donar). Textos e iconos en crema.
+- **El ítem activo** como una pastilla crema con el texto y el icono en café oscuro.
+- **Burbuja roja con número** en Configuración cuando hay una versión nueva (con el menú plegado es un puntito).
+- **Abajo:** los avisos («100% local…» y, sin permisos, «Sin administrador…»), una tarjeta crema con el espacio usado del disco C: (texto y barra dorada) y «‹ Plegar menú».
+- **Plegada:** solo iconos (el nombre sale al pasar el mouse), la moneda arriba y «›» para expandirla. Empieza expandida, como en el video.
+
+**Decisiones tomadas:**
+- **Solo cambió el menú.** Las pantallas de Atardecer conservan sus colores (fondo café oscuro, acento naranja), porque se pidió el menú del video en el tema Atardecer. El video tiene además el fondo color crema y tarjetas tipo nota adhesiva. Si quieres también eso, sería cambiar los colores de todo el tema. Los otros cuatro temas no cambiaron.
+- **La tarjeta de abajo muestra el disco C:.** En el video es la «cuota» de ventas con su barra de progreso. Aquí el equivalente útil es cuánto está usado el disco C:. Solo se lee el espacio, no cambia nada.
+- **Sin sombras de relieve ni texturas de cuero.** customtkinter no tiene sombras. El relieve se sugiere con colores: cuero oscuro, borde un poco más claro y la pastilla crema del ítem activo.
+
+**Pruebas:** en `test_temas.py`, Atardecer ahora es una barra flotante a la izquierda. Una prueba nueva revisa las secciones, la pastilla crema, la burbuja, la tarjeta y que al plegar y expandir siguen estando todas las pantallas. Se mantiene la prueba de que nada se corta en 1100 × 680.
+
 ## Tuerca de Configuración en la píldora plegada (v1.0.35)
 
 En el tema Glass, con la píldora plegada, el botón redondo de Configuración (abajo del todo) mostraba la tuerca recortada y no se entendía para qué servía. El botón tenía un radio de esquina tan grande (21) que customtkinter lo hacía más ancho que la píldora, y los dientes de la tuerca quedaban cortados a los lados. Ahora tiene radio 16: cabe en la píldora y la tuerca se ve completa. No cambió nada más. La prueba nueva de `test_liquid_glass.py` comprueba que ese botón no es más ancho que la píldora.
@@ -146,7 +163,7 @@ En **Configuración → Tema** hay cinco opciones. Cada una cambia los colores *
 | **Modo claro** | Los de siempre: fondo gris claro y morado | Barra superior con las pantallas como pestañas y el contenido debajo. A la derecha de la barra van «100% local…», Donar (corazón), Configuración y, sin permisos, un aviso con su texto al pasar el mouse. Si las pestañas no caben en una línea, pasan a la siguiente. |
 | **Glass** | Fondo azul pálido (`#e4ecf6`), tarjetas casi blancas (`#fbfdff`), bordes suaves (`#cdd9e8`), acento azul (`#2f7cf6`) | Píldora flotante de cristal, separada del borde, como el video «Glassy SideBar V5». Plegada muestra solo iconos: logo, flecha «>», buscador, una pantalla por icono (el nombre sale al pasar el mouse), avisos, Donar y Configuración abajo como «avatar», con un puntito rojo si hay una versión nueva. Con «>» se expande a un panel con logo, nombre y versión, el buscador «Buscar pantallas» (filtra mientras escribes), las pantallas por sección (PRINCIPAL, PROGRAMAS, SISTEMA, AYUDA) y abajo los avisos, Donar y Configuración. El ítem activo queda con un fondo blanco «escarchado» y el texto en azul. Con «<» se pliega. |
 | **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Riel fijo a la izquierda de solo iconos, sin texto. El nombre de cada pantalla, y el texto de cada aviso, salen al pasar el mouse. |
-| **Atardecer** | Cálidos: fondo marrón oscuro `#1f1612`, tarjetas `#2f221b`, acento naranja `#e8803f`, verde suave | Barra inferior con las pantallas como pestañas: el menú abajo y el contenido arriba. A la derecha, igual que en Claro. |
+| **Atardecer** | Cálidos: fondo marrón oscuro `#1f1612`, tarjetas `#2f221b`, acento naranja `#e8803f`, verde suave | Barra lateral de cuero flotante, como el video «Menu atardecer» (ver la sección de la v1.0.36). Hasta la 1.0.35 era una barra inferior con pestañas. |
 
 **Cómo funciona:** los colores de la app están en `src/pcmc/ui_common.py`. Ahora son pares que se pueden cambiar en el sitio, y `apply_palette(tema)` carga los de cada tema, también los de los iconos. Glass y Claro van sobre el modo claro de customtkinter; Oscuro, Medianoche y Atardecer sobre el oscuro. Al cambiar de tema se rearma la ventana entera, igual que al cambiar de idioma, así que todas las pantallas, el menú, el Manual y los diálogos toman los colores nuevos. Se pasaron a la paleta los colores que estaban escritos a mano en algunas pantallas: la línea del pie, el interruptor de Configuración, los botones deshabilitados y el borde de las casillas. Las navegaciones están en `src/pcmc/ui_nav.py`.
 

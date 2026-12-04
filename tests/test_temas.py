@@ -167,9 +167,10 @@ class TestNavegaciones(unittest.TestCase):
                 elif tema == "light":  # barra superior
                     self.assertEqual(int(info["row"]), 0)
                     self.assertEqual(int(info["columnspan"]), 2)
-                elif tema == "atardecer":  # barra inferior
-                    self.assertEqual(int(info["row"]), 2)
-                    self.assertEqual(int(info["columnspan"]), 2)
+                elif tema == "atardecer":  # v1.0.36: barra de cuero flotante a la izquierda (video «Menu atardecer»)
+                    self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
+                    self.assertIsNotNone(app.folio)
+                    self.assertGreater(int(str(info["padx"]).strip("()").replace(",", " ").split()[0]), 0)
                 elif tema == "medianoche":  # riel de solo iconos, con su nombre al pasar el mouse
                     self.assertEqual(app.side.cget("width"), 72)
                     for k in PANTALLAS:
@@ -207,6 +208,49 @@ class TestNavegaciones(unittest.TestCase):
         app.update()
         self.assertFalse(g.expanded)
         self.assertEqual(set(app.nav), PANTALLAS)
+
+    def test_barra_de_cuero_de_atardecer(self):
+        """v1.0.36: como el video «Menu atardecer»: moneda con el logo, secciones en versalitas, ítem activo como
+        pastilla crema, burbuja roja en Configuración si hay versión nueva, tarjeta del disco y «Plegar menú»."""
+        from pcmc import ui_nav
+        app = self._abrir("atardecer")
+        f = app.folio
+        self.assertTrue(f.expanded, "empieza expandida, como en el video")
+        self.assertEqual(f.bar.cget("fg_color"), ui_nav.FOLIO["leather"])
+        textos = []
+
+        def walk(w):
+            for ch in w.winfo_children():
+                try:
+                    textos.append(str(ch.cget("text")))
+                except Exception:  # noqa: BLE001
+                    pass
+                walk(ch)
+        walk(f)
+        for seccion in ("P R I N C I P A L", "P R O G R A M A S", "S I S T E M A", "A Y U D A", "A J U S T E S"):
+            self.assertIn(seccion, textos)
+        self.assertTrue(any("Plegar menú" in t for t in textos))
+        self.assertIsNotNone(getattr(f, "card", None), "tarjeta crema del disco C:")
+        app.show("disk")
+        self.assertEqual(app.nav["disk"].cget("fg_color"), ui_nav.FOLIO["active"], "pastilla crema")
+        self.assertEqual(app.nav["clean"].cget("text_color"), ui_nav.FOLIO["text"])
+        app.update_info = SimpleNamespace(version="9.9.9")
+        app._show_update_button()
+        self.assertIsNotNone(getattr(app.nav["settings"], "_pcmc_badge", None), "burbuja roja")
+        app._hide_update_button()
+        self.assertIsNone(getattr(app.nav["settings"], "_pcmc_badge", None))
+        f.fold.invoke()  # «Plegar menú»
+        app.update()
+        self.assertFalse(f.expanded)
+        self.assertEqual(f.bar.cget("width"), f.W_COLLAPSED)
+        for k in PANTALLAS:
+            self.assertEqual(app.nav[k].cget("text"), "", k)
+            self.assertTrue(getattr(app.nav[k], "_pcmc_tip", None), k)
+        self._comprobar_completa(app, "atardecer plegada")
+        f.fold.invoke()
+        app.update()
+        self.assertTrue(f.expanded)
+        self._comprobar_completa(app, "atardecer expandida")
 
     def test_buscador_del_menu_glass(self):
         app = self._abrir("glass")

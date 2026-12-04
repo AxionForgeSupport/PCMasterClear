@@ -602,9 +602,230 @@ def build_glass(app, pages, settings):
     _content(app)
 
 
+# ------------------------------------------------------------ Atardecer: barra de cuero (v1.0.36)
+# Como el video «Menu atardecer» (Skeuomorphism Dashboard V2): barra lateral flotante color cuero, logo en una
+# moneda dorada, secciones en versalitas, el ítem activo como una pastilla crema en relieve, burbujas rojas con
+# número, una tarjeta crema abajo con barra de progreso (aquí: el espacio usado del disco C:) y «Plegar menú».
+# Son colores propios del menú: el resto de Atardecer (pantallas, diálogos) no cambia.
+FOLIO = {
+    "leather": "#4b2e22", "edge": "#6b4636", "text": "#efe1cf", "muted": "#b9977f", "hover": "#5d3b2d",
+    "active": "#f1e6d4", "active_hover": "#f7eee1", "ink": "#3a2418", "coin": "#c99a3b", "coin_edge": "#efd38f",
+    "card": "#f1e6d4", "card_muted": "#7d5f4b", "bar": "#c99a3b", "bar_bg": "#d8c7ad", "badge": "#b5383a",
+}
+LOOK_FOLIO = {"fg": FOLIO["active"], "hover": FOLIO["active_hover"], "text": FOLIO["ink"],
+              "icon": (FOLIO["ink"], FOLIO["ink"])}
+FOLIO_ICON = (FOLIO["text"], FOLIO["text"])  # iconos crema sobre el cuero
+FOLIO_SECTIONS = GLASS_SECTIONS + [("AJUSTES", ["settings"])]
+
+
+def _folio_small_caps(parent, text):
+    return ctk.CTkLabel(parent, text=" ".join(_(text)), font=font(9, "bold"), text_color=FOLIO["muted"],
+                        anchor="w", height=20)
+
+
+def _disk_usage():
+    """(usado, total) en bytes del disco C:, o None si no se puede leer (la tarjeta de abajo)."""
+    try:
+        import shutil
+        u = shutil.disk_usage("C:\\")
+        return u.used, u.total
+    except (OSError, ValueError):
+        return None
+
+
+class FolioNav(ctk.CTkFrame):
+    W_EXPANDED = 216  # + 14 de margen = 230, igual que la barra lateral de Oscuro
+    W_COLLAPSED = 70
+
+    def __init__(self, app, pages, settings):
+        super().__init__(app, fg_color="transparent", corner_radius=0)
+        self.app, self.pages, self.settings = app, pages, settings
+        self.bar = None
+        self.build()
+
+    @property
+    def expanded(self):
+        return bool(getattr(self.app, "_folio_expanded", True))  # como en el video, empieza expandida
+
+    def toggle(self):
+        self.app._folio_expanded = not self.expanded
+        self.build()
+        self.app._restyle_nav(self.app.current)
+
+    def _item(self, parent, key, icon, label, command=None):
+        app, exp = self.app, self.expanded
+        b = ctk.CTkButton(parent, text=("  " + _(label)) if exp else "", anchor="w" if exp else "center",
+                          height=36, width=20 if exp else 44, corner_radius=12, font=font(13, "bold"),
+                          fg_color="transparent", hover_color=FOLIO["hover"], text_color=FOLIO["text"],
+                          image=icons.icon(icon, 18, FOLIO_ICON), compound="left",
+                          command=command or (lambda k=key: app.show(k)))
+        b._pcmc_icon, b._pcmc_size, b._pcmc_label = icon, 18, label
+        b._pcmc_idle = {"hover": FOLIO["hover"], "text": FOLIO["text"], "icon": FOLIO_ICON}
+        if not exp:
+            Tip(b, _(label))
+        return b
+
+    def _badge(self, widget, number):
+        """Burbuja roja con número (como «3» en Inbox del video): en Configuración, cuando hay versión nueva."""
+        old = getattr(widget, "_pcmc_badge", None)
+        if old is not None:
+            old.destroy()
+            widget._pcmc_badge = None
+        if not number:
+            return
+        if self.expanded:
+            b = ctk.CTkLabel(widget, text=str(number), width=18, height=18, corner_radius=9,
+                             fg_color=FOLIO["badge"], text_color="#ffffff", font=font(10, "bold"))
+            b.place(relx=1.0, x=-10, rely=0.5, anchor="e")
+        else:  # plegada: un puntito en la esquina, para no tapar el icono
+            b = ctk.CTkFrame(widget, width=9, height=9, corner_radius=5, fg_color=FOLIO["badge"])
+            b.place(relx=1.0, x=-3, y=3, anchor="ne")
+        widget._pcmc_badge = b
+
+    def build(self):
+        app = self.app
+        if self.bar is not None and self.bar.winfo_exists():
+            self.bar.destroy()
+        app.nav, app.notices, app.update_btn = {}, [], None
+        exp = self.expanded
+        bar = self.bar = ctk.CTkFrame(self, fg_color=FOLIO["leather"], corner_radius=22, border_width=1,
+                                      border_color=FOLIO["edge"], width=self.W_EXPANDED if exp else self.W_COLLAPSED)
+        bar.pack(fill="y", expand=True)
+        bar.pack_propagate(False)
+
+        # Cabecera: moneda dorada con el logo, nombre en letra con serifa y versión en versalitas
+        head = ctk.CTkFrame(bar, fg_color="transparent")
+        head.pack(fill="x", padx=14, pady=(16, 8))
+        # Moneda: un círculo (marco redondo) con el logo encima. Una etiqueta con esquinas tan redondas recortaba
+        # el logo y se estiraba en óvalo.
+        coin = ctk.CTkFrame(head, width=38, height=38, corner_radius=19, fg_color=FOLIO["coin"], border_width=1,
+                            border_color=FOLIO["coin_edge"])
+        coin.pack_propagate(False)
+        ctk.CTkLabel(coin, text="", fg_color="transparent", width=22, height=22,
+                     image=icons.icon("sparkles", 20, (FOLIO["ink"], FOLIO["ink"]))).place(relx=0.5, rely=0.5,
+                                                                                        anchor="center")
+        app.version_label = coin
+        if exp:
+            coin.pack(side="left")
+            names = ctk.CTkFrame(head, fg_color="transparent")
+            names.pack(side="left", padx=(10, 0))
+            ctk.CTkLabel(names, text="PC Master Clear", font=ctk.CTkFont(family="Georgia", size=13, weight="bold"),
+                         text_color=FOLIO["text"], height=20).pack(anchor="w")
+            ctk.CTkLabel(names, text=" ".join(_("versión {v}", v=APP_VERSION).upper()), font=font(8, "bold"),
+                         text_color=FOLIO["muted"], height=12).pack(anchor="w")
+        else:
+            coin.pack()
+            Tip(coin, "PC Master Clear · " + _("versión {v}", v=APP_VERSION))
+
+        # Abajo (siempre visible): plegar, tarjeta crema del disco, avisos
+        foot = ctk.CTkFrame(bar, fg_color="transparent")
+        foot.pack(side="bottom", fill="x", padx=10, pady=(4, 10))
+        fold = ctk.CTkButton(foot, text=("‹   " + _("Plegar menú")) if exp else "›", anchor="w" if exp else "center",
+                             height=28, width=20, fg_color="transparent", hover_color=FOLIO["hover"],
+                             text_color=FOLIO["muted"], font=font(12), command=self.toggle)
+        fold.pack(side="bottom", fill="x" if exp else None)
+        if not exp:
+            Tip(fold, _("Expandir menú"))
+        self.fold = fold
+        self._card(foot, exp)
+        if exp:
+            local = ctk.CTkLabel(foot, text=_(LOCAL_TEXT), font=font(10), text_color=FOLIO["muted"],
+                                 justify="center")
+            local.pack(side="bottom", pady=(4, 2))
+            app.notices.append((local, _(LOCAL_TEXT)))
+            if not app.admin:
+                warn = ctk.CTkLabel(foot, text=_(ADMIN_TEXT), image=icons.icon("warning", 16, "warn"),
+                                    compound="left", font=font(10, "bold"), text_color=YELLOW, justify="left")
+                warn.pack(side="bottom", pady=2)
+                app.notices.append((warn, _(ADMIN_TEXT)))
+        else:
+            _notice_icon(app, foot, "shield", FOLIO_ICON, LOCAL_TEXT).pack(side="bottom")
+            if not app.admin:
+                _notice_icon(app, foot, "warning", "warn", ADMIN_TEXT).pack(side="bottom")
+
+        # Pantallas por sección (con desplazamiento si no caben), Configuración y Donar en «Ajustes»
+        box = self.box = ScrollNav(bar, bg=FOLIO["leather"])
+        box.pack(side="top", fill="both", expand=True, padx=(8, 4), pady=2)
+        app.navbox = box
+        names = {k: (i, l) for k, i, l, _c in self.pages + [self.settings]}
+        for title, keys in FOLIO_SECTIONS:
+            if exp:
+                _folio_small_caps(box.inner, title).pack(fill="x", padx=12, pady=(10, 2))
+            else:
+                ctk.CTkFrame(box.inner, height=1, width=30, fg_color=FOLIO["edge"]).pack(pady=(8, 4))
+            for k in keys:
+                i, l = names[k]
+                b = self._item(box.inner, k, i, l)
+                b.pack(fill="x" if exp else None, padx=4, pady=1)
+                box.add_wheel(b)
+                app.nav[k] = b
+        app.donate_btn = self._item(box.inner, "donate", "heart", DONATE_TEXT, command=lambda: _donate(app))
+        app.donate_btn.pack(fill="x" if exp else None, padx=4, pady=1)
+        box.add_wheel(app.donate_btn)
+        self._badge(app.nav[self.settings[0]], 1 if app.update_info else 0)
+
+        def place_update():
+            if self.expanded:
+                b = button(box.inner, app.update_text(), app.start_update, "green", width=180, height=34,
+                           icon="refresh")
+                b.pack(after=app.nav["manual"], fill="x", padx=6, pady=(6, 3))
+            else:
+                b = button(box.inner, "", app.start_update, "green", width=42, height=42, icon="refresh")
+                b._pcmc_compact = True
+                Tip(b, app.update_text())
+                b.pack(after=app.nav["manual"], pady=(6, 3))
+            box.add_wheel(b)
+            self._badge(app.nav[self.settings[0]], 1)
+            return b
+        app._place_update = place_update
+        app._nav_dots = lambda on: self._badge(app.nav.get(self.settings[0]), 1 if on else 0)
+        if app.update_info:
+            app._show_update_button()
+
+    def _card(self, foot, exp):
+        """Tarjeta crema de abajo (la del «Q4 quota» del video): cuánto está usado el disco C:."""
+        uso = _disk_usage()
+        if uso is None:
+            return
+        used, total = uso
+        pct = used / total if total else 0
+        if not exp:
+            ic = ctk.CTkLabel(foot, text="", image=icons.icon("disk", 18, FOLIO_ICON), width=36, height=30)
+            Tip(ic, _("Disco C: {p} % usado", p=int(round(pct * 100))))
+            ic.pack(side="bottom", pady=(2, 4))
+            return
+        card = ctk.CTkFrame(foot, fg_color=FOLIO["card"], corner_radius=14, border_width=1,
+                            border_color="#fff8ec")
+        card.pack(side="bottom", fill="x", pady=(6, 6))
+        ctk.CTkLabel(card, text=" ".join(_("Disco C: {p} % usado", p=int(round(pct * 100))).upper()),
+                     font=font(8, "bold"), text_color=FOLIO["card_muted"], anchor="w", height=14).pack(
+            fill="x", padx=12, pady=(8, 0))
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=12)
+        ctk.CTkLabel(row, text="", image=icons.icon("disk", 18, (FOLIO["ink"], FOLIO["ink"])), width=22).pack(
+            side="left")
+        from .util import fmt_size
+        ctk.CTkLabel(row, text=" " + _("{u} de {t}", u=fmt_size(used), t=fmt_size(total)),
+                     font=ctk.CTkFont(family="Georgia", size=13, weight="bold"), text_color=FOLIO["ink"],
+                     height=22).pack(side="left")
+        prog = ctk.CTkProgressBar(card, height=6, corner_radius=3, fg_color=FOLIO["bar_bg"],
+                                  progress_color=FOLIO["bar"])
+        prog.set(pct)
+        prog.pack(fill="x", padx=12, pady=(4, 10))
+        self.card = card
+
+
+def build_folio(app, pages, settings):
+    nav = FolioNav(app, pages, settings)
+    nav.grid(row=1, column=0, sticky="ns", padx=(14, 0), pady=14)
+    app.side = nav
+    app.folio = nav
+    _content(app)
+
+
 BUILDERS = {"dark": build_lateral, "light": lambda a, p, s: build_bar(a, p, s, "top"), "glass": build_glass,
-            "medianoche": build_rail, "atardecer": lambda a, p, s: build_bar(a, p, s, "bottom")}
-LOOKS = {"glass": LOOK_GLASS}
+            "medianoche": build_rail, "atardecer": build_folio}  # v1.0.36: Atardecer con la barra de cuero
+LOOKS = {"glass": LOOK_GLASS, "atardecer": LOOK_FOLIO}
 
 
 def build(app, theme, pages, settings):
@@ -613,6 +834,7 @@ def build(app, theme, pages, settings):
     app.nav, app.notices = {}, []
     app.navbox = None
     app.glass = None
+    app.folio = None
     app._nav_dots = lambda on: None
     app._nav_look = LOOK_GLASS_LIQUID if (theme == "glass" and ACTIVE.get("liquid")) else LOOKS.get(theme, LOOK_DEFAULT)
     BUILDERS.get(theme, build_lateral)(app, pages, settings)
