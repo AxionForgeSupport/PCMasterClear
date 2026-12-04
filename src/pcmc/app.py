@@ -2,18 +2,17 @@
 import os
 import sys
 import tkinter as tk
-import webbrowser
 
 import customtkinter as ctk
 
-from . import ayudante, i18n, icons, instancia, updates
+from . import ayudante, i18n, icons, instancia, ui_nav, updates
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Coalescer, Worker, button, c, font,
+from .ui_common import (ACCENT, BG, BORDER, CARD2, MUTED, TEXT, YELLOW, Worker, apply_palette, button, c, font,
                         info, setup_styles, solo_eventos_propios)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
-from .ui_settings import DONATE_URL, SettingsPage
+from .ui_settings import DONATE_URL, SettingsPage  # noqa: F401  (DONATE_URL: lo usan las pruebas)
 from .ui_winapps import WinAppsPage
 from .util import APP_NAME, APP_VERSION, is_admin, relaunch_as_admin, resource_path
 
@@ -32,55 +31,8 @@ PAGES = [
 SETTINGS = ("settings", "settings", "Configuración", SettingsPage)
 
 
-class _SideNav(ctk.CTkFrame):
-    """Zona del menú lateral con desplazamiento. La barra solo aparece cuando el menú no cabe."""
-
-    def __init__(self, parent):
-        super().__init__(parent, fg_color=SIDEBAR, corner_radius=0)
-        self.canvas = tk.Canvas(self, background=c(SIDEBAR), highlightthickness=0, bd=0, yscrollincrement=20)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = ctk.CTkFrame(self.canvas, fg_color=SIDEBAR, corner_radius=0)
-        self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
-        self.sb = ctk.CTkScrollbar(self, orientation="vertical", command=self.canvas.yview, button_color=BORDER)
-        self.canvas.configure(yscrollcommand=self.sb.set)
-        self._shown = False
-        self._last = None  # último (ancho, alto, alto del menú) aplicado
-        # Al arrastrar el borde, un solo ajuste cuando la ventana se queda quieta (ver Coalescer)
-        self._sync_soon = Coalescer(self, self._sync)
-        self.canvas.bind("<Configure>", self._sync_soon)
-        self.inner.bind("<Configure>", self._sync_soon)
-        self.add_wheel(self.canvas)
-        self.add_wheel(self.inner)
-
-    def add_wheel(self, widget):
-        """La ruedita del ratón desplaza el menú aunque el puntero esté sobre un botón."""
-        for target in (widget, getattr(widget, "_canvas", None)):
-            if target is not None:
-                tk.Misc.bind(target, "<MouseWheel>", self._wheel, "+")
-
-    def _wheel(self, e):
-        if self._shown:
-            self.canvas.yview_scroll(-int(e.delta / 120) * 2, "units")
-        return "break"
-
-    def _sync(self, _e=None):
-        cw, ch = self.canvas.winfo_width(), self.canvas.winfo_height()
-        if cw <= 1 or ch <= 1:
-            return
-        need = self.inner.winfo_reqheight()
-        if self._last == (cw, ch, need):  # nada cambió desde el último ajuste
-            return
-        self._last = (cw, ch, need)
-        self.canvas.itemconfigure(self._win, width=cw)
-        self.canvas.configure(scrollregion=(0, 0, cw, max(need, ch)))
-        overflow = need > ch
-        if overflow and not self._shown:
-            self.sb.pack(side="right", fill="y", before=self.canvas)
-            self._shown = True
-        elif not overflow and self._shown:
-            self.sb.pack_forget()
-            self.canvas.yview_moveto(0)
-            self._shown = False
+# La zona del menú con desplazamiento vive en ui_nav (v1.0.32: la usan varias navegaciones)
+_SideNav = ui_nav.ScrollNav
 
 
 def _set_icon(win):
@@ -91,7 +43,9 @@ def _set_icon(win):
 
 
 def apply_appearance():
-    ctk.set_appearance_mode("light" if i18n.THEME == "light" else "dark")
+    """Carga los colores del tema guardado y el modo de customtkinter que le corresponde (v1.0.32: cinco temas;
+    Claro y Glass van sobre el modo claro, Oscuro, Medianoche y Atardecer sobre el oscuro)."""
+    ctk.set_appearance_mode(apply_palette(i18n.THEME))
 
 
 class App(ctk.CTk):
@@ -126,77 +80,32 @@ class App(ctk.CTk):
     # ------------------------------------------------------------ armado
     def _build(self):
         self.title(f"{APP_NAME} {APP_VERSION}" + ("" if self.admin else "  " + _("(sin permisos de administrador)")))
-        side = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=0, width=230)
-        side.grid(row=0, column=0, sticky="ns")
-        side.grid_propagate(False)
-        side.pack_propagate(False)
-        self.side = side
-        ctk.CTkLabel(side, text="", image=icons.icon("sparkles", 40, "accent")).pack(pady=(10, 2))
-        ctk.CTkLabel(side, text="PC Master Clear", font=font(19, "bold"), text_color=TEXT).pack()
-        self.version_label = ctk.CTkLabel(side, text=_("versión {v}", v=APP_VERSION), font=font(11), text_color=MUTED)
-        self.version_label.pack(pady=(0, 6))
         self.update_btn = None  # «Actualizar a la X.Y.Z»: solo existe si hay una versión más nueva
-
-        # Abajo del todo (siempre visible): Configuración, Donar y los avisos. Se empaqueta antes que el menú
-        # para que, con la ventana chica, lo que se achica sea el menú (que tiene barra de desplazamiento).
-        foot = ctk.CTkFrame(side, fg_color=SIDEBAR, corner_radius=0)
-        foot.pack(side="bottom", fill="x")
-        key, icon, label, _cls = SETTINGS
-        self.nav = {}
-        self.nav[key] = self._nav_button(foot, key, icon, label)
-        self.nav[key].pack(side="bottom", fill="x", padx=12, pady=(3, 14))
-        # Donar: no es una pantalla (no va en self.nav), solo abre el enlace en el navegador
-        self.donate_btn = self._nav_button(foot, "donate", "heart", "Donar para el cafecito")
-        self.donate_btn.configure(command=lambda: webbrowser.open(DONATE_URL))
-        self.donate_btn.pack(side="bottom", fill="x", padx=12, pady=(4, 3))
-        ctk.CTkFrame(foot, height=2, fg_color=("#c3c7d6", "#363a4b")).pack(side="bottom", fill="x", padx=16,
-                                                                           pady=(6, 4))
-        ctk.CTkLabel(foot, text=_("100% local · sin anuncios\nsin telemetría"),
-                     font=font(11), text_color=MUTED, justify="center").pack(side="bottom", pady=(8, 2))
-        if not self.admin:
-            ctk.CTkLabel(foot, text=_("Sin administrador:\nsolo puedes ver, no limpiar"),
-                         image=icons.icon("warning", 18, "warn"), compound="top",
-                         font=font(11, "bold"), text_color=YELLOW, justify="center").pack(side="bottom", pady=4)
-
-        # Menú: ocupa lo que queda; si la ventana es bajita, se desplaza (sin dejar nada cortado)
-        navbox = self.navbox = _SideNav(side)
-        navbox.pack(side="top", fill="both", expand=True)
-        for key, icon, label, _cls in PAGES:
-            self.nav[key] = self._nav_button(navbox.inner, key, icon, label)
-            self.nav[key].pack(fill="x", padx=12, pady=3)
-            navbox.add_wheel(self.nav[key])
-
-        self.content = ctk.CTkFrame(self, fg_color="transparent")
-        self.content.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
+        # v1.0.32: cada tema tiene su navegación (ver ui_nav). Todas tienen las 10 pantallas, el Manual y el pie.
+        ui_nav.build(self, i18n.THEME, PAGES, SETTINGS)
         self.pages = {}
         self.current = None
-        if self.update_info:  # al cambiar de idioma se rearma todo: el aviso vuelve a aparecer
+        if self.update_info:  # al cambiar de idioma o de tema se rearma todo: el aviso vuelve a aparecer
             self._show_update_button()
 
-    def _nav_button(self, parent, key, icon, label):
-        b = ctk.CTkButton(parent, text="  " + _(label), anchor="w", height=42, corner_radius=10,
-                          font=font(14), fg_color="transparent", hover_color=CARD2, text_color=TEXT,
-                          image=icons.icon(icon, 20, "text"), compound="left", command=lambda k=key: self.show(k))
-        b._pcmc_icon = icon
-        return b
-
     def rebuild(self, page="clean"):
-        """Vuelve a armar toda la ventana (al cambiar de idioma)."""
-        for w in (self.side, self.content):
+        """Vuelve a armar toda la ventana (al cambiar de idioma o de tema)."""
+        for w in (self.side, getattr(getattr(self, "side", None), "_pcmc_line", None), self.content):
             if w is not None:
-                w.destroy()
+                try:
+                    w.destroy()
+                except tk.TclError:
+                    pass
         self._build()
         self.show(page)
 
     def apply_theme(self):
-        """Cambia entre modo claro y oscuro al instante."""
+        """Cambia de tema al instante: colores y navegación (v1.0.32). Se rearma la ventana entera, igual que al
+        cambiar de idioma, para que todas las pantallas y el menú usen los colores del tema nuevo."""
         apply_appearance()
+        self.configure(fg_color=BG)
         setup_styles(self)
-        self.navbox.canvas.configure(background=c(SIDEBAR))
-        for p in self.pages.values():
-            if hasattr(p, "theme_changed"):
-                p.theme_changed()
-        self.show(self.current or "clean")
+        self.rebuild(self.current or "clean")
 
     # ------------------------------------------------------------ navegación
     def page(self, key):
@@ -211,15 +120,23 @@ class App(ctk.CTk):
         p = self.page(key)
         p.pack(fill="both", expand=True)
         self.current = key
-        for k, b in self.nav.items():
-            # Seleccionado: al pasar el puntero solo se oscurece un poco el morado (antes se volvía gris y
-            # el texto blanco casi desaparecía). No seleccionados: el resaltado gris de siempre.
-            b.configure(fg_color=ACCENT if k == key else "transparent",
-                        hover_color=ACCENT_HOVER if k == key else CARD2,
-                        text_color="#ffffff" if k == key else TEXT,
-                        image=icons.icon(b._pcmc_icon, 20, "white" if k == key else "text"))
+        self._restyle_nav(key)
         if hasattr(p, "on_show"):
             p.on_show()
+
+    def _restyle_nav(self, key):
+        """Marca el botón de la pantalla activa. Seleccionado: el color de acento (en Glass, un fondo «escarchado»
+        con el icono y el texto en azul); al pasar el puntero solo se oscurece un poco. Los demás: el resaltado
+        de siempre."""
+        look = self._nav_look
+        for k, b in self.nav.items():
+            try:
+                b.configure(fg_color=look["fg"] if k == key else "transparent",
+                            hover_color=look["hover"] if k == key else CARD2,
+                            text_color=look["text"] if k == key else TEXT,
+                            image=icons.icon(b._pcmc_icon, b._pcmc_size, look["icon"] if k == key else "text"))
+            except tk.TclError:
+                pass
 
     def refresh_history(self):
         if "history" in self.pages:
@@ -262,18 +179,28 @@ class App(ctk.CTk):
     def _show_update_button(self):
         try:
             if self.update_btn is not None and self.update_btn.winfo_exists():
-                self.update_btn.configure(text=self.update_text(),
-                                          state="disabled" if self.update_busy else "normal")
+                self._update_btn_text(self.update_text())
+                self.update_btn.configure(state="disabled" if self.update_busy else "normal")
                 return
         except tk.TclError:
             pass
-        # v1.0.26: último elemento del menú, debajo de «Manual de usuario» (se desplaza junto con el menú)
-        self.update_btn = button(self.navbox.inner, self.update_text(), self.start_update, "green", width=200,
-                                 height=34, icon="refresh")
-        self.update_btn.pack(after=self.nav["manual"], fill="x", padx=12, pady=(6, 3))
-        self.navbox.add_wheel(self.update_btn)
+        # v1.0.26: en la barra lateral, último elemento del menú, debajo de «Manual de usuario».
+        # v1.0.32: cada navegación lo pone en su sitio (en las de solo iconos es un icono verde con su nombre).
+        self.update_btn = self._place_update()
         if self.update_busy:
             self.update_btn.configure(state="disabled")
+
+    def _update_btn_text(self, text):
+        """Texto del botón de actualizar (en los de solo icono va en el nombre que sale al pasar el mouse)."""
+        b = self.update_btn
+        if b is None:
+            return
+        if getattr(b, "_pcmc_compact", False):
+            tip = getattr(b, "_pcmc_tip", None)
+            if tip is not None:
+                tip.set_text(text)
+        else:
+            b.configure(text=text)
 
     def _hide_update_button(self):
         try:
@@ -282,6 +209,7 @@ class App(ctk.CTk):
         except tk.TclError:
             pass
         self.update_btn = None
+        self._nav_dots(False)
 
     def _settings_refresh(self):
         p = self.pages.get("settings")
@@ -296,7 +224,7 @@ class App(ctk.CTk):
         if self.update_info:
             self._show_update_button()
             if text and self.update_btn is not None:
-                self.update_btn.configure(text=text)
+                self._update_btn_text(text)
         self._settings_refresh()
         p = self.pages.get("settings")
         if text and p is not None and getattr(p, "update_btn", None) is not None:

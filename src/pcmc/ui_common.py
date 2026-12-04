@@ -10,32 +10,120 @@ import customtkinter as ctk
 from . import icons
 from .i18n import _
 
-# Cada color es (modo claro, modo oscuro). customtkinter elige solo según el tema activo.
-BG = ("#f3f4f8", "#121318")
-SIDEBAR = ("#e8eaf1", "#181a21")
-CARD = ("#ffffff", "#1e2029")
-CARD2 = ("#e6e8f0", "#252834")
-BORDER = ("#d3d6e2", "#2e3140")
-TEXT = ("#1b1d26", "#e8e9f0")
-MUTED = ("#5b6075", "#9a9db0")
-ACCENT = ("#6246ea", "#7c5cff")
-ACCENT_HOVER = ("#5135d6", "#6a4ae6")
-GREEN = ("#0f9f6e", "#2fd39b")
-GREEN_HOVER = ("#0c875d", "#25b483")
-RED = ("#d93650", "#ff5c72")
-RED_HOVER = ("#bd2a43", "#e04a5f")
-YELLOW = ("#a86b00", "#ffc857")
-LOG_BG = ("#f7f8fb", "#15161c")
-LOG_TEXT = ("#2b2f3d", "#c9cbd8")
-WARN_BG = ("#fde8eb", "#2a1d22")
-WARN_TEXT = ("#a0233a", "#ffb3bd")
-SAFE_BG = ("#e4f6ee", "#1f2a26")
+# Cada color es [modo claro, modo oscuro]. customtkinter elige solo según el modo activo.
+# v1.0.32: son LISTAS (no tuplas) para que apply_palette() cambie su contenido en el sitio: así todas las
+# pantallas, que importaron estos nombres, usan los colores del tema elegido al volver a armarse.
+BG = ["#f3f4f8", "#121318"]
+SIDEBAR = ["#e8eaf1", "#181a21"]
+CARD = ["#ffffff", "#1e2029"]
+CARD2 = ["#e6e8f0", "#252834"]
+BORDER = ["#d3d6e2", "#2e3140"]
+TEXT = ["#1b1d26", "#e8e9f0"]
+MUTED = ["#5b6075", "#9a9db0"]
+ACCENT = ["#6246ea", "#7c5cff"]
+ACCENT_HOVER = ["#5135d6", "#6a4ae6"]
+GREEN = ["#0f9f6e", "#2fd39b"]
+GREEN_HOVER = ["#0c875d", "#25b483"]
+RED = ["#d93650", "#ff5c72"]
+RED_HOVER = ["#bd2a43", "#e04a5f"]
+YELLOW = ["#a86b00", "#ffc857"]
+LOG_BG = ["#f7f8fb", "#15161c"]
+LOG_TEXT = ["#2b2f3d", "#c9cbd8"]
+WARN_BG = ["#fde8eb", "#2a1d22"]
+WARN_TEXT = ["#a0233a", "#ffb3bd"]
+SAFE_BG = ["#e4f6ee", "#1f2a26"]
 # Pestañas y selectores: el morado de la app en versión suave (menos saturado, más calmado).
 # Claro: lavanda pálida con texto oscuro. Oscuro: morado apagado con texto claro.
-TAB_SELECTED = ("#d3c8f6", "#4b4278")
-TAB_SELECTED_HOVER = ("#c8bcf1", "#564c88")
+TAB_SELECTED = ["#d3c8f6", "#4b4278"]
+TAB_SELECTED_HOVER = ["#c8bcf1", "#564c88"]
+# Línea divisoria entre filas (listas de Apps y Apps de Windows): apenas distinta del fondo de la tarjeta.
+ROW_LINE = ["#e4e6ee", "#2f3342"]
+# v1.0.32: colores que antes estaban escritos a mano en cada pantalla (ahora siguen el tema)
+SEPARATOR = ["#c3c7d6", "#363a4b"]        # línea del pie del menú
+NAV_ACTIVE = ["#ffffff", "#ffffff"]       # fondo «escarchado» del ítem activo (menú Glass)
+PRIMARY_DISABLED = ["#ddd6ff", "#3b2f7a"]  # texto de botones deshabilitados
+GREEN_DISABLED = ["#c9f0e1", "#1d6b52"]
+DANGER_DISABLED = ["#fbd3da", "#7a2c38"]
+ON_GREEN = ["#ffffff", "#0d0e12"]         # texto sobre verde
+CHECK_BORDER = ["#8a90a6", "#8b90a8"]     # borde de las casillas de las tablas
 
 FONT = "Segoe UI"
+
+# ------------------------------------------------------------ temas (v1.0.32)
+THEMES = ("dark", "light", "glass", "medianoche", "atardecer")
+# Modo de customtkinter sobre el que va cada tema (para los colores que no son nuestros)
+THEME_MODE = {"dark": "dark", "light": "light", "glass": "light", "medianoche": "dark", "atardecer": "dark"}
+_NOMBRES = ["BG", "SIDEBAR", "CARD", "CARD2", "BORDER", "TEXT", "MUTED", "ACCENT", "ACCENT_HOVER", "GREEN",
+            "GREEN_HOVER", "RED", "RED_HOVER", "YELLOW", "LOG_BG", "LOG_TEXT", "WARN_BG", "WARN_TEXT", "SAFE_BG",
+            "TAB_SELECTED", "TAB_SELECTED_HOVER", "ROW_LINE", "SEPARATOR", "NAV_ACTIVE", "PRIMARY_DISABLED",
+            "GREEN_DISABLED", "DANGER_DISABLED", "ON_GREEN", "CHECK_BORDER"]
+# Oscuro y Claro: los colores de siempre (los pares de arriba). Los otros tres: un color por nombre.
+PALETTES = {
+    # Glass: fondos pálidos azulados, tarjetas casi blancas («translúcidas»), bordes suaves, acentos azules
+    "glass": {
+        "BG": "#e4ecf6", "SIDEBAR": "#f3f7fc", "CARD": "#fbfdff", "CARD2": "#e9f0f9", "BORDER": "#cdd9e8",
+        "TEXT": "#13233a", "MUTED": "#5a6b83", "ACCENT": "#2f7cf6", "ACCENT_HOVER": "#1f68dc",
+        "GREEN": "#0e9a6c", "GREEN_HOVER": "#0b845c", "RED": "#d93650", "RED_HOVER": "#bd2a43",
+        "YELLOW": "#9e6500", "LOG_BG": "#f4f8fd", "LOG_TEXT": "#22324a", "WARN_BG": "#fde8eb",
+        "WARN_TEXT": "#a0233a", "SAFE_BG": "#e2f4ee", "TAB_SELECTED": "#cfe0fb", "TAB_SELECTED_HOVER": "#c0d6fa",
+        "ROW_LINE": "#e3eaf3", "SEPARATOR": "#d3deec", "NAV_ACTIVE": "#ffffff", "PRIMARY_DISABLED": "#cfe0fb",
+        "GREEN_DISABLED": "#c9f0e1", "DANGER_DISABLED": "#fbd3da", "ON_GREEN": "#ffffff",
+        "CHECK_BORDER": "#8798b0",
+    },
+    # Medianoche: azul noche profundo
+    "medianoche": {
+        "BG": "#0b1224", "SIDEBAR": "#0f1a33", "CARD": "#14213d", "CARD2": "#1b2a4a", "BORDER": "#253659",
+        "TEXT": "#e6ecf8", "MUTED": "#94a3c4", "ACCENT": "#4c8dff", "ACCENT_HOVER": "#3a78e8",
+        "GREEN": "#2fd39b", "GREEN_HOVER": "#25b483", "RED": "#ff5c72", "RED_HOVER": "#e04a5f",
+        "YELLOW": "#ffc857", "LOG_BG": "#0d1630", "LOG_TEXT": "#c6d1ea", "WARN_BG": "#2a1d2b",
+        "WARN_TEXT": "#ffb3bd", "SAFE_BG": "#13302c", "TAB_SELECTED": "#284272", "TAB_SELECTED_HOVER": "#2f4d84",
+        "ROW_LINE": "#22335a", "SEPARATOR": "#253659", "NAV_ACTIVE": "#4c8dff", "PRIMARY_DISABLED": "#2a3f6e",
+        "GREEN_DISABLED": "#1d6b52", "DANGER_DISABLED": "#7a2c38", "ON_GREEN": "#08101f",
+        "CHECK_BORDER": "#7e8fb3",
+    },
+    # Atardecer: tonos cálidos, naranjas y marrones suaves
+    "atardecer": {
+        "BG": "#1f1612", "SIDEBAR": "#2a1d17", "CARD": "#2f221b", "CARD2": "#3b2b22", "BORDER": "#4d382c",
+        "TEXT": "#f6e9df", "MUTED": "#c4a896", "ACCENT": "#e8803f", "ACCENT_HOVER": "#d26f30",
+        "GREEN": "#7fd38f", "GREEN_HOVER": "#68bb78", "RED": "#ff6b6b", "RED_HOVER": "#e85656",
+        "YELLOW": "#ffcc66", "LOG_BG": "#231913", "LOG_TEXT": "#ead7c8", "WARN_BG": "#3a1f1f",
+        "WARN_TEXT": "#ffb8a8", "SAFE_BG": "#24301f", "TAB_SELECTED": "#6a4128", "TAB_SELECTED_HOVER": "#7a4b2f",
+        "ROW_LINE": "#45322a", "SEPARATOR": "#4d382c", "NAV_ACTIVE": "#e8803f", "PRIMARY_DISABLED": "#6a4128",
+        "GREEN_DISABLED": "#3f6b47", "DANGER_DISABLED": "#7a3333", "ON_GREEN": "#1a120d",
+        "CHECK_BORDER": "#b09280",
+    },
+}
+# Colores de los iconos dibujados (icons.COLORS) para los tres temas nuevos
+ICON_PALETTES = {
+    "glass": {"text": "#13233a", "muted": "#5a6b83", "accent": "#2f7cf6", "white": "#ffffff",
+              "on_green": "#ffffff", "warn": "#9e6500", "danger": "#d93650", "safe": "#0e9a6c"},
+    "medianoche": {"text": "#e6ecf8", "muted": "#94a3c4", "accent": "#7fb0ff", "white": "#ffffff",
+                   "on_green": "#08101f", "warn": "#ffc857", "danger": "#ff7a8c", "safe": "#2fd39b"},
+    "atardecer": {"text": "#f6e9df", "muted": "#c4a896", "accent": "#ffa66b", "white": "#ffffff",
+                  "on_green": "#1a120d", "warn": "#ffcc66", "danger": "#ff8a80", "safe": "#7fd38f"},
+}
+_ORIGINAL = {n: tuple(globals()[n]) for n in _NOMBRES}
+ACTIVE = {"theme": "dark"}  # tema cuyos colores están cargados
+
+
+def normalize_theme(theme):
+    return theme if theme in THEMES else "dark"
+
+
+def apply_palette(theme):
+    """Carga los colores del tema en los pares compartidos (y en los iconos). Después hay que volver a armar la
+    ventana para que los widgets nuevos los usen (App.apply_theme lo hace)."""
+    theme = normalize_theme(theme)
+    for n in _NOMBRES:
+        par = globals()[n]
+        if theme in PALETTES:
+            v = PALETTES[theme][n]
+            par[:] = [v, v]
+        else:
+            par[:] = list(_ORIGINAL[n])
+    icons.set_palette(ICON_PALETTES.get(theme))
+    ACTIVE["theme"] = theme
+    return THEME_MODE[theme]
 
 
 def c(color):
@@ -62,9 +150,6 @@ def setup_styles(root):
     _setup_list_style(root, st)
 
 
-# Línea divisoria entre filas (listas de Apps y Apps de Windows). Colores por tema:
-# oscuro: gris azulado apenas más claro que el fondo; claro: gris suave apenas más oscuro.
-ROW_LINE = ("#e4e6ee", "#2f3342")
 LIST_STYLE = "Apps.Treeview"
 
 
@@ -86,7 +171,7 @@ def _row_image(root, bg, line, inset=0):
 
 def _setup_list_style(root, st):
     """Estilo de lista con una línea fina entre cada fila y filas más altas."""
-    mode = "dark" if ctk.get_appearance_mode() == "Dark" else "light"
+    mode = ACTIVE["theme"]  # v1.0.32: una imagen de fila por tema (cada uno tiene sus colores)
     elem = f"PCMCRow{mode}.row"
     cache = getattr(root, "_pcmc_row_imgs", None)
     if cache is None:
@@ -653,7 +738,7 @@ def check_images(root, size=20):
     """Casillas dibujadas (marcada / desmarcada) para las tablas, nítidas y del tamaño pedido.
     Se dibujan 4 veces más grandes y se reducen con suavizado para que la marca quede limpia."""
     from PIL import Image, ImageDraw, ImageTk
-    mode = "dark" if ctk.get_appearance_mode() == "Dark" else "light"
+    mode = ACTIVE["theme"]  # v1.0.32: casillas por tema (cada uno tiene sus colores)
     cache = getattr(root, "_pcmc_checks", None)
     if cache is None:
         cache = {}
@@ -677,7 +762,7 @@ def check_images(root, size=20):
     # Desmarcada: cuadro vacío con borde bien visible
     off = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(off)
-    border = rgb("#8b90a8" if mode == "dark" else "#8a90a6")
+    border = rgb(c(CHECK_BORDER))
     d.rounded_rectangle([k, k, s - k, s - k], radius=r, fill=rgb(c(CARD)) + (255,), outline=border + (255,),
                         width=int(1.8 * k))
     imgs = (ImageTk.PhotoImage(on.resize((size, size), Image.LANCZOS), master=root),
@@ -958,9 +1043,9 @@ def small_button(parent, text, command, width=80, height=24):
 
 def button(parent, text, command, kind="primary", width=150, height=38, big=False, icon=None):
     colors = {
-        "primary": (ACCENT, ACCENT_HOVER, "#ffffff", ("#ddd6ff", "#3b2f7a")),
-        "green": (GREEN, GREEN_HOVER, ("#ffffff", "#0d0e12"), ("#c9f0e1", "#1d6b52")),
-        "danger": (RED, RED_HOVER, "#ffffff", ("#fbd3da", "#7a2c38")),
+        "primary": (ACCENT, ACCENT_HOVER, "#ffffff", PRIMARY_DISABLED),
+        "green": (GREEN, GREEN_HOVER, ON_GREEN, GREEN_DISABLED),
+        "danger": (RED, RED_HOVER, "#ffffff", DANGER_DISABLED),
         "ghost": (CARD2, BORDER, TEXT, MUTED),
     }[kind]
     return ctk.CTkButton(parent, text=text, command=command, fg_color=colors[0], hover_color=colors[1],

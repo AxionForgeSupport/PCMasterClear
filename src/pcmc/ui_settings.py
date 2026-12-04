@@ -54,7 +54,7 @@ PRIVACY_EN = ("PC Master Clear collects no personal data. It works 100% locally,
 def _segmented(parent, values, current, command):
     seg = ctk.CTkSegmentedButton(parent, values=values, command=command, font=font(14, "bold"), height=40,
                                  fg_color=CARD2, selected_color=TAB_SELECTED, selected_hover_color=TAB_SELECTED_HOVER,
-                                 unselected_color=CARD2, unselected_hover_color=("#d3d6e2", "#2e3140"),
+                                 unselected_color=CARD2, unselected_hover_color=BORDER,
                                  text_color=TEXT)
     seg.set(current)
     return seg
@@ -87,10 +87,12 @@ class SettingsPage(ctk.CTkFrame):
         self.lang_seg.pack(anchor="w", padx=20, pady=(4, 18))
 
         # --- Tema
-        self.theme_names = {"dark": _("Modo oscuro"), "light": _("Modo claro")}
-        card = self._card(_("Tema"), _("Colores de la ventana: oscuros o claros."), "palette")
-        self.theme_seg = _segmented(card, [self.theme_names["dark"], self.theme_names["light"]],
-                                    self.theme_names[i18n.THEME], self.on_theme)
+        # v1.0.32: cinco temas, cada uno con sus colores y su propio menú
+        self.theme_names = {"dark": _("Modo oscuro"), "light": _("Modo claro"), "glass": _("Glass"),
+                            "medianoche": _("Medianoche"), "atardecer": _("Atardecer")}
+        card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette")
+        self.theme_seg = _segmented(card, list(self.theme_names.values()),
+                                    self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme)
         self.theme_seg.pack(anchor="w", padx=20, pady=(4, 18))
 
         # --- Aviso de permisos de administrador
@@ -101,7 +103,7 @@ class SettingsPage(ctk.CTkFrame):
         self.notice_var = ctk.BooleanVar(value=i18n.SHOW_ADMIN_NOTICE)
         self.notice_switch = ctk.CTkSwitch(card, text=self._notice_text(), variable=self.notice_var,
                                            command=self.on_notice, font=font(13, "bold"), text_color=TEXT,
-                                           progress_color=("#6246ea", "#7c5cff"), switch_width=46, switch_height=24)
+                                           progress_color=ACCENT, switch_width=46, switch_height=24)
         self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
 
         # --- Limpieza programada
@@ -225,7 +227,7 @@ class SettingsPage(ctk.CTkFrame):
         self.prog_switch = ctk.CTkSwitch(card, text=self._prog_text(), variable=self.prog_var,
                                          command=lambda: self.prog_switch.configure(text=self._prog_text()),
                                          font=font(13, "bold"), text_color=TEXT,
-                                         progress_color=("#6246ea", "#7c5cff"), switch_width=46, switch_height=24)
+                                         progress_color=ACCENT, switch_width=46, switch_height=24)
         self.prog_switch.pack(anchor="w", padx=20, pady=(4, 10))
 
         # Frecuencia, día y hora
@@ -368,7 +370,7 @@ class SettingsPage(ctk.CTkFrame):
         self.app.rebuild("settings")
 
     def on_theme(self, value):
-        theme = "light" if value == self.theme_names["light"] else "dark"
+        theme = next((k for k, v in self.theme_names.items() if v == value), "dark")
         if theme == i18n.THEME:
             return
         if self._blocked():

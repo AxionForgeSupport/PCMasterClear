@@ -1,0 +1,318 @@
+"""v1.0.32: cinco temas, cada uno con sus colores y su navegación (Oscuro, Claro, Glass, Medianoche, Atardecer).
+
+- Sin pantalla: load_settings() acepta los cinco temas y vuelve a "dark" con un valor inválido; cada tema carga
+  su paleta y Oscuro/Claro vuelven a los colores de siempre.
+- Con pantalla (sin ella, se salta): en las cinco navegaciones están las 10 pantallas (Manual incluido), Donar y
+  los avisos; cada navegación es la de su tema; elegir un tema en Configuración lo guarda y cambia el menú al
+  instante; cambiar de tema muchas veces seguidas no rompe nada; el buscador del menú Glass filtra.
+
+Los ajustes van a una carpeta de prueba (no tocan tu configuración real).
+Ejecutar:  python -m unittest discover -s tests -p "test_temas.py"   (desde la carpeta del proyecto)
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(AQUI), "src"))
+sys.path.insert(0, AQUI)
+
+from pcmc import i18n, ui_common  # noqa: E402
+from ventana import cerrar, nueva_app  # noqa: E402
+
+TEMAS = ["dark", "light", "glass", "medianoche", "atardecer"]
+PANTALLAS = {"clean", "disk", "dup", "startup", "apps", "winapps", "restore", "history", "manual", "settings"}
+_ENTORNO = {}
+
+
+def setUpModule():
+    tmp = tempfile.mkdtemp(prefix="pcmc_temas_")
+    env = mock.patch.dict(os.environ, {"ProgramData": os.path.join(tmp, "pd"),
+                                       "LOCALAPPDATA": os.path.join(tmp, "la")})
+    env.start()
+    _ENTORNO.update(env=env, tmp=tmp, estado=(i18n.LANG, i18n.THEME))
+
+
+def tearDownModule():
+    i18n.LANG, i18n.THEME = _ENTORNO["estado"]
+    ui_common.apply_palette(i18n.THEME)
+    _ENTORNO["env"].stop()
+    shutil.rmtree(_ENTORNO["tmp"], ignore_errors=True)
+
+
+def _guardar(tema):
+    """Escribe una configuración con ese tema (como la dejaría la app) y la carga."""
+    for p in i18n._paths():
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"idioma": "es", "tema": tema}, f)
+    i18n.THEME = "dark"
+    i18n.load_settings()
+    return i18n.THEME
+
+
+def _tema_guardado():
+    for p in i18n._paths():
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                return json.load(f).get("tema")
+    return None
+
+
+# ----------------------------------------------------------------- sin pantalla
+class TestAjustesYPaletas(unittest.TestCase):
+    def tearDown(self):
+        ui_common.apply_palette("dark")
+
+    def test_load_settings_acepta_los_cinco_temas(self):
+        for t in TEMAS:
+            self.assertEqual(_guardar(t), t)
+
+    def test_un_tema_invalido_vuelve_a_oscuro(self):
+        for malo in ("rosa", "", "Glass", None, 3, "light "):
+            self.assertEqual(_guardar(malo), "dark", repr(malo))
+
+    def test_save_settings_guarda_el_tema(self):
+        for t in TEMAS:
+            i18n.save_settings(theme=t)
+            self.assertEqual(_tema_guardado(), t)
+        i18n.save_settings(theme="dark")
+
+    def test_cada_tema_carga_su_paleta(self):
+        fondos = set()
+        for t in TEMAS:
+            modo = ui_common.apply_palette(t)
+            self.assertEqual(modo, ui_common.THEME_MODE[t])
+            self.assertEqual(ui_common.ACTIVE["theme"], t)
+            fondos.add(ui_common.BG[0 if modo == "light" else 1])  # el fondo que se ve con ese tema
+            if t in ui_common.PALETTES:
+                self.assertEqual(ui_common.BG, [ui_common.PALETTES[t]["BG"]] * 2)
+                self.assertEqual(ui_common.ACCENT, [ui_common.PALETTES[t]["ACCENT"]] * 2)
+        self.assertEqual(len(fondos), len(TEMAS), "cada tema tiene su propio fondo")
+
+    def test_oscuro_y_claro_vuelven_a_los_colores_de_siempre(self):
+        ui_common.apply_palette("atardecer")
+        ui_common.apply_palette("dark")
+        self.assertEqual(ui_common.BG, ["#f3f4f8", "#121318"])
+        self.assertEqual(ui_common.ACCENT, ["#6246ea", "#7c5cff"])
+        from pcmc import icons
+        self.assertEqual(icons.COLORS["accent"], ("#6246ea", "#9b82ff"))
+
+    def test_modo_de_customtkinter_de_cada_tema(self):
+        self.assertEqual({t for t, m in ui_common.THEME_MODE.items() if m == "light"}, {"light", "glass"})
+        self.assertEqual({t for t, m in ui_common.THEME_MODE.items() if m == "dark"},
+                         {"dark", "medianoche", "atardecer"})
+
+    def test_todos_los_temas_tienen_todos_los_colores(self):
+        from pcmc import icons
+        for t, pal in ui_common.PALETTES.items():
+            self.assertEqual(set(pal), set(ui_common._NOMBRES), t)
+            self.assertEqual(set(ui_common.ICON_PALETTES[t]), set(icons._COLORS_ORIGINAL), t)
+
+    def test_nombres_en_ingles(self):
+        from pcmc.i18n_en import EN
+        self.assertEqual([EN[x] for x in ("Modo oscuro", "Modo claro", "Glass", "Medianoche", "Atardecer")],
+                         ["Dark mode", "Light mode", "Glass", "Midnight", "Sunset"])
+        self.assertIn("Colores y menú de la ventana: cada tema navega distinto.", EN)
+
+
+# ----------------------------------------------------------------- con pantalla
+class TestNavegaciones(unittest.TestCase):
+    def setUp(self):
+        self.app = None
+
+    def tearDown(self):
+        cerrar(self.app)
+        i18n.THEME = "dark"
+        ui_common.apply_palette("dark")
+
+    def _abrir(self, tema, admin=False):
+        self.app = nueva_app(admin=admin, theme=tema, geometry="1100x680+0+0")
+        return self.app
+
+    def _comprobar_completa(self, app, tema, admin=False):
+        self.assertEqual(set(app.nav), PANTALLAS, f"{tema}: faltan pantallas en el menú")
+        for k, b in app.nav.items():
+            self.assertTrue(b.winfo_exists(), f"{tema}: {k}")
+        self.assertTrue(app.donate_btn.winfo_exists(), f"{tema}: falta Donar")
+        textos = " ".join(t for _w, t in app.notices)
+        self.assertIn("100% local", textos, f"{tema}: falta el aviso «100% local»")
+        if not admin:
+            self.assertIn("Sin administrador", textos, f"{tema}: falta el aviso de administrador")
+        for k in sorted(PANTALLAS):  # cada pantalla se abre desde su botón
+            app.nav[k].invoke()
+            app.update()
+            self.assertEqual(app.current, k, f"{tema}: el botón de {k} no abre su pantalla")
+
+    def test_cada_tema_tiene_su_navegacion_completa(self):
+        for tema in TEMAS:
+            with self.subTest(tema=tema):
+                app = self._abrir(tema)
+                self.addCleanup(cerrar, app)
+                self._comprobar_completa(app, tema)
+                self.assertEqual(app.cget("fg_color"), ui_common.BG)
+                if tema in ui_common.PALETTES:
+                    self.assertEqual(ui_common.BG[0], ui_common.PALETTES[tema]["BG"])
+                info = app.side.grid_info()
+                if tema == "dark":  # la barra lateral de siempre
+                    self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
+                    self.assertEqual(app.side.cget("width"), 230)
+                    self.assertTrue(app.nav["clean"].cget("text").strip())
+                elif tema == "light":  # barra superior
+                    self.assertEqual(int(info["row"]), 0)
+                    self.assertEqual(int(info["columnspan"]), 2)
+                elif tema == "atardecer":  # barra inferior
+                    self.assertEqual(int(info["row"]), 2)
+                    self.assertEqual(int(info["columnspan"]), 2)
+                elif tema == "medianoche":  # riel de solo iconos, con su nombre al pasar el mouse
+                    self.assertEqual(app.side.cget("width"), 72)
+                    for k in PANTALLAS:
+                        self.assertEqual(app.nav[k].cget("text"), "", k)
+                        self.assertTrue(getattr(app.nav[k], "_pcmc_tip", None), k)
+                elif tema == "glass":  # píldora flotante, separada del borde
+                    self.assertIsNotNone(app.glass)
+                    self.assertGreater(int(str(info["padx"]).strip("()").replace(",", " ").split()[0]), 0)
+                    self.assertEqual(app.glass.pill.cget("corner_radius"), 26)
+                cerrar(app)
+
+    def test_glass_plegada_y_expandida(self):
+        app = self._abrir("glass")
+        g = app.glass
+        app._glass_expanded = False
+        g.build()
+        app.update()
+        self.assertEqual(g.pill.cget("width"), g.W_COLLAPSED)
+        for k in PANTALLAS:
+            self.assertEqual(app.nav[k].cget("text"), "", f"plegada: {k} solo con icono")
+            self.assertTrue(getattr(app.nav[k], "_pcmc_tip", None), f"plegada: {k} sin nombre al pasar el mouse")
+        self.assertEqual(g.arrow.cget("text"), ">")
+        g.arrow.invoke()  # «>» la expande
+        app.update()
+        self.assertTrue(g.expanded)
+        self.assertEqual(g.pill.cget("width"), g.W_EXPANDED)
+        self.assertEqual(g.arrow.cget("text"), "<")
+        self.assertIsNotNone(g.search)
+        self._comprobar_completa(app, "glass expandida")
+        # El activo tiene el fondo «escarchado»
+        app.show("disk")
+        self.assertEqual(app.nav["disk"].cget("fg_color"), ui_common.NAV_ACTIVE)
+        self.assertEqual(app.nav["clean"].cget("fg_color"), "transparent")
+        g.arrow.invoke()  # «<» la pliega
+        app.update()
+        self.assertFalse(g.expanded)
+        self.assertEqual(set(app.nav), PANTALLAS)
+
+    def test_buscador_del_menu_glass(self):
+        app = self._abrir("glass")
+        app._glass_expanded = True
+        app.glass.build()
+        app.update()
+        g = app.glass
+        g.search.insert(0, "apps")
+        g._filter()
+        app.update()
+        visibles = {k for k, b in app.nav.items() if b.winfo_ismapped()}
+        self.assertEqual(visibles, {"apps", "winapps", "settings"}, "filtra por nombre mientras se escribe")
+        g.search.delete(0, "end")
+        g.search.insert(0, "zzzz")
+        g._filter()
+        app.update()
+        self.assertTrue(g._empty.winfo_ismapped(), "sin coincidencias lo dice")
+        g.search.delete(0, "end")
+        g._filter()
+        app.update()
+        self.assertEqual({k for k, b in app.nav.items() if b.winfo_ismapped()} - {"settings"},
+                         PANTALLAS - {"settings"}, "al borrar la búsqueda vuelven todas")
+
+    def test_boton_de_actualizar_en_cada_navegacion(self):
+        for tema in TEMAS:
+            with self.subTest(tema=tema):
+                app = self._abrir(tema)
+                self.addCleanup(cerrar, app)
+                app.update_info = SimpleNamespace(version="9.9.9")
+                app._show_update_button()
+                app._show_update_button()  # no se duplica
+                app.update()
+                self.assertTrue(app.update_btn.winfo_exists())
+                app._set_update_state("Descargando… 50%")
+                if getattr(app.update_btn, "_pcmc_compact", False):
+                    self.assertEqual(app.update_btn._pcmc_tip.text, "Descargando… 50%")
+                else:
+                    self.assertEqual(app.update_btn.cget("text"), "Descargando… 50%")
+                if tema == "glass":
+                    self.assertIsNotNone(getattr(app.nav["settings"], "_pcmc_dot", None), "puntito rojo de aviso")
+                app._hide_update_button()
+                self.assertIsNone(app.update_btn)
+                if tema == "glass":
+                    self.assertIsNone(getattr(app.nav["settings"], "_pcmc_dot", None))
+                cerrar(app)
+
+    def test_elegir_tema_en_configuracion_guarda_y_cambia_el_menu(self):
+        app = self._abrir("dark", admin=True)
+        app.show("settings")
+        orden = ["glass", "light", "medianoche", "atardecer", "dark"]
+        for tema in orden + orden[::-1] + ["glass", "atardecer", "glass"]:  # muchos cambios seguidos
+            page = app.page("settings")
+            if tema == i18n.THEME:
+                continue
+            nombre = page.theme_names[tema]
+            page.theme_seg.set(nombre)
+            page.on_theme(nombre)
+            app.update()
+            self.assertEqual(i18n.THEME, tema)
+            self.assertEqual(_tema_guardado(), tema, "el tema elegido se guarda")
+            self.assertEqual(app.current, "settings", "sigue en Configuración")
+            self.assertEqual(app.page("settings").theme_seg.get(), nombre)
+            self.assertEqual(ui_common.ACTIVE["theme"], tema, "los colores del tema se aplican")
+            self.assertEqual((app.glass is not None), tema == "glass", "y su navegación")
+            self._comprobar_completa(app, f"Configuración → {tema}", admin=True)
+            app.show("settings")
+
+    def test_al_abrir_carga_el_tema_guardado_con_su_menu(self):
+        from pcmc import app as appmod
+        _guardar("medianoche")
+        self.assertEqual(i18n.THEME, "medianoche")
+        appmod.apply_appearance()
+        self.assertEqual(ui_common.ACTIVE["theme"], "medianoche")
+        app = self._abrir(i18n.THEME)
+        self.assertEqual(app.side.cget("width"), 72)
+
+    def test_nada_se_corta_en_ninguna_navegacion_en_el_tamano_minimo(self):
+        """Con cada menú (y el aviso de actualización a la vista) las pantallas caben en 1100 × 680."""
+        import test_responsivo as tr
+        fallos = []
+        for tema, expandida in [(t, False) for t in TEMAS] + [("glass", True)]:
+            app = self._abrir(tema)
+            self.addCleanup(cerrar, app)
+            if tema == "glass":
+                app._glass_expanded = expandida
+                app.glass.build()
+            app.update_info = SimpleNamespace(version="9.9.9")
+            app._show_update_button()
+            for k in tr.PAGINAS:
+                app.show(k)
+                tr._asentar(app)
+                fallos += [f"{tema}{' expandida' if expandida else ''} {k}: {p}" for p in tr.auditar(app.content)]
+            cerrar(app)
+        self.assertEqual(fallos, [], "\n".join(fallos[:30]))
+
+    def test_textos_en_ingles_sin_faltantes(self):
+        i18n.MISSING.clear()
+        for tema in TEMAS:
+            app = nueva_app(admin=False, theme=tema, lang="en", geometry="1100x680+0+0")
+            app.show("settings")
+            if tema == "glass":
+                app.glass.toggle()
+            app.update()
+            cerrar(app)
+        i18n.LANG = "es"
+        self.assertEqual(sorted(i18n.MISSING), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

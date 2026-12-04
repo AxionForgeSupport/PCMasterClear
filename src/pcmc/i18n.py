@@ -4,6 +4,8 @@ import os
 
 LANG = "es"
 THEME = "dark"
+# v1.0.32: cinco temas (colores y menú propios). Un valor guardado que no sea uno de estos vuelve a "dark".
+THEMES = ("dark", "light", "glass", "medianoche", "atardecer")
 SHOW_ADMIN_NOTICE = True  # mostrar el aviso de permisos de administrador al abrir
 PROG = {}  # ajustes de la limpieza programada (los valida programada.normalize)
 MISSING = set()  # textos sin traducción (para las pruebas)
@@ -53,7 +55,7 @@ def load_settings():
             continue
     if best:
         LANG = best.get("idioma") if best.get("idioma") in ("es", "en") else "es"
-        THEME = best.get("tema") if best.get("tema") in ("dark", "light") else "dark"
+        THEME = best.get("tema") if best.get("tema") in THEMES else "dark"
         SHOW_ADMIN_NOTICE = best.get("aviso_admin", True) is not False
         prog = best.get("limpieza_programada")
         PROG = dict(prog) if isinstance(prog, dict) else {}

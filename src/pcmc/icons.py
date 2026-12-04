@@ -24,6 +24,17 @@ COLORS = {
     "danger": ("#d93650", "#ff7a8c"),
     "safe": ("#0f9f6e", "#2fd39b"),
 }
+_COLORS_ORIGINAL = dict(COLORS)
+
+
+def set_palette(single=None):
+    """v1.0.32: colores de los iconos del tema activo. single = {nombre: color} (un color para los dos modos), o
+    None para los de siempre (Oscuro y Claro). Vacía la caché: los iconos nuevos se dibujan con estos colores."""
+    COLORS.clear()
+    COLORS.update(_COLORS_ORIGINAL)
+    if single:
+        COLORS.update({k: (v, v) for k, v in single.items()})
+    _cache.clear()
 
 
 class Pen:

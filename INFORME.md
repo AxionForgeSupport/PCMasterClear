@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.31: qué hace y cómo se usa
+# PC Master Clear 1.0.32: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -39,9 +39,9 @@ Presiona **Analizar**: verás cada categoría con su tamaño y, arriba, el total
 **7. Historial:** muestra cada limpieza con su fecha, el espacio liberado y lo que se borró. El registro detallado de cada archivo se guarda en `C:\ProgramData\PCMasterClear\registros`.
 
 ## Configuración (idioma y tema)
-Abajo del todo en el menú, separado por una línea, está **⚙ Configuración**. Ahí eliges:
+En el menú (en el tema Oscuro, abajo del todo y separado por una línea) está **⚙ Configuración**. Ahí eliges:
 - **Idioma:** Español o English. Al cambiarlo, todo el programa cambia de inmediato, incluido el Manual.
-- **Tema:** Modo oscuro o Modo claro. Al cambiarlo, todo el programa cambia de inmediato.
+- **Tema:** Modo oscuro, Modo claro, Glass, Medianoche o Atardecer. Cada tema tiene sus colores y su propio menú (ver «Cinco temas, cada uno con su navegación»). Al cambiarlo, todo el programa cambia de inmediato.
 - **Actualizaciones:** botón **Buscar actualizaciones** (ver la sección «Actualizaciones»).
 - **Mostrar aviso de permisos de administrador:** viene encendido. Si lo apagas (o marcas "No mostrar de nuevo" en el aviso al abrir), el programa ya no muestra esa explicación y Windows pide el permiso directamente. Esto no cambia la seguridad: se sigue creando el punto de restauración y siempre verás la lista antes de borrar.
 
@@ -89,6 +89,31 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Cinco temas, cada uno con su navegación (v1.0.32)
+
+En **Configuración → Tema** hay cinco opciones. Cada una cambia los colores **y** el menú, al instante y sin reiniciar. Al abrir, el programa carga el tema guardado con su menú. En todos los menús están las 10 pantallas (con el Manual de usuario), Configuración, Donar, los avisos («100% local · sin anuncios · sin telemetría» y, sin permisos, «Sin administrador: solo puedes ver») y, cuando hay una versión nueva, el botón para actualizar.
+
+| Tema | Colores | Navegación |
+|---|---|---|
+| **Modo oscuro** | Los de siempre: fondo casi negro y morado | La barra lateral de siempre, a la izquierda, con iconos y texto. La cabecera y el pie quedan fijos y el menú se desplaza solo si no cabe. No se rediseñó. |
+| **Modo claro** | Los de siempre: fondo gris claro y morado | Barra superior con las pantallas como pestañas y el contenido debajo. A la derecha de la barra van «100% local…», Donar (corazón), Configuración y, sin permisos, un aviso con su texto al pasar el mouse. Si las pestañas no caben en una línea, pasan a la siguiente. |
+| **Glass** | Fondo azul pálido (`#e4ecf6`), tarjetas casi blancas (`#fbfdff`), bordes suaves (`#cdd9e8`), acento azul (`#2f7cf6`) | Píldora flotante de cristal, separada del borde, como el video «Glassy SideBar V5». Plegada muestra solo iconos: logo, flecha «>», buscador, una pantalla por icono (el nombre sale al pasar el mouse), avisos, Donar y Configuración abajo como «avatar», con un puntito rojo si hay una versión nueva. Con «>» se expande a un panel con logo, nombre y versión, el buscador «Buscar pantallas» (filtra mientras escribes), las pantallas por sección (PRINCIPAL, PROGRAMAS, SISTEMA, AYUDA) y abajo los avisos, Donar y Configuración. El ítem activo queda con un fondo blanco «escarchado» y el texto en azul. Con «<» se pliega. |
+| **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Riel fijo a la izquierda de solo iconos, sin texto. El nombre de cada pantalla, y el texto de cada aviso, salen al pasar el mouse. |
+| **Atardecer** | Cálidos: fondo marrón oscuro `#1f1612`, tarjetas `#2f221b`, acento naranja `#e8803f`, verde suave | Barra inferior con las pantallas como pestañas: el menú abajo y el contenido arriba. A la derecha, igual que en Claro. |
+
+**Cómo funciona:** los colores de la app están en `src/pcmc/ui_common.py`. Ahora son pares que se pueden cambiar en el sitio, y `apply_palette(tema)` carga los de cada tema, también los de los iconos. Glass y Claro van sobre el modo claro de customtkinter; Oscuro, Medianoche y Atardecer sobre el oscuro. Al cambiar de tema se rearma la ventana entera, igual que al cambiar de idioma, así que todas las pantallas, el menú, el Manual y los diálogos toman los colores nuevos. Se pasaron a la paleta los colores que estaban escritos a mano en algunas pantallas: la línea del pie, el interruptor de Configuración, los botones deshabilitados y el borde de las casillas. Las navegaciones están en `src/pcmc/ui_nav.py`.
+
+**Decisiones tomadas:**
+- **Sin transparencia real ni desenfoque de Windows.** El cristal de Glass se logra solo con colores: píldora casi blanca sobre el fondo azul pálido, borde suave y bordes muy redondeados.
+- **Al cambiar de tema se vuelve a la pantalla de Configuración** y se pierde lo que mostraban las otras pantallas (por ejemplo, el resultado de «Analizar»), igual que al cambiar de idioma. Mientras hay una limpieza o un análisis en curso, el tema no se puede cambiar (como el idioma).
+- **Puntitos rojos de Glass:** el programa no tiene contadores como los del video («12», «3»). El único aviso real es una versión nueva, así que el puntito rojo sale en Configuración cuando la hay.
+- **Botón de actualizar:** en Oscuro y en Glass expandido es el botón verde con texto de siempre, debajo del Manual. En Medianoche, en Glass plegado y en las barras de Claro y Atardecer es un icono verde con el texto al pasar el mouse, para no quitarle sitio a las pestañas.
+- **El menú Glass empieza plegado,** como el video. Lo que elijas (plegado o expandido) se mantiene mientras el programa está abierto, también al cambiar de pantalla o de idioma, pero no se guarda para la próxima vez.
+- **La parte del redimensionado de la 1.0.28 no cambió:** los menús con desplazamiento y las barras de pestañas usan el mismo ajuste que corre cuando la ventana se queda quieta.
+- **Push:** el remoto de la Pi en esta PC se llama `pi`, rama `main`. La 1.0.31 ya estaba en `main` al empezar.
+
+**Pruebas:** `test_temas.py` comprueba que `load_settings()` acepta los cinco temas y vuelve a «dark» con un valor inválido, y que cada tema carga su paleta. Comprueba que en las cinco navegaciones están las 10 pantallas, Donar y los avisos, y que cada botón abre su pantalla. También que cada navegación es la de su tema, que Glass se pliega y se expande y que su buscador filtra. Que elegir un tema en Configuración lo guarda y cambia el menú, también muchas veces seguidas. Que el botón de actualizar funciona en cada menú, que nada se corta en 1100 × 680 con ningún menú y que no faltan traducciones en inglés.
 
 ## La app se instala como carpeta (v1.0.31)
 
