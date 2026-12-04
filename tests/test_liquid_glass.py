@@ -253,6 +253,17 @@ class TestVentanaLiquida(unittest.TestCase):
             self.assertEqual(page.check_btn.cget("border_width"), 1)
             self.assertNotEqual(ui_common.CARD2[0], ui_common.CARD[0])
 
+    def test_v1035_la_tuerca_de_configuracion_cabe_en_la_pildora_plegada(self):
+        """El botón redondo de Configuración (abajo de la píldora plegada) no puede ser más ancho que la píldora:
+        si lo es, la tuerca sale recortada y no se entiende para qué sirve."""
+        self.app = app = nueva_app(admin=True, theme="glass", geometry="1100x680+0+0")
+        app._glass_expanded = False
+        app.glass.build()
+        app.update()
+        b, pill = app.nav["settings"], app.glass.pill
+        self.assertLessEqual(b.winfo_width(), pill.winfo_width() - 2 * 8, "más ancho que la píldora")
+        self.assertLessEqual(b.cget("corner_radius") * 2, b.cget("width"))
+
     def test_nada_se_corta_con_el_glass_liquido(self):
         import test_responsivo as tr
         with mock.patch.object(liquid, "disponible", return_value=True), \

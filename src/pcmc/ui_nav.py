@@ -492,7 +492,8 @@ class GlassNav(ctk.CTkFrame):
                 app.notices.append((warn, _(ADMIN_TEXT)))
         else:
             card = _icon_button(app, foot, key, icon, label, box=42)
-            card.configure(corner_radius=21)
+            # v1.0.35: radio 16 (con 21 el botón quedaba más ancho que la píldora plegada y la tuerca salía recortada)
+            card.configure(corner_radius=16)
             card.pack(side="bottom", pady=(4, 0))
             app.donate_btn = _icon_button(app, foot, "donate", "heart", DONATE_TEXT, size=18, box=40,
                                           command=lambda: _donate(app))
