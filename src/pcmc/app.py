@@ -10,7 +10,7 @@ from . import i18n, icons, instancia, updates
 from .i18n import _
 from .ui_clean import CleanPage
 from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Coalescer, Worker, button, c, font,
-                        info, setup_styles)
+                        info, setup_styles, solo_eventos_propios)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
 from .ui_settings import DONATE_URL, SettingsPage
@@ -45,7 +45,7 @@ class _SideNav(ctk.CTkFrame):
         self.canvas.configure(yscrollcommand=self.sb.set)
         self._shown = False
         self._last = None  # último (ancho, alto, alto del menú) aplicado
-        # v1.0.27: al arrastrar el borde, un solo ajuste por grupo de eventos (no uno por píxel)
+        # Al arrastrar el borde, un solo ajuste cuando la ventana se queda quieta (ver Coalescer)
         self._sync_soon = Coalescer(self, self._sync)
         self.canvas.bind("<Configure>", self._sync_soon)
         self.inner.bind("<Configure>", self._sync_soon)
@@ -106,6 +106,8 @@ class App(ctk.CTk):
         self.after(300, lambda: _set_icon(self))
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
+        # v1.0.28: el manejador de tamaño de customtkinter solo con los eventos de la ventana (no de cada widget)
+        solo_eventos_propios(self)
         self.side = None
         self.content = None
         # v1.0.25: actualizaciones desde la app

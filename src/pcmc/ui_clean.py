@@ -41,7 +41,7 @@ class CategoryRow(ctk.CTkFrame):
         self.view = small_button(self, _("Ver lista"), lambda: on_view(cat))
         self.view.grid(row=1, column=2, padx=(6, 12), pady=(0, 8), sticky="e")
         self._wrap = 0
-        # v1.0.27: los eventos de tamaño se agrupan (un ajuste cada pocos ms, no uno por píxel)
+        # Los eventos de tamaño se agrupan: al arrastrar el borde, un solo ajuste al soltar (ver Coalescer)
         self._fit_soon = Coalescer(self, self._fit_text)
         self.bind("<Configure>", self._fit_soon)
 

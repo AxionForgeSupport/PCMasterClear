@@ -1,6 +1,7 @@
 """Piezas comunes de la interfaz: colores (modo claro y oscuro), tablas, tareas en segundo plano."""
 import queue
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -154,36 +155,114 @@ def fit_column_widths(base, mins, avail):
     return {k: mins[k] + (base[k] - mins[k]) * r for k in base}
 
 
-# ------------------------------------------------------------ redimensionado ligero (v1.0.27)
+# ------------------------------------------------------------ redimensionado suave (v1.0.27 → v1.0.28)
 # Al arrastrar el borde de la ventana Tk manda un <Configure> por cada píxel, a cada widget que cambia.
-# Antes cada uno recalculaba textos, barras y columnas en el acto (decenas de veces por movimiento).
-# Ahora los eventos se agrupan: el trabajo corre como mucho una vez cada RESIZE_MS, con el tamaño de ese momento.
+# v1.0.27 agrupaba el trabajo (como mucho una vez cada 40 ms), pero seguía corriendo DURANTE el arrastre:
+# 25 veces por segundo se volvían a partir los textos de ~40 filas, eso cambiaba alturas, y la barra de
+# desplazamiento de customtkinter forzaba un redibujo completo de la ventana (ver _sin_redibujo_forzado).
+# v1.0.28: mientras la ventana cambia de tamaño no se hace NINGÚN ajuste propio; pack/grid y sus pesos acomodan
+# solos. Cuando el tamaño deja de cambiar durante SETTLE_MS, todo lo pendiente corre UNA vez con el tamaño final.
+# Si el evento no viene de un cambio de tamaño de la ventana (cambia un texto, aparece un botón), el ajuste corre
+# como antes, a los RESIZE_MS.
 RESIZE_MS = 40
-_pendientes = set()  # agrupadores con trabajo programado (flush_resize los ejecuta ya)
+SETTLE_MS = 150
+_pendientes = {}   # agrupadores con trabajo pendiente, en orden de llegada (dict usado como conjunto ordenado)
+_tareas = {}       # raíz de Tk → tarea programada (una sola por raíz, no una por widget)
+_tamanos = {}      # ventana (ruta) → último tamaño visto
+_ultimo = {"t": -1e9}  # cuándo cambió por última vez el tamaño de alguna ventana
+_sucios = {}       # widgets fuera de la vista cuyo dibujo se aplazó durante el arrastre → su raíz
+_visto = {}        # ventana (ruta) → momento de la última consulta (en un mismo paso del arrastre basta una)
+
+
+def _ventana_cambio(co):
+    """¿El evento llegó porque la ventana de este widget cambió de tamaño? (anota cuándo pasó)"""
+    try:
+        if co._top is None:
+            co._top = str(co.widget.winfo_toplevel())
+        ahora = time.monotonic()
+        if ahora - _visto.get(co._top, -1.0) < 0.004:  # ya se miró en este mismo paso
+            return
+        _visto[co._top] = ahora
+        tam = co.widget.tk.call("wm", "geometry", co._top).split("+", 1)[0]
+    except (tk.TclError, AttributeError, RuntimeError):
+        return
+    antes = _tamanos.get(co._top)
+    _tamanos[co._top] = tam
+    if antes is not None and antes != tam:
+        _ultimo["t"] = time.monotonic()
+
+
+def _programar(raiz, ms):
+    if raiz in _tareas:
+        return  # ya hay una tarea: al correr revisa si toca esperar más
+    try:
+        _tareas[raiz] = raiz.after(max(1, int(ms)), lambda: _tick(raiz))
+    except (tk.TclError, RuntimeError):
+        _tareas.pop(raiz, None)
+
+
+def _espera_ms():
+    """Cuánto falta para que la ventana lleve SETTLE_MS sin cambiar de tamaño (0 = ya está quieta)."""
+    return max(0.0, SETTLE_MS - (time.monotonic() - _ultimo["t"]) * 1000)
+
+
+def _tick(raiz):
+    _tareas.pop(raiz, None)
+    falta = _espera_ms()
+    if falta > 0:  # la ventana se sigue arrastrando: nada todavía (se vuelve a mirar en un momento)
+        _programar(raiz, min(falta, 50))
+        return
+    _correr_pendientes(raiz)
+
+
+def _correr_pendientes(raiz=None):
+    lote = [co for co in _pendientes if raiz is None or co._raiz is raiz]
+    for co in lote:
+        _pendientes.pop(co, None)
+    for co in lote:
+        co._run()
+    _dibujar_sucios(raiz)
+
+
+def _dibujar_sucios(raiz=None):
+    """Dibuja (con su tamaño final) los widgets cuyo dibujo se aplazó mientras estaban fuera de la vista."""
+    lote = [w for w, r in _sucios.items() if raiz is None or r is raiz]
+    for w in lote:
+        _sucios.pop(w, None)
+        try:
+            if w.winfo_exists():
+                w._draw(no_color_updates=True)
+        except (tk.TclError, AttributeError):
+            pass
 
 
 class Coalescer:
-    """Manejador de <Configure> que agrupa los eventos: el primero programa `func` dentro de `delay` ms y los
-    que llegan mientras tanto no hacen nada. `func` lee el tamaño cuando corre, así siempre usa el último."""
+    """Manejador de <Configure> que agrupa los eventos: no trabaja en el evento, sino una vez cuando la ventana
+    deja de cambiar de tamaño (o a los RESIZE_MS si no es un cambio de tamaño). `func` lee el tamaño cuando
+    corre, así siempre usa el último."""
 
     def __init__(self, widget, func, delay=RESIZE_MS):
         self.widget, self.func, self.delay = widget, func, delay
-        self._job = None
+        self._top = None
+        self._raiz = None
         self.runs = 0  # veces que corrió func (lo usan las pruebas)
 
-    def __call__(self, _e=None):
-        if self._job is not None:
-            return
+    def __call__(self, e=None):
+        if e is not None:
+            _ventana_cambio(self)
         try:
             # Se programa en la raíz: si el widget se destruye antes, la tarea no apunta a un comando borrado
-            self._job = self.widget._root().after(self.delay, self._run)
-        except (tk.TclError, RuntimeError):
+            self._raiz = self.widget._root()
+        except (tk.TclError, RuntimeError, AttributeError):
             return
-        _pendientes.add(self)
+        _pendientes[self] = None
+        _programar(self._raiz, self.delay)
+
+    @property
+    def pending(self):
+        return self in _pendientes
 
     def _run(self):
-        self._job = None
-        _pendientes.discard(self)
         try:
             if self.widget.winfo_exists():
                 self.runs += 1
@@ -193,22 +272,195 @@ class Coalescer:
 
     def flush(self):
         """Ejecuta ya el trabajo pendiente (si hay)."""
-        if self._job is None:
-            return
-        try:
-            self.widget._root().after_cancel(self._job)
-        except (tk.TclError, RuntimeError):
-            pass
-        self._run()
+        if self in _pendientes:
+            del _pendientes[self]
+            self._run()
 
 
 def flush_resize(rounds=5):
-    """Ejecuta ahora todo el trabajo de redimensionado pendiente (lo usan las pruebas)."""
+    """Ejecuta ahora todo el trabajo de redimensionado pendiente, sin esperar (lo usan las pruebas)."""
     for _ in range(rounds):
         if not _pendientes:
+            break
+        _correr_pendientes()
+    _dibujar_sucios()
+    for raiz, job in list(_tareas.items()):
+        try:
+            raiz.after_cancel(job)
+        except (tk.TclError, RuntimeError):
+            pass
+        _tareas.pop(raiz, None)
+
+
+def _sin_redibujo_forzado():
+    """customtkinter (5.2.x) termina CTkScrollbar._draw con `update_idletasks()`: cada vez que una lista con
+    barra cambia de tamaño o de contenido, eso obliga a acomodar y redibujar TODA la ventana en ese mismo
+    instante, y en cadena (la barra vuelve a moverse y a forzar otro redibujo). Al arrastrar el borde era la
+    causa principal de los tirones (≈70 % del tiempo medido). Aquí la barra se dibuja igual, pero sin forzar
+    nada: Tk la muestra en su siguiente redibujo normal, en el mismo ciclo del programa."""
+    cls = getattr(ctk, "CTkScrollbar", None)
+    orig = getattr(cls, "_draw", None)
+    if orig is None or getattr(orig, "_pcmc_sin_forzar", False):
+        return
+
+    def _draw(self, *a, **k):
+        canvas = getattr(self, "_canvas", None)
+        if canvas is None:
+            return orig(self, *a, **k)
+        canvas.update_idletasks = _nada  # solo durante este dibujo
+        try:
+            return orig(self, *a, **k)
+        finally:
+            try:
+                del canvas.update_idletasks
+            except AttributeError:
+                pass
+    _draw._pcmc_sin_forzar = True
+    cls._draw = _draw
+
+    # Varios set() seguidos (la lista se movió varias veces en el mismo ciclo) → un solo dibujo, al final del
+    # ciclo; si la posición no cambió, ninguno.
+    oset = getattr(cls, "set", None)
+    if oset is None:
+        return
+
+    def set_(self, start_value, end_value):
+        nuevo = (float(start_value), float(end_value))
+        if nuevo == (getattr(self, "_start_value", None), getattr(self, "_end_value", None)):
             return
-        for co in list(_pendientes):
-            co.flush()
+        self._start_value, self._end_value = nuevo
+        if getattr(self, "_pcmc_job", None) is not None:
+            return
+        try:
+            self._pcmc_job = self._root().after_idle(lambda: _dibujar_barra(self))
+        except (tk.TclError, RuntimeError):
+            self._pcmc_job = None
+            oset(self, *nuevo)
+    cls.set = set_
+
+
+def _dibujar_barra(bar):
+    bar._pcmc_job = None
+    try:
+        if bar.winfo_exists():
+            bar._draw()
+    except (tk.TclError, AttributeError):
+        pass
+
+
+def _nada(*_a, **_k):
+    return None
+
+
+def _invisible(w):
+    """Marco o etiqueta de customtkinter con fondo «transparent», sin borde y sin esquinas de otro color: su
+    rectángulo se pinta del mismo color que el fondo de su propio lienzo, así que estirarlo no cambia nada."""
+    return (getattr(w, "_fg_color", None) == "transparent" and not getattr(w, "_border_width", 0)
+            and getattr(w, "_background_corner_colors", None) is None)
+
+
+def _fuera_de_la_vista(w, event):
+    """¿El widget queda entero fuera de su ventana (por ejemplo, filas de una lista más abajo del borde)?
+    Solo se usa MIENTRAS se arrastra el borde: lo que no se ve se dibuja al soltar."""
+    try:
+        top = w.winfo_toplevel()
+        y = w.winfo_rooty() - top.winfo_rooty()
+        x = w.winfo_rootx() - top.winfo_rootx()
+        return (y >= top.winfo_height() or y + event.height <= 0 or x >= top.winfo_width()
+                or x + event.width <= 0)
+    except (tk.TclError, AttributeError):
+        return False
+
+
+def _sin_redibujos_invisibles():
+    """Al arrastrar el borde, customtkinter vuelve a dibujar el rectángulo de cada marco y etiqueta que cambia de
+    tamaño. En los transparentes ese dibujo es invisible (ver _invisible) y era ~40 % de los redibujos por paso
+    en Limpieza. Para ellos solo se anota el tamaño nuevo: si después cambian de color o de tema, customtkinter
+    los redibuja completos con el tamaño correcto. Los que tienen color (tarjetas, botones) se dibujan igual."""
+    for nombre in ("CTkFrame", "CTkLabel"):
+        cls = getattr(ctk, nombre, None)
+        orig = getattr(cls, "_update_dimensions_event", None)
+        if orig is None or getattr(orig, "_pcmc_invisibles", False):
+            continue
+
+        def _update_dimensions_event(self, event, _orig=orig):
+            if _invisible(self) or (_espera_ms() > 0 and _fuera_de_la_vista(self, event)):
+                try:
+                    self._current_width = self._reverse_widget_scaling(event.width)
+                    self._current_height = self._reverse_widget_scaling(event.height)
+                    if not _invisible(self):  # tiene color: se dibuja cuando la ventana se quede quieta
+                        raiz = self._root()
+                        _sucios[self] = raiz
+                        _programar(raiz, _espera_ms())
+                    return None
+                except Exception:  # noqa: BLE001  (versión distinta de customtkinter: lo normal)
+                    pass
+            _sucios.pop(self, None)
+            return _orig(self, event)
+        _update_dimensions_event._pcmc_invisibles = True
+        cls._update_dimensions_event = _update_dimensions_event
+
+
+_sin_redibujos_invisibles()
+
+
+class _Tam:
+    """Lo único que customtkinter lee del evento de tamaño."""
+    __slots__ = ("width", "height")
+
+    def __init__(self, width, height):
+        self.width, self.height = width, height
+
+
+def _eventos_de_tamano_ligeros():
+    """Cada widget de customtkinter enlaza <Configure> con tkinter normal, y tkinter traduce los 19 datos del
+    evento a Python antes de llamar al manejador (que solo usa el ancho y el alto). Al arrastrar el borde eso
+    pasa ~115 veces por paso en Limpieza y era ~20 % del tiempo. Aquí el mismo manejador recibe solo %w y %h."""
+    try:
+        from customtkinter.windows.widgets.core_widget_classes import CTkBaseClass
+    except ImportError:
+        return
+    orig = CTkBaseClass.__init__
+    if getattr(orig, "_pcmc_ligero", False):
+        return
+
+    def __init__(self, *a, **k):
+        orig(self, *a, **k)
+        try:
+            handler = self._update_dimensions_event
+            cmd = self.register(lambda w, h: handler(_Tam(int(w), int(h))))
+            # Reemplaza solo el enlace que customtkinter acaba de poner en el propio widget
+            self.tk.call("bind", self._w, "<Configure>", f"{cmd} %w %h")
+        except (tk.TclError, AttributeError, RuntimeError):
+            pass
+    __init__._pcmc_ligero = True
+    CTkBaseClass.__init__ = __init__
+
+
+_eventos_de_tamano_ligeros()
+
+
+def solo_eventos_propios(win):
+    """customtkinter enlaza <Configure> de la ventana (CTk o CTkToplevel) a su manejador de tamaño. Pero en Tk
+    la etiqueta de la ventana está en los bindtags de TODOS sus widgets: ese manejador se llamaba desde Python
+    por cada widget que cambia de tamaño (≈150 veces por paso del arrastre en Limpieza), solo para comparar y
+    no hacer nada. Aquí se deja el mismo manejador, pero Tk lo llama solo con los eventos de la propia ventana
+    (el filtro se hace en Tcl, sin pasar por Python). Devuelve True si se aplicó."""
+    handler = getattr(win, "_update_dimensions_event", None)
+    if handler is None:
+        return False
+    try:
+        path = str(win)
+        actual = win.tk.call("bind", path, "<Configure>")
+        cmd = win.register(lambda: handler(None))
+        win.tk.call("bind", path, "<Configure>", f'if {{"%W" eq "{path}"}} {{{cmd}}}')
+        win._pcmc_configure_antes = actual
+        return True
+    except (tk.TclError, RuntimeError):
+        return False
+
+
+_sin_redibujo_forzado()
 
 
 def _fit_columns(tree, base, hfont):
@@ -266,7 +518,7 @@ class Toolbar(ctk.CTkFrame):
         super().__init__(parent, fg_color="transparent", corner_radius=0)
         self._items = []
         self._sig = None  # último acomodo hecho (ancho y tamaños): si no cambió, no se vuelve a hacer
-        self._relayout = Coalescer(self, self._layout)  # v1.0.27: un acomodo por grupo de eventos
+        self._relayout = Coalescer(self, self._layout)  # un acomodo por grupo de eventos (ver Coalescer)
         self.pack(fill="x", pady=pady, padx=padx)
         self.bind("<Configure>", self._relayout, "+")
 
@@ -311,12 +563,14 @@ class Toolbar(ctk.CTkFrame):
             h = max(i[4] for i in items)
             x = 0
             for w, _side, padx, rw, ch in lefts:
-                w.place(x=x + padx, y=(h - w.winfo_reqheight()) // 2)
+                w.place(relx=0, x=x + padx, y=(h - w.winfo_reqheight()) // 2)
                 x += padx * 2 + rw
+            # v1.0.28: los de la derecha se miden desde el borde derecho (relx=1): mientras se arrastra la
+            # ventana siguen pegados al borde sin que el programa tenga que volver a acomodarlos
             x = avail
             for w, _side, padx, rw, ch in rights:
                 x -= padx + rw
-                w.place(x=x, y=(h - w.winfo_reqheight()) // 2)
+                w.place(relx=1.0, x=x - avail, y=(h - w.winfo_reqheight()) // 2)
                 x -= padx
         else:
             # Varias líneas: se llenan en orden, de izquierda a derecha
@@ -327,7 +581,7 @@ class Toolbar(ctk.CTkFrame):
                 x, rh = 0, max(seq[i][4] for i in row)
                 for i in row:
                     w, _side, padx, rw, ch = seq[i]
-                    w.place(x=x + padx, y=y + (rh - w.winfo_reqheight()) // 2)
+                    w.place(relx=0, x=x + padx, y=y + (rh - w.winfo_reqheight()) // 2)
                     x += rw + 2 * padx
                 y += rh + self.ROW_GAP
             h = y - self.ROW_GAP
@@ -344,7 +598,7 @@ def fit_wrap(label, container, pad=0, maxw=None):
         label._fit_w = w
         label.configure(wraplength=w)
     label._fit_w = None
-    # v1.0.27: al arrastrar el borde se recalcula como mucho una vez cada RESIZE_MS (no en cada píxel)
+    # v1.0.28: al arrastrar el borde no se recalcula; corre una vez cuando la ventana se queda quieta
     label._pcmc_fit = Coalescer(label, upd)
     container.bind("<Configure>", label._pcmc_fit, add="+")
     upd()

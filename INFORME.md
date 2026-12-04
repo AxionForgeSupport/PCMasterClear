@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.27: qué hace y cómo se usa
+# PC Master Clear 1.0.28: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.27.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.28.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -90,6 +90,54 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## Aviso de versión anterior y redimensionado suave de verdad (v1.0.28)
+
+**Aviso al instalar una versión anterior.** Si ya tienes instalada una versión más nueva y corres el instalador de una más vieja, ahora el instalador pregunta antes de empezar: «Tienes instalada la versión X.Y.Z, que es más reciente que la versión A.B.C que vas a instalar. ¿Seguro que quieres instalar una versión anterior?», con **Sí** y **No**. «No» cancela la instalación. «Sí» instala la versión anterior, por ejemplo para volver a una que funcionaba si la nueva salió con un fallo. Es solo un aviso, nunca un bloqueo. Sin versión instalada, o con una igual o más vieja que la del instalador, se instala normal sin preguntar nada.
+- **Cómo lo sabe:** el código va en la sección `[Code]` de `PC Master Clear.iss`. Lee la versión instalada (`DisplayVersion`) de la clave de desinstalación que Inno Setup creó al instalar: `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{51AE9A5D-…}_is1`. Busca en la vista de 32 bits, luego en la de 64 bits y luego en la del usuario. Compara las versiones número por número (1.0.10 es mayor que 1.0.9; 1.0 es igual a 1.0.0), igual que el aviso de actualizaciones de la app.
+- **Decisiones tomadas:**
+  - Si se instala en silencio con `/SUPPRESSMSGBOXES`, se toma «Sí», para que una instalación automática nunca quede bloqueada.
+  - El mensaje sale en el idioma elegido en el instalador (español o inglés).
+  - Los acentos del mensaje van escritos como códigos de carácter (`#243` para «ó», etc.). Así el `.iss` sigue siendo solo ASCII y el texto se ve bien aunque Inno Setup lea el archivo como ANSI o como UTF-8.
+  - Una versión que no se puede leer (texto raro en el registro) cuenta como 0: en ese caso no se avisa y se instala normal.
+- **Sin probar en Windows:** en la Pi no hay Inno Setup ni compilador de Pascal. La sintaxis del `[Code]` se comprueba al compilar con `build.ps1` en la PC, y el aviso real hay que verlo una vez: instalar la 1.0.28 y luego correr el instalador de la 1.0.27.
+
+**Redimensionado suave de verdad.** Se midió en la Pi, con la ventana real en una pantalla virtual (Xvfb), simulando que se arrastra la esquina en pasos de 4 px. La agrupación cada 40 ms de la 1.0.27 no resolvía el problema por tres causas reales:
+1. **La barra de desplazamiento de customtkinter forzaba redibujos completos.** `CTkScrollbar` termina cada dibujo con `update_idletasks()`. Cada vez que una lista con barra (Limpieza, Configuración, las tablas, el menú) cambiaba de tamaño, la barra obligaba a acomodar y redibujar **toda la ventana** en ese instante, y en cadena. Era cerca del 70 % del tiempo de cada paso. Ahora la barra se dibuja igual, pero sin forzar nada: Tk la muestra en su redibujo normal. Además, varios movimientos en el mismo ciclo dan un solo dibujo.
+2. **Los ajustes propios seguían corriendo durante el arrastre.** 25 veces por segundo se volvían a partir los textos de unas 40 filas de Limpieza (unos 20 cambios por paso). Eso cambiaba alturas y obligaba a reacomodar y redibujar toda la lista. Ahora, **mientras la ventana cambia de tamaño no corre ningún ajuste propio** (textos, barras de botones, columnas, menú): pack/grid y sus pesos acomodan solos. Cuando el tamaño deja de cambiar durante 150 ms, todo lo pendiente corre una sola vez con el tamaño final. Los botones de la derecha de las barras ahora se miden desde el borde derecho, así que lo siguen solos durante el arrastre.
+3. **customtkinter redibujaba lo que no se ve y llamaba a Python de más.**
+   - En cada paso volvía a dibujar el fondo de cada marco y etiqueta que cambiaba de tamaño, incluso los **transparentes**, cuyo dibujo es invisible porque es del mismo color que su fondo. Esos ya no se redibujan.
+   - Dibujaba las filas que quedan **más abajo del borde** de la ventana. Esas se dibujan al soltar o en cuanto entran a la vista.
+   - El manejador de tamaño de la ventana principal se llamaba desde Python por **cada** widget que cambiaba de tamaño. Ahora Tk lo filtra y solo lo llama con los eventos de la propia ventana.
+   - El de cada widget recibía los 19 datos del evento, cuando solo usa el ancho y el alto. Ahora recibe solo esos dos.
+
+| Por paso del arrastre (Pi + Xvfb) | Limpieza | Configuración | Apps |
+|---|---|---|---|
+| Antes (1.0.27) | 82 ms (máx. 111) | 44 ms | 26 ms |
+| Ahora (1.0.28) | 39 ms (máx. 49) | 24 ms | 14 ms |
+
+En Limpieza, los redibujos de customtkinter por paso bajaron de 48 a 18, los cambios de ancho de texto de 20 a 0 y las llamadas de eventos a Python de unas 280 a unas 30. La Pi es varias veces más lenta que una PC, así que en Windows cada paso debería quedar bastante por debajo de los 16 ms que caben en un cuadro de 60 Hz. Lo que queda es trabajo de Tk mismo (acomodar y pintar en C) y el dibujo de las tarjetas visibles, que es necesario para que su fondo redondeado se estire.
+
+**Decisiones tomadas:**
+- **Esperar a que la ventana se quede quieta, en vez de agrupar cada 40 ms** (cambia la decisión de la 1.0.27). Mientras se arrastra, los textos conservan el corte de línea anterior. Al agrandar no se nota. Al achicar mucho sin parar (por ejemplo, de 1700 a 1100 px de ancho), los textos largos de las filas de Limpieza se ven cortados a la derecha hasta que la ventana se queda quieta 150 ms (no hace falta soltar el botón del ratón). Entonces se parten bien. Volver a partirlos durante el arrastre es justo el trabajo pesado que lo hacía entrecortado, así que se eligió la fluidez. Al terminar, todo queda igual que antes.
+- **Los arreglos a customtkinter se aplican desde `ui_common.py`, sin modificar la librería.** Cada uno revisa que la pieza exista antes de tocarla; con otra versión de customtkinter, lo que no encaje se deja como estaba. Se midió con customtkinter 5.2.2, que es la versión actual.
+- **No se activó el doble búfer de Windows (`WS_EX_COMPOSITED`).** La medición muestra que el tirón venía del trabajo por evento, no de cómo Windows pinta la ventana. Ese modo de Windows no se puede probar desde la Pi y a veces trae efectos raros (ventanas que no se repintan, más uso de CPU). Si en la PC todavía se ve parpadeo en los bordes al arrastrar, ese sería el siguiente paso.
+- **Push:** desde la Pi, el repositorio central es el remoto `origin` (`Proyectos/Repositorios/PC Master Clear.git`). En la PC ese mismo repositorio se llama `pi`. Se subió a `origin`, rama `main`, sin tocar GitHub.
+
+**Pruebas nuevas:**
+- **`test_aviso_version_anterior.py`.** Prueba la comparación del instalador con casos: instalada más nueva, igual o más vieja, 1.0.10 contra 1.0.9, partes que faltan, texto raro. Comprueba que ordena igual que el aviso de actualizaciones de la app. También fija el texto exacto de las funciones Pascal que copia, lee del `.iss` el mensaje real con sus acentos en los dos idiomas y revisa que solo «No» cancele.
+- **`test_resize_e_instancia.py`, ampliada.**
+  - Con reloj falso: mientras la ventana cambia de tamaño, los ajustes no corren, y al quedarse quieta corren una vez, con un solo temporizador para toda la ventana.
+  - Con la ventana real: arrastra la esquina en Limpieza, Apps y Configuración (agrandando y achicando) y comprueba que durante el arrastre no corre ningún ajuste propio ni se parte ningún texto. Después espera el tiempo real de calma, sin atajos, y comprueba que el resultado final es correcto: textos partidos al ancho real, fondos dibujados al tamaño real y botones dentro de su barra.
+  - También comprueba que lo transparente y lo que está fuera de la ventana no se redibuja al arrastrar, que la barra no fuerza redibujos, que varios `set()` dan un solo dibujo y que los filtros de eventos están puestos.
+  - Ahora también corre en Linux con Xvfb, simulando `winreg`, igual que `test_responsivo.py`.
+  - Se comprobó que detecta roturas: se desactivó a propósito el dibujo aplazado, la ejecución al soltar y el temporizador durante el arrastre, y en cada caso fallaron las pruebas que corresponden.
+
+**Resultado de la suite en la Pi (Linux + Xvfb):**
+- Pasan `test_actualizaciones`, `test_aviso_version_anterior`, `test_desinstalacion` y `test_resize_e_instancia` (las 4 omitidas son del bloqueo de instancia, que usa `msvcrt` y solo existe en Windows).
+- `test_boton_actualizar` también pasa si se corre con las simulaciones de Windows.
+- En `test_responsivo` pasan 17 de 18. La que falla (`test_dialogo_de_residuos_en_su_minimo`: dos botones del diálogo de residuos piden 42 px de alto y tienen 37 a 1100 × 680) **ya fallaba igual en la 1.0.27** con la fuente de Linux; se comprobó corriendo esa versión. No se tocó porque arreglarla cambia el diseño de ese diálogo.
+- Las demás (`test_apps_windows`, `test_aviso_admin`, `test_rendimiento`, `test_residuos`, `test_limpieza_programas`, `test_liberado`) necesitan Windows (`winreg`, rutas y comandos de Windows) y hay que correrlas en la PC.
+
 ## Redimensionado más ligero y una sola copia abierta (v1.0.27)
 
 **Redimensionado más suave.** Al arrastrar el borde de la ventana, Windows avisa por cada píxel de cambio. Antes, en cada aviso, cada fila de Limpieza recalculaba el ancho de sus textos, cada barra de botones se volvía a acomodar, cada tabla recalculaba sus columnas (midiendo los títulos) y el menú lateral recalculaba su desplazamiento. Eran decenas de recálculos por cada movimiento del ratón. Ahora esos avisos se agrupan: el trabajo corre como mucho una vez cada 40 ms, con el tamaño de ese momento, y se salta si nada cambió (mismo ancho, mismos elementos). No se crea ni se destruye ningún widget al cambiar el tamaño. El diseño, los textos, los colores y las posiciones son los mismos.
@@ -97,7 +145,7 @@ Si la Protección del sistema está apagada en C:, Windows no puede crear el pun
 **Una sola copia.** Si el programa ya está abierto y se abre otra vez (desde el menú Inicio, por ejemplo), no se abre una segunda ventana: la que ya estaba vuelve al frente (y se restaura si estaba minimizada). Para saberlo, la app toma un bloqueo sobre `C:\ProgramData\PCMasterClear\instancia.lock`. Windows lo suelta solo cuando el programa se cierra, también si se cierra de golpe, así que nunca queda bloqueado. La actualización no cambia: la app se cierra antes de que corra el instalador y el bloqueo queda libre.
 
 **Decisiones tomadas:**
-- **Agrupar en vez de esperar a soltar el borde.** Un recálculo cada 40 ms mantiene los textos y botones acomodados mientras se arrastra. Esperar a soltar el borde dejaría textos cortados durante el arrastre.
+- **Agrupar en vez de esperar a soltar el borde.** Un recálculo cada 40 ms mantiene los textos y botones acomodados mientras se arrastra. Esperar a soltar el borde dejaría textos cortados durante el arrastre. *(En la 1.0.28 esta decisión cambió: ese recálculo durante el arrastre era parte del tirón. Ver la sección de la 1.0.28.)*
 - **Permisos de administrador.** La copia sin permisos suelta el bloqueo antes de mostrar el aviso de permisos, porque la copia que se reabre como administrador tiene que poder tomarlo. Si no se dan los permisos y la app se abre en modo «solo ver», vuelve a tomar el bloqueo. Consecuencia: mientras el aviso de permisos está en pantalla, abrir otra vez el programa muestra otro aviso (no hay ventana principal que traer). Las dos copias se resuelven al dar los permisos: la segunda trae al frente a la primera.
 - **Si el archivo de bloqueo no se puede usar** (por ejemplo, la carpeta no se puede crear), la app se abre normal, como antes. Así el bloqueo nunca impide abrir el programa. Si la copia de administrador creó el archivo y otra copia no puede escribirlo, lo abre solo para leer: el bloqueo funciona igual.
 - **La limpieza programada** (`--limpieza-programada`) no usa el bloqueo, porque no abre ventana y corre aunque la app esté abierta, igual que antes.
