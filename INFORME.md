@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.26: qué hace y cómo se usa
+# PC Master Clear 1.0.27: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.26.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.27.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -89,6 +89,23 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Redimensionado más ligero y una sola copia abierta (v1.0.27)
+
+**Redimensionado más suave.** Al arrastrar el borde de la ventana, Windows avisa por cada píxel de cambio. Antes, en cada aviso, cada fila de Limpieza recalculaba el ancho de sus textos, cada barra de botones se volvía a acomodar, cada tabla recalculaba sus columnas (midiendo los títulos) y el menú lateral recalculaba su desplazamiento. Eran decenas de recálculos por cada movimiento del ratón. Ahora esos avisos se agrupan: el trabajo corre como mucho una vez cada 40 ms, con el tamaño de ese momento, y se salta si nada cambió (mismo ancho, mismos elementos). No se crea ni se destruye ningún widget al cambiar el tamaño. El diseño, los textos, los colores y las posiciones son los mismos.
+
+**Una sola copia.** Si el programa ya está abierto y se abre otra vez (desde el menú Inicio, por ejemplo), no se abre una segunda ventana: la que ya estaba vuelve al frente (y se restaura si estaba minimizada). Para saberlo, la app toma un bloqueo sobre `C:\ProgramData\PCMasterClear\instancia.lock`. Windows lo suelta solo cuando el programa se cierra, también si se cierra de golpe, así que nunca queda bloqueado. La actualización no cambia: la app se cierra antes de que corra el instalador y el bloqueo queda libre.
+
+**Decisiones tomadas:**
+- **Agrupar en vez de esperar a soltar el borde.** Un recálculo cada 40 ms mantiene los textos y botones acomodados mientras se arrastra. Esperar a soltar el borde dejaría textos cortados durante el arrastre.
+- **Permisos de administrador.** La copia sin permisos suelta el bloqueo antes de mostrar el aviso de permisos, porque la copia que se reabre como administrador tiene que poder tomarlo. Si no se dan los permisos y la app se abre en modo «solo ver», vuelve a tomar el bloqueo. Consecuencia: mientras el aviso de permisos está en pantalla, abrir otra vez el programa muestra otro aviso (no hay ventana principal que traer). Las dos copias se resuelven al dar los permisos: la segunda trae al frente a la primera.
+- **Si el archivo de bloqueo no se puede usar** (por ejemplo, la carpeta no se puede crear), la app se abre normal, como antes. Así el bloqueo nunca impide abrir el programa. Si la copia de administrador creó el archivo y otra copia no puede escribirlo, lo abre solo para leer: el bloqueo funciona igual.
+- **La limpieza programada** (`--limpieza-programada`) no usa el bloqueo, porque no abre ventana y corre aunque la app esté abierta, igual que antes.
+- **Ventana a traer al frente:** primero se busca por su título exacto (`FindWindowW`). Si no aparece (por ejemplo, con el aviso «sin permisos de administrador» en el título, que cambia con el idioma), se busca cualquier ventana «PC Master Clear» seguida de una versión.
+- **No se probó a mano** el caso de una copia sin permisos que intenta traer al frente a una copia de administrador (Windows puede limitarlo). En el peor caso la ventana no sube, pero tampoco se abre una segunda copia.
+- **Push:** en esta PC el repositorio central de la Pi se llama `pi` (no `origin`), así que se subió a `pi`, rama `main`.
+
+**Pruebas:** `test_resize_e_instancia.py` (se ejecuta con `python -m unittest discover -s tests -p "test_resize_e_instancia.py"`). Comprueba que una ráfaga de eventos de tamaño produce un solo recálculo por fila, por barra de botones y en el menú, que cambiar el tamaño no crea ni destruye widgets, que el bloqueo detecta una segunda copia (también desde otro proceso), que un cierre brusco lo deja libre, que con otra copia abierta `main()` no crea ventana y que con el bloqueo libre arranca normal y lo suelta al cerrar. `test_responsivo.py` ejecuta el trabajo de redimensionado pendiente antes de revisar cada tamaño. Toda la suite pasa. En `test_rendimiento.py`, la pausa más larga al abrir pantallas bajó de 1,36 s (v1.0.26, «abrir manual») a 0,20 s. Ese script imprime flechas «→» y en una consola cp1252 se cae al imprimirlas: se corrió con `PYTHONIOENCODING=utf-8`. `test_aviso_admin.py` necesita argumentos (`es dark rechaza no`, etc.).
 
 ## Botón de actualización debajo de Manual de usuario (v1.0.26)
 

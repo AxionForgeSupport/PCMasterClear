@@ -154,20 +154,83 @@ def fit_column_widths(base, mins, avail):
     return {k: mins[k] + (base[k] - mins[k]) * r for k in base}
 
 
+# ------------------------------------------------------------ redimensionado ligero (v1.0.27)
+# Al arrastrar el borde de la ventana Tk manda un <Configure> por cada píxel, a cada widget que cambia.
+# Antes cada uno recalculaba textos, barras y columnas en el acto (decenas de veces por movimiento).
+# Ahora los eventos se agrupan: el trabajo corre como mucho una vez cada RESIZE_MS, con el tamaño de ese momento.
+RESIZE_MS = 40
+_pendientes = set()  # agrupadores con trabajo programado (flush_resize los ejecuta ya)
+
+
+class Coalescer:
+    """Manejador de <Configure> que agrupa los eventos: el primero programa `func` dentro de `delay` ms y los
+    que llegan mientras tanto no hacen nada. `func` lee el tamaño cuando corre, así siempre usa el último."""
+
+    def __init__(self, widget, func, delay=RESIZE_MS):
+        self.widget, self.func, self.delay = widget, func, delay
+        self._job = None
+        self.runs = 0  # veces que corrió func (lo usan las pruebas)
+
+    def __call__(self, _e=None):
+        if self._job is not None:
+            return
+        try:
+            # Se programa en la raíz: si el widget se destruye antes, la tarea no apunta a un comando borrado
+            self._job = self.widget._root().after(self.delay, self._run)
+        except (tk.TclError, RuntimeError):
+            return
+        _pendientes.add(self)
+
+    def _run(self):
+        self._job = None
+        _pendientes.discard(self)
+        try:
+            if self.widget.winfo_exists():
+                self.runs += 1
+                self.func()
+        except tk.TclError:
+            pass  # el widget ya no existe
+
+    def flush(self):
+        """Ejecuta ya el trabajo pendiente (si hay)."""
+        if self._job is None:
+            return
+        try:
+            self.widget._root().after_cancel(self._job)
+        except (tk.TclError, RuntimeError):
+            pass
+        self._run()
+
+
+def flush_resize(rounds=5):
+    """Ejecuta ahora todo el trabajo de redimensionado pendiente (lo usan las pruebas)."""
+    for _ in range(rounds):
+        if not _pendientes:
+            return
+        for co in list(_pendientes):
+            co.flush()
+
+
 def _fit_columns(tree, base, hfont):
     """Ajusta los anchos de las columnas al ancho de la tabla (ver fit_column_widths). Los títulos se miden
     al cambiar el tamaño: así se usa el texto que la tabla tiene en ese momento."""
     from tkinter import font as tkfont
     fuente = tkfont.Font(root=tree, font=hfont)  # una sola vez: se usa en cada cambio de tamaño
+    last = {"k": None}
 
-    def on_resize(_e=None):
+    def on_resize():
         avail = tree.winfo_width()
         if avail <= 1:
             return
-        mins = {k: _min_col_width(fuente, tree.heading(k, "text"), base[k]) for k in base}
+        heads = tuple(tree.heading(k, "text") for k in base)
+        if last["k"] == (avail, heads):  # mismo ancho y mismos títulos: nada que recalcular
+            return
+        last["k"] = (avail, heads)
+        mins = {k: _min_col_width(fuente, h, base[k]) for k, h in zip(base, heads)}
         for col, w in fit_column_widths(base, mins, avail).items():
             tree.column(col, width=int(w))
-    tree.bind("<Configure>", on_resize, "+")
+    tree._pcmc_fit = Coalescer(tree, on_resize)
+    tree.bind("<Configure>", tree._pcmc_fit, "+")
 
 
 def wrap_rows(needs, avail):
@@ -202,20 +265,23 @@ class Toolbar(ctk.CTkFrame):
     def __init__(self, parent, pady=(10, 8), padx=0):
         super().__init__(parent, fg_color="transparent", corner_radius=0)
         self._items = []
+        self._sig = None  # último acomodo hecho (ancho y tamaños): si no cambió, no se vuelve a hacer
+        self._relayout = Coalescer(self, self._layout)  # v1.0.27: un acomodo por grupo de eventos
         self.pack(fill="x", pady=pady, padx=padx)
-        self.bind("<Configure>", lambda _e: self._layout(), "+")
+        self.bind("<Configure>", self._relayout, "+")
 
     def add(self, w, side="left", padx=0, pady=0, before=None):
         """before = widget ya añadido delante del cual va este (opcional)."""
         self.remove(w, relayout=False)
         entry = (w, side, padx, pady)
+        self._sig = None
         if before is None:
             self._items.append(entry)
         else:
             self._items.insert(next(i for i, it in enumerate(self._items) if it[0] is before), entry)
         if not getattr(w, "_pcmc_bar_bound", False):  # una sola vez, aunque el elemento se vuelva a añadir
             w._pcmc_bar_bound = True
-            tk.Misc.bind(w, "<Configure>", lambda _e: self._layout(), "+")
+            tk.Misc.bind(w, "<Configure>", self._relayout, "+")
         self._layout()
         return w
 
@@ -223,6 +289,7 @@ class Toolbar(ctk.CTkFrame):
         """Quita el elemento de la barra (se puede volver a añadir con add)."""
         self._items = [it for it in self._items if it[0] is not w]
         w.place_forget()
+        self._sig = None
         if relayout:
             self._layout()
 
@@ -233,6 +300,10 @@ class Toolbar(ctk.CTkFrame):
         # (widget, lado, padx, ancho pedido, alto de la celda = alto pedido + pady)
         items = [(w, side, padx, w.winfo_reqwidth(), w.winfo_reqheight() + 2 * pady)
                  for w, side, padx, pady in self._items]
+        sig = (avail, tuple((str(i[0]), i[1], i[2], i[3], i[4]) for i in items))
+        if sig == self._sig:  # mismo ancho y mismos elementos: ya está acomodado
+            return
+        self._sig = sig
         lefts = [i for i in items if i[1] != "right"]
         rights = [i for i in items if i[1] == "right"]
         if sum(i[3] + 2 * i[2] for i in items) <= avail:
@@ -273,7 +344,9 @@ def fit_wrap(label, container, pad=0, maxw=None):
         label._fit_w = w
         label.configure(wraplength=w)
     label._fit_w = None
-    container.bind("<Configure>", upd, add="+")
+    # v1.0.27: al arrastrar el borde se recalcula como mucho una vez cada RESIZE_MS (no en cada píxel)
+    label._pcmc_fit = Coalescer(label, upd)
+    container.bind("<Configure>", label._pcmc_fit, add="+")
     upd()
 
 

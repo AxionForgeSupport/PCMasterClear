@@ -6,10 +6,10 @@ import webbrowser
 
 import customtkinter as ctk
 
-from . import i18n, icons, updates
+from . import i18n, icons, instancia, updates
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Worker, button, c, font,
+from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Coalescer, Worker, button, c, font,
                         info, setup_styles)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
@@ -44,8 +44,11 @@ class _SideNav(ctk.CTkFrame):
         self.sb = ctk.CTkScrollbar(self, orientation="vertical", command=self.canvas.yview, button_color=BORDER)
         self.canvas.configure(yscrollcommand=self.sb.set)
         self._shown = False
-        self.canvas.bind("<Configure>", self._sync)
-        self.inner.bind("<Configure>", self._sync)
+        self._last = None  # último (ancho, alto, alto del menú) aplicado
+        # v1.0.27: al arrastrar el borde, un solo ajuste por grupo de eventos (no uno por píxel)
+        self._sync_soon = Coalescer(self, self._sync)
+        self.canvas.bind("<Configure>", self._sync_soon)
+        self.inner.bind("<Configure>", self._sync_soon)
         self.add_wheel(self.canvas)
         self.add_wheel(self.inner)
 
@@ -65,6 +68,9 @@ class _SideNav(ctk.CTkFrame):
         if cw <= 1 or ch <= 1:
             return
         need = self.inner.winfo_reqheight()
+        if self._last == (cw, ch, need):  # nada cambió desde el último ajuste
+            return
+        self._last = (cw, ch, need)
         self.canvas.itemconfigure(self._win, width=cw)
         self.canvas.configure(scrollregion=(0, 0, cw, max(need, ch)))
         overflow = need > ch
@@ -397,6 +403,11 @@ def admin_gate() -> bool | None:
 
 
 def main():
+    # v1.0.27: una sola copia. Si ya hay una abierta, se trae al frente y esta no abre nada.
+    lock = instancia.adquirir()
+    if lock == instancia.OCUPADO:
+        instancia.traer_al_frente()
+        return
     i18n.load_settings()
     apply_appearance()
     ctk.set_default_color_theme("dark-blue")
@@ -407,6 +418,8 @@ def main():
         pass
     admin = is_admin()
     if not admin:
+        # Se suelta antes de pedir permisos: la copia que se reabre como administrador tiene que poder tomarlo
+        instancia.soltar(lock)
         if i18n.SHOW_ADMIN_NOTICE:
             r = admin_gate()
             if r is None:
@@ -415,6 +428,14 @@ def main():
             # Sin el aviso informativo: Windows pide el permiso (UAC) directamente
             sys.exit(0)
         # Si no se dio el permiso, se abre en modo "solo ver"
-    App(admin).mainloop()
+        lock = instancia.adquirir()
+        if lock == instancia.OCUPADO:
+            instancia.traer_al_frente()
+            return
+    try:
+        App(admin).mainloop()
+    finally:
+        # Al cerrarse (también para dejar paso al instalador de una actualización) el bloqueo queda libre
+        instancia.soltar(lock)
 
 __all__ = ["App", "main", "c"]

@@ -23,7 +23,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, os.path.join(RAIZ, "src"))
 
-from pcmc.ui_common import fit_column_widths, wrap_rows, wrap_width  # noqa: E402
+from pcmc.ui_common import fit_column_widths, flush_resize, wrap_rows, wrap_width  # noqa: E402
 from pcmc.medicion import Medicion  # noqa: E402
 from pcmc.util import APP_VERSION  # noqa: E402
 
@@ -84,7 +84,7 @@ class TestAnchoDeTexto(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_actual(self):
-        self.assertEqual(APP_VERSION, "1.0.26")
+        self.assertEqual(APP_VERSION, "1.0.27")
 
 
 # ----------------------------------------------------------------- ventana real (con pantalla)
@@ -201,11 +201,14 @@ if HAY_PANTALLA:
         return out
 
     def _asentar(*widgets):
-        for w in widgets:
-            w.update()
+        # v1.0.27: el trabajo de redimensionado se agrupa (corre unos ms después): flush_resize lo hace ya
         for _ in range(3):
             for w in widgets:
+                w.update()
                 w.update_idletasks()
+            flush_resize()
+        for w in widgets:
+            w.update_idletasks()
 
     @unittest.skipUnless(HAY_PANTALLA, "no hay pantalla (en Linux: DISPLAY con Xvfb)")
     class TestVentanaResponsiva(unittest.TestCase):

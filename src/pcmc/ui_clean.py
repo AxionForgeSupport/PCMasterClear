@@ -7,7 +7,7 @@ import customtkinter as ctk
 from . import cleaner, history, icons, medicion, restore
 from .i18n import _, num
 from .ui_common import (ACCENT, BG, BORDER, CARD, CARD2, GREEN, LOG_BG, LOG_TEXT, MUTED, RED, TEXT, WARN_BG,
-                        WARN_TEXT, YELLOW, Worker, ask, button, choose, confirm_risk, fit_wrap, icon_label, font, info, make_tree,
+                        WARN_TEXT, YELLOW, Coalescer, Worker, ask, button, choose, confirm_risk, fit_wrap, icon_label, font, info, make_tree,
                         small_button, tk_text_safe)
 from .util import disk_free, fmt_size, open_in_explorer, relaunch_as_admin
 
@@ -41,7 +41,9 @@ class CategoryRow(ctk.CTkFrame):
         self.view = small_button(self, _("Ver lista"), lambda: on_view(cat))
         self.view.grid(row=1, column=2, padx=(6, 12), pady=(0, 8), sticky="e")
         self._wrap = 0
-        self.bind("<Configure>", self._fit_text)
+        # v1.0.27: los eventos de tamaño se agrupan (un ajuste cada pocos ms, no uno por píxel)
+        self._fit_soon = Coalescer(self, self._fit_text)
+        self.bind("<Configure>", self._fit_soon)
 
     def _fit_text(self, event=None):
         """Ajusta el ancho del texto al espacio real de la fila (así nada queda cortado).
