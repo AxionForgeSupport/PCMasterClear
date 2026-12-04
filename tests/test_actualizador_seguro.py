@@ -20,12 +20,11 @@ from unittest import mock
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, os.path.join(RAIZ, "src"))
-os.environ["PCMC_NO_UPDATE_CHECK"] = "1"
 
 from pcmc import ayudante, i18n, updates  # noqa: E402
 
-BASE = "https://github.com/AxionForgeSupport/PCMasterClear/releases/download/v1.0.30/"
-NOMBRE = "PC.Master.Clear.Setup.1.0.30.exe"
+BASE = "https://github.com/AxionForgeSupport/PCMasterClear/releases/download/v9.0.0/"
+NOMBRE = "PC.Master.Clear.Setup.9.0.0.exe"
 DATOS = b"instalador de prueba " * 50
 HASH = hashlib.sha256(DATOS).hexdigest()
 
@@ -66,21 +65,21 @@ class TestHash(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
 
     def _update(self, con_sha=True):
-        return updates.Update("1.0.30", NOMBRE, BASE + NOMBRE, len(DATOS),
+        return updates.Update("9.0.0", NOMBRE, BASE + NOMBRE, len(DATOS),
                               BASE + NOMBRE + ".sha256" if con_sha else "")
 
     def _restos(self):
         return os.listdir(self.dir)
 
     def test_la_release_trae_el_sha256(self):
-        rel = {"tag_name": "v1.0.30", "assets": [
+        rel = {"tag_name": "v9.0.0", "assets": [
             {"name": NOMBRE, "browser_download_url": BASE + NOMBRE, "size": len(DATOS)},
             {"name": NOMBRE + ".sha256", "browser_download_url": BASE + NOMBRE + ".sha256", "size": 90}]}
         u = updates.check(opener=lambda req, timeout=None: _Resp(json.dumps(rel).encode(), req.full_url))
         self.assertEqual(u.sha256_url, BASE + NOMBRE + ".sha256")
 
     def test_release_vieja_sin_sha256(self):
-        rel = {"tag_name": "v1.0.30", "assets": [
+        rel = {"tag_name": "v9.0.0", "assets": [
             {"name": NOMBRE, "browser_download_url": BASE + NOMBRE, "size": len(DATOS)}]}
         u = updates.check(opener=lambda req, timeout=None: _Resp(json.dumps(rel).encode(), req.full_url))
         self.assertEqual(u.sha256_url, "")

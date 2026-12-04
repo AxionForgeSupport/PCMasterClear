@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.29: qué hace y cómo se usa
+# PC Master Clear 1.0.30: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.29.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.30.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -89,6 +89,24 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Pruebas que no se rompen entre sí (v1.0.30)
+
+Solo cambiaron las pruebas: el programa es el mismo que la 1.0.29. Antes, `python -m unittest discover -s tests` daba 1 fallo y 7 errores al correr todo junto, aunque cada archivo pasaba solo. Ahora pasa completa.
+
+**Qué se arregló:**
+- **Importar ya no hace nada.** Cinco archivos eran scripts que actuaban apenas se importaban: `test_aviso_admin.py` cambiaba `ProgramData` y `LOCALAPPDATA` para todas las demás pruebas (eso rompía la prueba del ayudante) y leía los argumentos de la línea de comandos; `test_rendimiento.py`, `test_residuos.py` y `test_apps_windows.py` abrían la ventana y corrían todo su recorrido; `test_limpieza_programas.py` cambiaba `APPDATA` y `LOCALAPPDATA` y creaba carpetas. Ahora son clases de `unittest`: lo que preparan va en `setUp` y se deshace al terminar (las variables con `mock.patch.dict`, los reemplazos de funciones con `mock.patch`, y las carpetas y la clave del registro de prueba se borran). Antes solo imprimían el resultado; ahora lo comprueban con `assert`, así un fallo se ve como fallo. `test_aviso_admin.py` se sigue pudiendo correr como script (`python tests	est_aviso_admin.py es dark rechaza no`), pero solo bajo `if __name__ == "__main__":`. Las otras pruebas que cambiaban variables al importarse (`test_resize_e_instancia.py`, `test_responsivo.py`, `test_boton_actualizar.py`, `test_actualizador_seguro.py` y `comun.py`) también lo hacen ahora solo mientras corren.
+- **Sin pantalla, se saltan.** Las pruebas que abren ventanas la crean con `testsentana.py`. Si no hay pantalla (por ejemplo, por SSH), la clase se salta con el motivo «sin pantalla» en vez de dar error. Si hay pantalla y la ventana falla, el error sí se muestra.
+- **Iconos de una ventana anterior.** Esta causa no estaba en el pedido y salió al correr todo junto: los iconos quedaban ligados a la primera ventana que se creaba en el proceso, así que la segunda prueba que abría una ventana fallaba con «image "pyimage…" doesn't exist». `ventana.py` vacía la caché de iconos antes de crear cada ventana. El programa nunca abre dos ventanas principales en el mismo proceso, así que esto solo afectaba a las pruebas.
+
+**Prueba nueva:** `test_importar_sin_efectos.py` importa cada archivo de `tests\` en un proceso aparte, sin argumentos, y comprueba que no cambia variables de entorno, no crea ventanas, no escribe en `ProgramData` ni en `LOCALAPPDATA` y no deja archivos en `tests\`. También importa `test_aviso_admin` y comprueba que `ProgramData` y `LOCALAPPDATA` quedan iguales. Se comprobó que detecta el `test_aviso_admin.py` de la 1.0.29.
+
+**Decisiones tomadas:**
+- **El programa no se tocó.** Al importar `pcmc.history`, el programa crea su carpeta de datos (`ProgramData\PCMasterClearegistros`). Eso es comportamiento del programa, no de las pruebas, así que la prueba nueva lo deja pasar: lo importa antes de medir.
+- **Las pruebas que antes eran scripts ahora corren en la suite** y comprueban lo mismo que imprimían. `test_rendimiento.py` falla solo si la ventana se congela más de 3 segundos (lo normal son pausas de 0,2 s) o si la ruedita no llega al final de las listas. `test_apps_windows.py` busca «xbox» también en el nombre interno de cada app (por ejemplo, «Game Bar» es `Microsoft.XboxGamingOverlay`). Si la PC no tiene la app de prueba WorldNationalParks, la parte de desinstalación simulada se salta con su motivo.
+- **`test_residuos.py` sigue usando una clave real de HKCU** (solo la de la app falsa «Zebrafoo Tester») y carpetas reales de AppData y ProgramData creadas por la prueba, como antes. Todo se borra al terminar, también si la prueba falla.
+- **Versión de ejemplo en las pruebas del actualizador:** `test_actualizaciones.py` y `test_actualizador_seguro.py` usaban `v1.0.30` como «versión más nueva». Con la app ya en 1.0.30 esas pruebas fallaban, así que ahora usan `v9.0.0`, que siempre es más nueva.
+- **Push:** el remoto de la Pi en esta PC se llama `pi`, rama `main`.
 
 ## Actualizador más seguro (v1.0.29)
 
@@ -222,7 +240,7 @@ No se añadió ningún texto visible, así que `i18n_en.py` no cambió. No se to
 Documentos, Escritorio, Imágenes, Videos, Música, Descargas, la carpeta de tu usuario, Archivos de programa ni nada de Windows que esté fuera de las rutas de limpieza. Tampoco limpia el registro de Windows. Además, nunca sigue accesos directos ni enlaces de carpetas.
 
 ## Pruebas
-En la carpeta `tests\` hay pruebas automáticas que no borran nada real: `test_residuos.py`, `test_apps_windows.py`, `test_limpieza_programas.py` y `test_rendimiento.py`. Se ejecutan con `python tests\<nombre>.py` y necesitan Windows con pantalla.
+Toda la suite se corre junta con `python -m unittest discover -s tests` (desde la carpeta del proyecto). Ninguna prueba borra nada real. Desde la v1.0.30, `test_residuos.py`, `test_apps_windows.py`, `test_limpieza_programas.py`, `test_rendimiento.py` y `test_aviso_admin.py` también son pruebas de `unittest` (antes eran scripts). Las que necesitan pantalla se saltan si no la hay.
 
 `test_responsivo.py` (v1.0.23) comprueba el diseño al cambiar el tamaño. Se ejecuta con `python -m unittest tests/test_responsivo.py` (desde la carpeta del proyecto). Tiene dos partes:
 - **Lógica pura (siempre se ejecuta, sin pantalla):** reparto de anchos de columnas, líneas de la barra de botones, ancho de los textos y versión.

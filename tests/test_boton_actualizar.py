@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "src"))
-os.environ["PCMC_NO_UPDATE_CHECK"] = "1"  # nunca consultar GitHub en las pruebas
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from pcmc import app as appmod  # noqa: E402
 from pcmc import i18n  # noqa: E402
+from ventana import cerrar, nueva_app  # noqa: E402
 
 HAY_PANTALLA = os.name == "nt" or bool(os.environ.get("DISPLAY"))
 
@@ -21,15 +22,12 @@ HAY_PANTALLA = os.name == "nt" or bool(os.environ.get("DISPLAY"))
 class TestBotonActualizar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Una sola ventana para todas las pruebas: los iconos quedan ligados a la primera que se crea
-        i18n.LANG, i18n.THEME = "es", "dark"
-        appmod.apply_appearance()
-        cls.app = appmod.App(admin=False)
-        cls.app.update()
+        # Una sola ventana para todas las pruebas de la clase (sin pantalla: se salta). Nunca consulta GitHub.
+        cls.app = nueva_app(admin=False)
 
     @classmethod
     def tearDownClass(cls):
-        cls.app.destroy()
+        cerrar(cls.app)
 
     def setUp(self):  # cada prueba empieza sin actualización pendiente
         self.app.update_info = None

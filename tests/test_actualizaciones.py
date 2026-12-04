@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(AQUI), "src"))
 
 from pcmc import updates  # noqa: E402
 
-URL = "https://github.com/AxionForgeSupport/PCMasterClear/releases/download/v1.0.30/PC.Master.Clear.Setup.1.0.30.exe"
+URL = "https://github.com/AxionForgeSupport/PCMasterClear/releases/download/v9.0.0/PC.Master.Clear.Setup.9.0.0.exe"
 
 
 class _Resp(io.BytesIO):
@@ -37,9 +37,9 @@ class _Resp(io.BytesIO):
         self.close()
 
 
-def _release(tag="v1.0.30", assets=None):
+def _release(tag="v9.0.0", assets=None):
     if assets is None:
-        assets = [{"name": "PC.Master.Clear.Setup.1.0.30.exe", "browser_download_url": URL, "size": 1000}]
+        assets = [{"name": "PC.Master.Clear.Setup.9.0.0.exe", "browser_download_url": URL, "size": 1000}]
     return {"tag_name": tag, "assets": assets}
 
 
@@ -76,7 +76,7 @@ class TestRevision(unittest.TestCase):
     def test_hay_version_nueva(self):
         llamadas = []
         u = updates.check(opener=_opener(_release(), llamadas))
-        self.assertEqual((u.version, u.name, u.url, u.size), ("1.0.30", "PC.Master.Clear.Setup.1.0.30.exe", URL, 1000))
+        self.assertEqual((u.version, u.name, u.url, u.size), ("9.0.0", "PC.Master.Clear.Setup.9.0.0.exe", URL, 1000))
         self.assertEqual(llamadas, [(updates.API_URL, 10)])  # la API correcta, con 10 s de espera máxima
         self.assertEqual(updates.API_URL,
                          "https://api.github.com/repos/AxionForgeSupport/PCMasterClear/releases/latest")
@@ -94,23 +94,23 @@ class TestRevision(unittest.TestCase):
 
     def test_eleccion_del_instalador(self):
         otro = {"name": "notas.txt", "browser_download_url": URL.replace(".exe", ".txt"), "size": 5}
-        exacto = {"name": "PC.Master.Clear.Setup.1.0.30.exe", "browser_download_url": URL, "size": 1000}
+        exacto = {"name": "PC.Master.Clear.Setup.9.0.0.exe", "browser_download_url": URL, "size": 1000}
         setup = {"name": "PC.Master.Clear.Setup.exe", "browser_download_url": URL, "size": 900}
-        self.assertEqual(updates.pick_asset(_release(assets=[otro, setup, exacto]), "1.0.30"), exacto)
-        self.assertEqual(updates.pick_asset(_release(assets=[otro, setup]), "1.0.30"), setup)
-        self.assertIsNone(updates.pick_asset(_release(assets=[otro]), "1.0.30"))
-        malo = dict(exacto, browser_download_url="https://ejemplo.com/PC.Master.Clear.Setup.1.0.30.exe")
-        self.assertIsNone(updates.pick_asset(_release(assets=[malo]), "1.0.30"))   # solo desde GitHub
+        self.assertEqual(updates.pick_asset(_release(assets=[otro, setup, exacto]), "9.0.0"), exacto)
+        self.assertEqual(updates.pick_asset(_release(assets=[otro, setup]), "9.0.0"), setup)
+        self.assertIsNone(updates.pick_asset(_release(assets=[otro]), "9.0.0"))
+        malo = dict(exacto, browser_download_url="https://ejemplo.com/PC.Master.Clear.Setup.9.0.0.exe")
+        self.assertIsNone(updates.pick_asset(_release(assets=[malo]), "9.0.0"))   # solo desde GitHub
         http = dict(exacto, browser_download_url=URL.replace("https:", "http:"))
-        self.assertIsNone(updates.pick_asset(_release(assets=[http]), "1.0.30"))   # solo https
+        self.assertIsNone(updates.pick_asset(_release(assets=[http]), "9.0.0"))   # solo https
         vacio = dict(exacto, size=0)
-        self.assertIsNone(updates.pick_asset(_release(assets=[vacio]), "1.0.30"))
+        self.assertIsNone(updates.pick_asset(_release(assets=[vacio]), "9.0.0"))
 
 
 class TestDescarga(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="pcmc_upd_")
-        self.u = updates.Update("1.0.30", "PC.Master.Clear.Setup.1.0.30.exe", URL, 1000)
+        self.u = updates.Update("9.0.0", "PC.Master.Clear.Setup.9.0.0.exe", URL, 1000)
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -119,10 +119,10 @@ class TestDescarga(unittest.TestCase):
         avance = []
         p = updates.download(self.u, lambda a, b: avance.append((a, b)), dest_dir=self.dir,
                              opener=_opener(b"x" * 1000))
-        self.assertEqual(p, os.path.join(self.dir, "PC.Master.Clear.Setup.1.0.30.exe"))
+        self.assertEqual(p, os.path.join(self.dir, "PC.Master.Clear.Setup.9.0.0.exe"))
         self.assertEqual(os.path.getsize(p), 1000)
         self.assertEqual(avance[-1], (1000, 1000))
-        self.assertEqual(os.listdir(self.dir), ["PC.Master.Clear.Setup.1.0.30.exe"])  # sin .part
+        self.assertEqual(os.listdir(self.dir), ["PC.Master.Clear.Setup.9.0.0.exe"])  # sin .part
 
     def test_tamano_distinto_borra_el_archivo(self):
         for datos in (b"x" * 999, b"x" * 1001, b""):
@@ -136,7 +136,7 @@ class TestDescarga(unittest.TestCase):
         self.assertEqual(os.listdir(self.dir), [])
 
     def test_solo_desde_github(self):
-        malo = updates.Update("1.0.30", self.u.name, "https://ejemplo.com/x.exe", 1000)
+        malo = updates.Update("9.0.0", self.u.name, "https://ejemplo.com/x.exe", 1000)
         with self.assertRaises(updates.DownloadError):
             updates.download(malo, dest_dir=self.dir, opener=_opener(b"x" * 1000))
 
@@ -147,10 +147,10 @@ class TestDescarga(unittest.TestCase):
         self.assertEqual(os.listdir(self.dir), [])
 
     def test_nombre_raro_no_sale_de_la_carpeta(self):
-        raro = updates.Update("1.0.30", "..\\..\\Windows\\PC Master Setup.exe", URL, 3)
+        raro = updates.Update("9.0.0", "..\\..\\Windows\\PC Master Setup.exe", URL, 3)
         p = updates.download(raro, dest_dir=self.dir, opener=_opener(b"abc"))
         self.assertEqual(os.path.dirname(p), self.dir)
-        noexe = updates.Update("1.0.30", "PC.Master.Clear.Setup.1.0.30.zip", URL, 3)
+        noexe = updates.Update("9.0.0", "PC.Master.Clear.Setup.9.0.0.zip", URL, 3)
         with self.assertRaises(updates.DownloadError):
             updates.download(noexe, dest_dir=self.dir, opener=_opener(b"abc"))
 

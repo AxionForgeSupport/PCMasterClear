@@ -22,11 +22,19 @@ from unittest import mock
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(RAIZ, "src"))
-os.environ["PCMC_NO_UPDATE_CHECK"] = "1"  # nunca consultar GitHub en las pruebas
-# Ajustes y bloqueo en una carpeta de prueba (no tocan C:\ProgramData\PCMasterClear real)
-_TMP = tempfile.mkdtemp(prefix="pcmc_v1027_")
-os.environ["ProgramData"] = os.path.join(_TMP, "pd")
-os.environ["LOCALAPPDATA"] = os.path.join(_TMP, "la")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# v1.0.30: importar no cambia nada. Mientras corren las pruebas de este módulo, los ajustes y el bloqueo van a
+# una carpeta de prueba (no tocan C:\ProgramData\PCMasterClear real); al terminar todo vuelve como estaba.
+_ENTORNO = {}
+
+
+def setUpModule():
+    import shutil
+    tmp = tempfile.mkdtemp(prefix="pcmc_v1027_")
+    env = mock.patch.dict(os.environ, {"PCMC_NO_UPDATE_CHECK": "1", "ProgramData": os.path.join(tmp, "pd"),
+                                       "LOCALAPPDATA": os.path.join(tmp, "la")})
+    env.start()
+    _ENTORNO["env"], _ENTORNO["tmp"], _ENTORNO["rm"] = env, tmp, shutil.rmtree
 
 
 def _simular_windows():
@@ -274,13 +282,8 @@ def _ventana():
     """Una sola ventana para todas las pruebas del módulo: los iconos de customtkinter quedan ligados a la
     primera raíz de Tk, así que crear una segunda en el mismo proceso da «image pyimage3 doesn't exist»."""
     if "app" not in _VENTANA:
-        from pcmc import app as appmod
-        from pcmc import i18n
-        i18n.LANG, i18n.THEME = "es", "dark"
-        appmod.apply_appearance()
-        app = appmod.App(admin=False)
-        app.geometry("1280x800+0+0")
-        app.update()
+        from ventana import nueva_app  # sin pantalla: unittest.SkipTest
+        app = nueva_app(admin=False, geometry="1280x800+0+0")
         flush_resize()
         _VENTANA["app"] = app
     return _VENTANA["app"]
@@ -290,6 +293,10 @@ def tearDownModule():
     app = _VENTANA.pop("app", None)
     if app is not None:
         app.destroy()
+    env = _ENTORNO.pop("env", None)
+    if env is not None:
+        env.stop()
+        _ENTORNO["rm"](_ENTORNO.pop("tmp"), True)
 
 
 @unittest.skipUnless(HAY_PANTALLA, "no hay pantalla")
