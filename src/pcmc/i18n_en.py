@@ -795,6 +795,17 @@ EN = {
     "No se pudo comprobar si hay actualizaciones. Revisa tu conexión.": "Couldn't check for updates. Check your connection.",
     "No se pudo actualizar": "Couldn't update",
     "La descarga falló, inténtalo de nuevo.": "The download failed, please try again.",
+    "El instalador descargado no coincide con el publicado (falló la verificación SHA-256). Se borró y no se instaló nada. Inténtalo de nuevo más tarde.":
+        "The downloaded installer doesn't match the published one (the SHA-256 check failed). It was deleted and nothing was installed. Please try again later.",
+    "El instalador se descargó, pero no se pudo iniciar la actualización. Inténtalo de nuevo.":
+        "The installer was downloaded, but the update couldn't start. Please try again.",
+    "Actualización de PC Master Clear": "PC Master Clear update",
+    "PC Master Clear no terminó de cerrarse, así que no se instaló la actualización. Vuelve a abrir el programa e inténtalo de nuevo.":
+        "PC Master Clear didn't finish closing, so the update wasn't installed. Open the program again and try again.",
+    "No se instaló la actualización (se canceló o no se dio el permiso de Windows). Sigues con la versión que tenías y puedes intentarlo de nuevo desde el botón de actualizar.":
+        "The update wasn't installed (it was canceled or Windows permission wasn't granted). You still have the version you had, and you can try again from the update button.",
+    "La actualización se instaló, pero PC Master Clear no pudo abrirse.\n\nVuelve a instalarlo como administrador: haz clic derecho en el instalador y elige «Ejecutar como administrador».\n\nEl instalador está en:\n{path}":
+        "The update was installed, but PC Master Clear couldn't open.\n\nInstall it again as administrator: right-click the installer and choose \"Run as administrator\".\n\nThe installer is at:\n{path}",
     "El instalador se descargó, pero no se abrió (¿se rechazó el permiso de Windows?). Inténtalo de nuevo.":
         "The installer was downloaded but didn't open (was the Windows permission declined?). Please try again.",
     "Hay una limpieza o un análisis en curso. Actualiza cuando termine.":

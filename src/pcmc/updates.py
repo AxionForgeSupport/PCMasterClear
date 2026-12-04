@@ -4,6 +4,7 @@ Solo se conecta a la API pública de GitHub y a la descarga del instalador. No e
 única información que sale es la petición normal de la página (con un agente «PCMasterClear/<versión>").
 Este módulo no usa la interfaz: la ventana lo llama desde un hilo en segundo plano.
 """
+import hashlib
 import json
 import os
 import re
@@ -27,6 +28,7 @@ class Update:
     name: str      # "PC.Master.Clear.Setup.1.0.25.exe"
     url: str       # browser_download_url del asset
     size: int      # bytes, según GitHub
+    sha256_url: str = ""  # v1.0.29: enlace a «<instalador>.sha256» si la release lo trae ("" en releases viejas)
 
 
 def parse_version(text):
@@ -88,16 +90,68 @@ def check(timeout=TIMEOUT, opener=urllib.request.urlopen):
     asset = pick_asset(data, version)
     if asset is None:
         raise ValueError("la release no tiene instalador")
-    return Update(version, str(asset["name"]), str(asset["browser_download_url"]), int(asset["size"]))
+    sha = pick_sha256(data, str(asset["name"]))
+    return Update(version, str(asset["name"]), str(asset["browser_download_url"]), int(asset["size"]),
+                  str(sha["browser_download_url"]) if sha else "")
+
+
+def pick_sha256(release, installer_name):
+    """v1.0.29: el archivo «<instalador>.sha256» de la release (mismo nombre + .sha256, sin distinguir mayúsculas),
+    que debe venir de GitHub. None si la release no lo trae (releases anteriores a la 1.0.29)."""
+    want = (installer_name + ".sha256").lower()
+    for a in release.get("assets") or []:
+        if isinstance(a, dict) and str(a.get("name", "")).lower() == want                 and _host_ok(str(a.get("browser_download_url", ""))):
+            return a
+    return None
+
+
+def parse_sha256(text):
+    """Saca el hash de un archivo .sha256 («<64 hex>» o «<64 hex>  nombre.exe»). None si no hay uno válido."""
+    m = re.search(r"(?<![0-9A-Fa-f])([0-9A-Fa-f]{64})(?![0-9A-Fa-f])", text or "")
+    return m.group(1).lower() if m else None
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fetch_sha256(update, opener=urllib.request.urlopen, timeout=TIMEOUT):
+    """Descarga el .sha256 publicado y devuelve el hash esperado. Lanza DownloadError si no se puede leer."""
+    if not _host_ok(update.sha256_url):
+        raise DownloadError("origen no permitido")
+    try:
+        with opener(_request(update.sha256_url), timeout=timeout) as r:
+            final = r.geturl() if hasattr(r, "geturl") else update.sha256_url
+            if not _host_ok(final):
+                raise DownloadError("origen no permitido")
+            text = r.read(4096).decode("utf-8", "replace")
+    except DownloadError:
+        raise
+    except Exception as e:  # noqa: BLE001  sin internet, 404, etc.
+        raise DownloadError("no se pudo leer el archivo .sha256") from e
+    h = parse_sha256(text)
+    if not h:
+        raise DownloadError("el archivo .sha256 no tiene un hash válido")
+    return h
 
 
 class DownloadError(Exception):
     pass
 
 
+class HashMismatch(DownloadError):
+    """El SHA-256 del instalador descargado no coincide con el publicado (v1.0.29)."""
+
+
 def download(update, progress=None, dest_dir=None, opener=urllib.request.urlopen, timeout=30):
     """Descarga el instalador a la carpeta temporal de Windows. progress(bajados, total) se llama al avanzar.
-    Si el tamaño no coincide con el de GitHub, borra el archivo y lanza DownloadError. Devuelve la ruta."""
+    Si el tamaño no coincide con el de GitHub, borra el archivo y lanza DownloadError. Devuelve la ruta.
+    v1.0.29: si la release trae «<instalador>.sha256», además compara el SHA-256; si no coincide, borra el archivo
+    y lanza HashMismatch. Sin ese archivo (releases viejas) solo se comprueba el tamaño, como antes."""
     dest_dir = dest_dir or tempfile.gettempdir()
     safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(update.name)) or "PCMasterClearSetup.exe"
     if not safe_name.lower().endswith(".exe"):
@@ -107,7 +161,9 @@ def download(update, progress=None, dest_dir=None, opener=urllib.request.urlopen
     path = os.path.join(dest_dir, safe_name)
     part = path + ".part"
     got = 0
+    digest = hashlib.sha256()
     try:
+        expected = fetch_sha256(update, opener) if update.sha256_url else None
         with opener(_request(update.url), timeout=timeout) as r, open(part, "wb") as f:
             final = r.geturl() if hasattr(r, "geturl") else update.url
             if not _host_ok(final):
@@ -120,10 +176,13 @@ def download(update, progress=None, dest_dir=None, opener=urllib.request.urlopen
                 if got > update.size:  # más grande de lo anunciado: no seguir
                     break
                 f.write(chunk)
+                digest.update(chunk)
                 if progress:
                     progress(got, update.size)
         if got != update.size or os.path.getsize(part) != update.size:
             raise DownloadError("tamaño distinto")
+        if expected is not None and digest.hexdigest() != expected:
+            raise HashMismatch("el SHA-256 no coincide")
         if os.path.exists(path):
             os.remove(path)
         os.replace(part, path)
@@ -138,9 +197,3 @@ def download(update, progress=None, dest_dir=None, opener=urllib.request.urlopen
         if isinstance(e, DownloadError):
             raise
         raise DownloadError(str(e)) from e
-
-
-def launch_installer(path):
-    """Abre el instalador con su asistente normal (visible). Usa ShellExecute para que Windows pida permisos
-    de administrador. Si el usuario dice «No» en ese aviso, lanza OSError y la app NO se cierra."""
-    os.startfile(path)  # noqa: S606  (solo existe en Windows)

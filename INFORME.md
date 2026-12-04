@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.28: qué hace y cómo se usa
+# PC Master Clear 1.0.29: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.28.exe` (un solo archivo, no necesita instalarse).
+**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.29.exe` (un solo archivo, no necesita instalarse).
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -89,6 +89,27 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Actualizador más seguro (v1.0.29)
+
+Al actualizar a la 1.0.27 con el botón, la app nueva no abrió («Failed to load Python DLL … python314.dll»). La instalación estaba bien: el problema era el orden. La app abría el instalador y **después** se cerraba, así que el instalador podía correr mientras el programa viejo seguía vivo. Ahora el botón hace esto:
+
+1. **Descarga y verifica.** Además del tamaño, si la release trae el archivo `<instalador>.sha256`, la app lo descarga, calcula el SHA-256 del instalador y lo compara. Si no coincide, borra la descarga, muestra «El instalador descargado no coincide con el publicado (falló la verificación SHA-256). Se borró y no se instaló nada.» y no instala nada. Las releases viejas sin `.sha256` siguen verificándose solo por tamaño.
+2. **Se cierra antes de instalar.** La app copia su propio `.exe` a `%TEMP%\PCMasterClear-actualizar\PCMasterClear-ayudante.exe`, lo abre en modo ayudante y se cierra. El ayudante espera a que los procesos de la app terminen (el `.exe` de un solo archivo usa dos procesos y espera a los dos), deja 2 segundos más de margen y recién entonces corre el instalador. Si la app no termina de cerrarse en 60 segundos, no instala y lo explica.
+3. **Comprueba que la versión nueva abre.** Cuando el instalador termina, el ayudante abre el programa instalado (la ruta sale del registro de Windows) y espera a que aparezca su ventana y siga abierta unos segundos. Si se cierra enseguida, o no aparece ninguna ventana en 30 segundos (como pasó con el error de la DLL, que deja el proceso esperando), muestra: «La actualización se instaló, pero PC Master Clear no pudo abrirse. Vuelve a instalarlo como administrador: haz clic derecho en el instalador y elige «Ejecutar como administrador».», con la ruta del instalador.
+
+**Decisiones tomadas:**
+- **El ayudante es una copia temporal del mismo programa** (`--ayudante-actualizacion`), no un script aparte. Así no hay dependencias nuevas, la lógica está en Python y se prueba (`src/pcmc/ayudante.py`). Es una copia, y no el `.exe` instalado, para que el instalador pueda reemplazar ese archivo. La copia queda en `%TEMP%` y se sobrescribe en la próxima actualización.
+- **El instalador corre en modo `/SILENT`** (con su barra de progreso y el botón Cancelar, pero sin las páginas del asistente). Antes se abría el asistente completo. El cambio evita que el asistente abra la app al final al mismo tiempo que el ayudante, que es quien la abre para comprobar que funciona. La actualización sigue empezando solo cuando pulsas el botón: nunca instala sola.
+- **Si el instalador no corre** (se cancela, se responde «No» al permiso de Windows o falla), el ayudante vuelve a abrir la versión que ya tenías y avisa que no se instaló. Antes, en ese caso la app no se cerraba. Ahora ya está cerrada cuando el instalador pide el permiso, así que el ayudante la vuelve a abrir.
+- **Si el `.sha256` está en la release pero no se puede leer** (sin internet, archivo vacío o sin un hash válido), no se instala: se trata como una descarga fallida. Se acepta el formato `<hash>` solo o `<hash>  <nombre>`, sin distinguir mayúsculas. El archivo tiene que llamarse exactamente como el instalador más `.sha256` (por ejemplo `PC.Master.Clear.Setup.1.0.29.exe.sha256`) y venir de GitHub.
+- **«Sigue abierta»** quiere decir que apareció una ventana de PC Master Clear y que, 4 segundos después, el proceso sigue vivo o la ventana sigue visible. Esto cubre también el caso sin permisos: la app muestra el aviso de administrador y se vuelve a abrir como otro proceso.
+- **La primera actualización con el ayudante será de la 1.0.29 a una versión posterior.** Actualizar desde la 1.0.28 o anteriores todavía usa el orden viejo, porque ese código es el de la app instalada.
+- **Push:** el repositorio central de la Pi se llama `pi` en esta PC (no `origin`), así que se subió a `pi`, rama `main`.
+
+**Probado aquí:** `test_actualizador_seguro.py` (22 pruebas con simulaciones y reloj falso: verificación por hash, orden, comprobación después de instalar, mensajes en español e inglés y entrada por `main.py`). En Windows real también se comprobaron las piezas del ayudante sin instalar nada: detecta si un proceso está vivo, corre un «instalador» de prueba y lee su código de salida, encuentra la ruta instalada en el registro y detecta la ventana de la app.
+
+**Pendiente de probar en tu PC:** una actualización completa con el botón, cuando la 1.0.29 esté instalada y haya una release más nueva con su `.sha256`.
 
 ## Aviso de versión anterior y redimensionado suave de verdad (v1.0.28)
 

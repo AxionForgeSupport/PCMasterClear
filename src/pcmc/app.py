@@ -6,7 +6,7 @@ import webbrowser
 
 import customtkinter as ctk
 
-from . import i18n, icons, instancia, updates
+from . import ayudante, i18n, icons, instancia, updates
 from .i18n import _
 from .ui_clean import CleanPage
 from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD2, MUTED, SIDEBAR, TEXT, YELLOW, Coalescer, Worker, button, c, font,
@@ -306,7 +306,8 @@ class App(ctk.CTk):
                 pass
 
     def start_update(self):
-        """Descarga el instalador de la versión nueva a la carpeta temporal, lo abre y cierra la app."""
+        """Descarga el instalador de la versión nueva a la carpeta temporal y lo verifica (tamaño y, si la release
+        lo trae, SHA-256). v1.0.29: la app se cierra y un ayudante aparte instala cuando ya está cerrada."""
         u = self.update_info
         if not u or self.update_busy:
             return
@@ -327,26 +328,32 @@ class App(ctk.CTk):
         def work():
             try:
                 return updates.download(u, progress)
+            except updates.HashMismatch:  # el archivo ya se borró
+                return "hash"
             except Exception:  # noqa: BLE001  tamaño distinto, sin internet, etc. (el archivo ya se borró)
                 return None
         self.worker.start(work, self._update_downloaded, lambda e: self._update_downloaded(None))
 
+    def _update_failed(self, text):
+        self.update_busy = False
+        self._set_update_state()
+        info(self, _("No se pudo actualizar"), text)
+
     def _update_downloaded(self, path):
+        if path == "hash":
+            self._update_failed(_("El instalador descargado no coincide con el publicado (falló la verificación "
+                                  "SHA-256). Se borró y no se instaló nada. Inténtalo de nuevo más tarde."))
+            return
         if not path:
-            self.update_busy = False
-            self._set_update_state()
-            info(self, _("No se pudo actualizar"), _("La descarga falló, inténtalo de nuevo."))
+            self._update_failed(_("La descarga falló, inténtalo de nuevo."))
             return
         try:
-            updates.launch_installer(path)
+            # v1.0.29: el ayudante espera a que la app se cierre del todo y recién entonces corre el instalador
+            ayudante.start_helper(path)
         except OSError:
-            # Por ejemplo: se respondió «No» al aviso de Windows. La app sigue abierta.
-            self.update_busy = False
-            self._set_update_state()
-            info(self, _("No se pudo actualizar"), _("El instalador se descargó, pero no se abrió (¿se rechazó el "
-                                                     "permiso de Windows?). Inténtalo de nuevo."))
+            self._update_failed(_("El instalador se descargó, pero no se pudo iniciar la actualización. "
+                                  "Inténtalo de nuevo."))
             return
-        # Se cierra para que el instalador pueda reemplazar los archivos del programa
         self.after(300, self.destroy)
 
 
