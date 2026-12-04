@@ -1,11 +1,13 @@
 ; PC Master Clear - Script de instalador para Inno Setup
-; El .exe compilado lleva la version en el nombre; instalado se llama siempre igual, para que los
-; accesos directos y la tarea programada sigan sirviendo al actualizar.
+; v1.0.31: el programa se compila como CARPETA (dist\PC Master Clear <version>\ con el .exe y _internal) y se
+; instala la carpeta completa. El .exe compilado lleva la version en el nombre; instalado se llama siempre igual
+; ({app}\PC Master Clear.exe), para que los accesos directos, la tarea programada, el actualizador y el bloqueo
+; de una sola copia sigan sirviendo al actualizar.
 ; Guardar como: PC Master Clear.iss  (en la carpeta PC Master Clear)
 ; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\PC Master Clear Setup <version>.exe
 
 #define MyAppName "PC Master Clear"
-#define MyAppVersion "1.0.30"
+#define MyAppVersion "1.0.31"
 #define MyAppPublisher "AxionForge"
 #define MyAppExeName "PC Master Clear.exe"
 
@@ -33,8 +35,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Antes de copiar: se quitan las librerias de la version anterior, para que no queden DLL viejas mezcladas
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "dist\{#MyAppName} {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "dist\{#MyAppName} {#MyAppVersion}\{#MyAppName} {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "dist\{#MyAppName} {#MyAppVersion}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[UninstallDelete]
+; Al desinstalar se borra la carpeta _internal completa (tambien lo que el programa haya creado dentro).
+; Nunca {app} entero, por si se eligio instalar en una carpeta con otras cosas: el desinstalador quita sus
+; archivos y la carpeta {app} queda borrada si quedo vacia.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

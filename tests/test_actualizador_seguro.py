@@ -288,18 +288,70 @@ class TestDespuesDeInstalar(unittest.TestCase):
 
 
 class TestLanzarAyudante(unittest.TestCase):
-    def test_compilado_usa_una_copia_temporal_del_exe(self):
+    def _instalado_como_carpeta(self):
+        """Programa instalado como carpeta (v1.0.31): el .exe y _internal con la DLL de Python."""
+        pf = tempfile.mkdtemp(prefix="pcmc_pf_")
+        self.addCleanup(shutil.rmtree, pf, True)
+        exe = os.path.join(pf, "PC Master Clear.exe")
+        os.makedirs(os.path.join(pf, "_internal"))
+        for p, datos in ((exe, b"MZ exe"), (os.path.join(pf, "_internal", "python314.dll"), b"dll")):
+            with open(p, "wb") as f:
+                f.write(datos)
+        return pf, exe
+
+    def test_compilado_como_carpeta_copia_la_carpeta_entera(self):
+        """v1.0.31: un .exe solo no arranca sin su carpeta _internal: el ayudante copia la carpeta completa."""
+        pf, exe = self._instalado_como_carpeta()
+        d = tempfile.mkdtemp(prefix="pcmc_ayud_")
+        self.addCleanup(shutil.rmtree, d, True)
+        cmd = ayudante.helper_command(r"C:\Temp\setup.exe", [10], [exe], frozen=True, executable=exe, copy_dir=d,
+                                      onefile=False)
+        copia = os.path.join(d, "app")
+        self.assertEqual(cmd[0], os.path.join(copia, "PC Master Clear.exe"))
+        self.assertTrue(os.path.isfile(os.path.join(copia, "_internal", "python314.dll")), "falta _internal")
+        self.assertNotEqual(os.path.normcase(os.path.dirname(cmd[0])), os.path.normcase(pf),
+                            "nunca el programa instalado: el instalador tiene que poder reemplazarlo")
+        self.assertEqual(cmd[1], ayudante.FLAG)
+        self.assertEqual(json.loads(cmd[2]), {"pids": [10], "instalador": r"C:\Temp\setup.exe", "app": [exe]})
+        # Una segunda actualización reemplaza la copia anterior (no se acumulan carpetas)
+        cmd2 = ayudante.helper_command(r"C:\Temp\setup.exe", [10], [exe], frozen=True, executable=exe, copy_dir=d,
+                                       onefile=False)
+        self.assertEqual(cmd2[0], cmd[0])
+
+    def test_un_solo_archivo_copia_solo_el_exe(self):
+        """Versiones viejas (hasta la 1.0.30, --onefile): basta copiar el .exe."""
         d = tempfile.mkdtemp(prefix="pcmc_ayud_")
         self.addCleanup(shutil.rmtree, d, True)
         copias = []
         cmd = ayudante.helper_command(r"C:\Temp\setup.exe", [10, 11], [r"C:\PF\PC Master Clear.exe"], frozen=True,
-                                      executable=r"C:\PF\PC Master Clear.exe", copy_dir=d,
+                                      executable=r"C:\PF\PC Master Clear.exe", copy_dir=d, onefile=True,
                                       copy=lambda a, b: copias.append((a, b)))
         self.assertEqual(copias, [(r"C:\PF\PC Master Clear.exe", os.path.join(d, "PCMasterClear-ayudante.exe"))])
         self.assertEqual(cmd[0], os.path.join(d, "PCMasterClear-ayudante.exe"), "nunca el .exe instalado")
-        self.assertEqual(cmd[1], ayudante.FLAG)
-        self.assertEqual(json.loads(cmd[2]), {"pids": [10, 11], "instalador": r"C:\Temp\setup.exe",
-                                              "app": [r"C:\PF\PC Master Clear.exe"]})
+
+    def test_la_copia_no_va_a_temp(self):
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": r"C:\Users\x\AppData\Local"}):
+            self.assertEqual(ayudante._carpeta_ayudante(), r"C:\Users\x\AppData\Local\PCMasterClear\ayudante")
+
+    def test_como_reconoce_el_empaque(self):
+        pf = r"C:\Program Files (x86)\PC Master Clear"
+        exe = pf + r"\PC Master Clear.exe"
+        self.assertFalse(ayudante.es_un_solo_archivo(True, pf + r"\_internal", exe), "carpeta (--onedir)")
+        self.assertTrue(ayudante.es_un_solo_archivo(True, r"C:\Users\x\AppData\Local\Temp\_MEI12345", exe),
+                        "un solo archivo (--onefile)")
+        self.assertFalse(ayudante.es_un_solo_archivo(False, None, exe), "sin compilar")
+
+    def test_como_carpeta_espera_solo_a_su_proceso(self):
+        """Como carpeta no hay proceso «cargador»: el padre es el Explorador y no hay que esperarlo."""
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(ayudante, "es_un_solo_archivo", return_value=False):
+            pids, cmd = ayudante.current_app()
+        self.assertEqual(pids, [os.getpid()])
+        self.assertEqual(cmd, [sys.executable])
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(ayudante, "es_un_solo_archivo", return_value=True):
+            pids, _cmd = ayudante.current_app()
+        self.assertEqual(pids, [os.getpid(), os.getppid()])
 
     def test_main_py_entra_en_modo_ayudante_sin_abrir_la_app(self):
         r = subprocess.run([sys.executable, os.path.join(RAIZ, "src", "main.py"), ayudante.FLAG, "no-es-json"],

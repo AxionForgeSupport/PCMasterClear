@@ -1,6 +1,6 @@
-# PC Master Clear 1.0.30: qué hace y cómo se usa
+# PC Master Clear 1.0.31: qué hace y cómo se usa
 
-**Programa:** `dist\PC Master Clear <versión>.exe`, por ejemplo `PC Master Clear 1.0.30.exe` (un solo archivo, no necesita instalarse).
+**Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
 
 Al abrirlo, el programa explica por qué necesita permisos de administrador. Presiona **Continuar** y, cuando Windows pregunte, responde **Sí**. Si cierras ese aviso sin dar permiso, el programa no se abre.
@@ -89,6 +89,24 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## La app se instala como carpeta (v1.0.31)
+
+El aviso «Failed to load Python DLL '…\Temp\_MEIxxxxx\python314.dll'» salió dos veces, en dos PC, al abrir una versión nueva por primera vez. La causa era el empaque de un solo archivo (`--onefile`): cada vez que se abría, el programa se descomprimía entero en `%TEMP%\_MEIxxxxx` y cargaba Python desde ahí, y a veces Windows no lo dejaba terminar.
+
+**Ahora** `build.ps1` compila con `--onedir`: queda una carpeta con `PC Master Clear <versión>.exe` y `_internal` (75 MB, unos 1.070 archivos). El instalador copia esa carpeta a `C:\Program Files (x86)\PC Master Clear\`. El programa sigue siendo `C:\Program Files (x86)\PC Master Clear\PC Master Clear.exe`, así que los accesos directos, la limpieza programada, el actualizador y el bloqueo de una sola copia siguen sirviendo. Al abrir no se descomprime nada. De paso, el instalador bajó de 34,9 MB a 24,5 MB. `build.ps1` también genera el archivo `.sha256` con el nombre con puntos, como se hacía a mano.
+
+**Qué más cambió (solo lo que suponía un solo archivo):**
+- **El ayudante del actualizador copia la carpeta completa.** Antes copiaba solo el `.exe`, y un `.exe` sin su `_internal` no arranca. La copia va a `%LOCALAPPDATA%\PCMasterClear\ayudante\app` (tarda menos de 1 segundo) y se reemplaza en cada actualización.
+- **El ayudante ya no espera a un proceso «cargador».** El programa de un solo archivo usaba dos procesos y el ayudante esperaba a los dos (el segundo era el padre). Como carpeta hay un solo proceso: si siguiera esperando al padre, esperaría al Explorador de Windows y nunca instalaría. Ahora mira cómo está compilado el programa y espera al padre solo si es de un solo archivo.
+- **Instalador:** antes de copiar borra la carpeta `_internal` vieja, para que no queden librerías de otra versión mezcladas. Al desinstalar borra `_internal` completa (también lo que el programa haya creado dentro) y los archivos que instaló.
+
+**Decisiones tomadas:**
+- **La copia del ayudante ya no va a `%TEMP%`,** sino a `%LOCALAPPDATA%\PCMasterClear\ayudante`. Así se evita la carpeta temporal, que es justo donde fallaba la carga de la DLL.
+- **El desinstalador no borra la carpeta de instalación entera a la fuerza.** Si alguien eligió instalar en una carpeta con otras cosas, se perderían. Borra sus archivos y `_internal`, y la carpeta queda eliminada si queda vacía, que es el caso normal.
+- **Actualizar desde la 1.0.30 o anteriores** usa el ayudante viejo, que copia solo el `.exe`. Para esa actualización basta, porque el programa viejo es de un solo archivo. El instalador nuevo reemplaza el `.exe` y agrega `_internal`.
+- **Probado aquí:** se compiló una vez con el `build.ps1` nuevo. La app abrió desde la carpeta: se reabrió como administrador y mostró su ventana, y no se creó ninguna carpeta `_MEI` en Temp. La copia real del ayudante también arranca (devuelve el código esperado). Esa ventana de prueba quedó abierta como administrador y desde aquí no se pudo cerrar. El instalador no se ejecutó aquí: la primera instalación real se hará en la PC.
+- **Push:** el remoto de la Pi en esta PC se llama `pi`, rama `main`.
 
 ## Pruebas que no se rompen entre sí (v1.0.30)
 
@@ -267,4 +285,4 @@ Toda la suite se corre junta con `python -m unittest discover -s tests` (desde l
 `test_liberado.py` (v1.0.24) comprueba el liberado medido con enlaces duros reales en una carpeta temporal y el espacio en disco simulado. Se ejecuta con `python -m unittest discover -s tests -p "test_liberado.py"`. No se probó con un Windows.old real.
 
 ## Para volver a compilar
-Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller). El código está en `src\`.
+Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller, e Inno Setup para el instalador). Deja la carpeta `dist\PC Master Clear <versión>\`, el instalador `dist\installer\PC Master Clear Setup <versión>.exe` y su archivo `PC.Master.Clear.Setup.<versión>.exe.sha256`. El código está en `src\`.

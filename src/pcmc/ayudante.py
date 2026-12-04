@@ -3,8 +3,9 @@
 Hasta la v1.0.28 la app abría el instalador y DESPUÉS se cerraba: el instalador podía reemplazar el programa
 mientras el proceso viejo (y su carpeta temporal _MEI) seguía vivo. Ahora:
 
-1. La app copia su propio .exe a la carpeta temporal y lo abre en modo ayudante (`--ayudante-actualizacion`).
-   Es una copia para que el .exe instalado quede libre y el instalador lo pueda reemplazar.
+1. La app copia su propio programa (v1.0.31: la carpeta con el .exe y «_internal») a
+   %LOCALAPPDATA%\\PCMasterClear\\ayudante y lo abre en modo ayudante (`--ayudante-actualizacion`).
+   Es una copia para que el programa instalado quede libre y el instalador lo pueda reemplazar.
 2. La app se cierra. El ayudante espera a que sus procesos terminen (y unos 2 s más) y recién entonces corre el
    instalador (con su barra de progreso; Windows pide permiso si hace falta) y espera a que termine.
 3. Abre la versión nueva y comprueba que su ventana aparece y que sigue abierta unos segundos. Si no, muestra un
@@ -102,33 +103,64 @@ def run(pids, installer, app_cmd, so):
 
 
 # ------------------------------------------------------------ lanzar el ayudante (desde la app)
+def es_un_solo_archivo(frozen=None, meipass=None, executable=None):
+    """True si el programa corre compilado en un solo archivo (--onefile, hasta la v1.0.30): se descomprime en
+    %TEMP%\\_MEIxxxx. Desde la v1.0.31 se compila como carpeta (--onedir): sys._MEIPASS es la carpeta
+    «_internal» que está junto al .exe."""
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    meipass = getattr(sys, "_MEIPASS", None) if meipass is None else meipass
+    executable = executable or sys.executable
+    if not frozen or not meipass:
+        return False
+    junto_al_exe = os.path.dirname(os.path.abspath(executable))
+    return os.path.normcase(os.path.dirname(os.path.abspath(meipass))) != os.path.normcase(junto_al_exe)
+
+
+def _carpeta_ayudante():
+    """Dónde va la copia del ayudante: %LOCALAPPDATA%\\PCMasterClear\\ayudante (fuera de %TEMP%)."""
+    base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+    return os.path.join(base, "PCMasterClear", "ayudante")
+
+
 def helper_command(installer, pids, app_cmd, frozen=None, executable=None, main_script=None, copy_dir=None,
-                   copy=shutil.copy2):
-    """Comando para abrir el ayudante. Compilado: una copia del .exe en la carpeta temporal (el .exe instalado
-    queda libre para que el instalador lo reemplace). Sin compilar: python main.py."""
+                   copy=shutil.copy2, copytree=shutil.copytree, onefile=None):
+    """Comando para abrir el ayudante. Compilado: una copia del programa (el instalado queda libre para que el
+    instalador lo reemplace). v1.0.31: el programa es una carpeta (el .exe y «_internal»), así que se copia la
+    carpeta entera; un .exe solo no arrancaría. Sin compilar: python main.py."""
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
     executable = executable or sys.executable
     payload = json.dumps({"pids": list(pids), "instalador": installer, "app": list(app_cmd)})
     if frozen:
-        copy_dir = copy_dir or os.path.join(tempfile.gettempdir(), "PCMasterClear-actualizar")
+        onefile = es_un_solo_archivo(frozen, executable=executable) if onefile is None else onefile
+        copy_dir = copy_dir or _carpeta_ayudante()
         os.makedirs(copy_dir, exist_ok=True)
-        dest = os.path.join(copy_dir, "PCMasterClear-ayudante.exe")
-        try:
-            copy(executable, dest)
-        except OSError:  # una copia anterior sigue abierta: otro nombre
-            dest = os.path.join(copy_dir, f"PCMasterClear-ayudante-{os.getpid()}.exe")
-            copy(executable, dest)
-        return [dest, FLAG, payload]
+        if onefile:  # versiones compiladas en un solo archivo: basta el .exe
+            dest = os.path.join(copy_dir, "PCMasterClear-ayudante.exe")
+            try:
+                copy(executable, dest)
+            except OSError:  # una copia anterior sigue abierta: otro nombre
+                dest = os.path.join(copy_dir, f"PCMasterClear-ayudante-{os.getpid()}.exe")
+                copy(executable, dest)
+            return [dest, FLAG, payload]
+        origen = os.path.dirname(os.path.abspath(executable))
+        dest_dir = os.path.join(copy_dir, "app")
+        shutil.rmtree(dest_dir, ignore_errors=True)  # copia de una actualización anterior
+        if os.path.exists(dest_dir):  # sigue abierta: otra carpeta
+            dest_dir = os.path.join(copy_dir, f"app-{os.getpid()}")
+            shutil.rmtree(dest_dir, ignore_errors=True)
+        copytree(origen, dest_dir)
+        return [os.path.join(dest_dir, os.path.basename(executable)), FLAG, payload]
     main_script = main_script or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")
     return [executable, main_script, FLAG, payload]
 
 
 def current_app():
-    """(pids a esperar, comando para volver a abrir esta app). Compilado en un solo archivo, el .exe arranca un
-    proceso «cargador» que abre la app como proceso hijo: hay que esperar a los dos."""
+    """(pids a esperar, comando para volver a abrir esta app). Compilado en un solo archivo (hasta la v1.0.30), el
+    .exe arranca un proceso «cargador» que abre la app como proceso hijo: hay que esperar a los dos. Compilado
+    como carpeta (v1.0.31) hay un solo proceso: esperar al padre sería esperar al Explorador."""
     if getattr(sys, "frozen", False):
         pids = [os.getpid()]
-        if hasattr(sys, "_MEIPASS"):
+        if es_un_solo_archivo():
             pids.append(os.getppid())
         return pids, [sys.executable]
     return [os.getpid()], [sys.executable, os.path.abspath(sys.argv[0])]
