@@ -1,4 +1,5 @@
 """Piezas comunes de la interfaz: colores (modo claro y oscuro), tablas, tareas en segundo plano."""
+import itertools
 import queue
 import threading
 import time
@@ -550,10 +551,55 @@ class _Tam:
         self.width, self.height = width, height
 
 
+# ------------------------------------------------------------ nombres de comando de Tcl únicos (v1.0.43)
+# tkinter nombra cada comando de Tcl «<id del objeto><nombre de la función>», y todos los lambdas se llaman
+# «<lambda>». Cuando un widget se destruye, tkinter borra sus comandos, pero un `after` que ese widget dejó
+# pendiente SIGUE en la cola de Tcl con ese nombre. Python reutiliza los id: el nombre pasa a ser de OTRO lambda
+# y, cuando vence el `after` viejo, Tcl llama al lambda nuevo sin los argumentos que espera
+# («<lambda>() missing 2 required positional arguments: 'w' y 'h'»). Con nombres que nunca se repiten, un
+# `after` viejo solo da «invalid command name» (inofensivo) y no puede llamar a un comando ajeno.
+_contador_de_nombres = itertools.count(1)
+
+
+def _nombres_de_tcl_unicos():
+    orig = tk.Misc._register
+    if getattr(orig, "_pcmc_unicos", False):
+        return
+
+    def _register(self, func, subst=None, needcleanup=1):
+        f = tk.CallWrapper(func, subst, self).__call__
+        name = f"p{next(_contador_de_nombres)}"
+        try:
+            func = func.__func__
+        except AttributeError:
+            pass
+        try:
+            name = name + func.__name__
+        except AttributeError:
+            pass
+        self.tk.createcommand(name, f)
+        if needcleanup:
+            if self._tclCommands is None:
+                self._tclCommands = []
+            self._tclCommands.append(name)
+        return name
+    _register._pcmc_unicos = True
+    tk.Misc._register = _register
+    tk.Misc.register = _register
+
+
+_nombres_de_tcl_unicos()
+
+# Quien se ocupa de recuperar la ventana si el manejador de tamaño falla (lo pone la ventana principal)
+RECUPERAR = {"hook": None}
+
+
 def _eventos_de_tamano_ligeros():
     """Cada widget de customtkinter enlaza <Configure> con tkinter normal, y tkinter traduce los 19 datos del
     evento a Python antes de llamar al manejador (que solo usa el ancho y el alto). Al arrastrar el borde eso
-    pasa ~115 veces por paso en Limpieza y era ~20 % del tiempo. Aquí el mismo manejador recibe solo %w y %h."""
+    pasa ~115 veces por paso en Limpieza y era ~20 % del tiempo. Aquí el mismo manejador recibe solo %w y %h.
+    v1.0.43: el lambda acepta cualquier forma de llamada (sin argumentos, con %w %h o con un evento) y, si el
+    manejador falla, la ventana se recupera en vez de quedarse sin acomodar."""
     try:
         from customtkinter.windows.widgets.core_widget_classes import CTkBaseClass
     except ImportError:
@@ -566,7 +612,23 @@ def _eventos_de_tamano_ligeros():
         orig(self, *a, **k)
         try:
             handler = self._update_dimensions_event
-            cmd = self.register(lambda w, h: handler(_Tam(int(w), int(h))))
+
+            def al_cambiar_tamano(*args):
+                try:
+                    if len(args) >= 2 and str(args[0]) != "" and str(args[1]) != "":
+                        tam = _Tam(int(args[0]), int(args[1]))
+                    elif len(args) == 1 and hasattr(args[0], "width") and hasattr(args[0], "height"):
+                        tam = args[0]  # un evento
+                    else:  # sin argumentos: se usa el tamaño de ahora
+                        tam = _Tam(self.winfo_width(), self.winfo_height())
+                    handler(tam)
+                except tk.TclError:
+                    pass  # el widget ya no existe
+                except Exception:  # noqa: BLE001  nunca debe quedar la ventana sin acomodar
+                    hook = RECUPERAR["hook"]
+                    if hook is not None:
+                        hook("El manejador de tamaño de un widget falló")
+            cmd = self.register(al_cambiar_tamano)
             # Reemplaza solo el enlace que customtkinter acaba de poner en el propio widget
             self.tk.call("bind", self._w, "<Configure>", f"{cmd} %w %h")
         except (tk.TclError, AttributeError, RuntimeError):

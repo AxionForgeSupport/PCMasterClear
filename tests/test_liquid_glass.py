@@ -341,6 +341,132 @@ class TestVentanaLiquida(unittest.TestCase):
                 self.assertGreaterEqual(len(llamadas), 1, "se redibuja al mover")
                 self.assertLessEqual(len(llamadas), 3, "una vez cuando se queda quieta, no en cada paso")
 
+    # ---------------------------------------------------------------- v1.0.43
+    def _bombear(self, seg):
+        import time
+        t0 = time.time()
+        while time.time() - t0 < seg:
+            self.app.update()
+            time.sleep(0.01)
+
+    def _errores_de_tk(self, app):
+        errores = []
+        app.report_callback_exception = lambda e, v, t: errores.append(f"{e.__name__}: {v}")
+        return errores
+
+    def test_v1043_los_nombres_de_comando_de_tcl_no_se_reutilizan(self):
+        """La causa del «<lambda>() missing 2 required positional arguments: 'w' and 'h'»: un `after` que un widget
+        dejó pendiente al destruirse disparaba, con el nombre reutilizado, el lambda de OTRO widget sin argumentos."""
+        import tkinter
+        import time
+        raiz = tkinter.Tk()
+        raiz.withdraw()
+        errores = []
+        raiz.report_callback_exception = lambda e, v, t: errores.append(f"{e.__name__}: {v}")
+        try:
+            nombres = []
+            for _ in range(300):
+                f = tkinter.Frame(raiz)
+                f.after(15, lambda: None)  # `after` pendiente con un lambda
+                f.destroy()                # se borra su comando, pero el `after` sigue en la cola de Tcl
+                nombres.append(raiz.register(lambda w, h: None))  # lambda de tamaño nuevo (w, h)
+            self.assertEqual(len(set(nombres)), len(nombres), "ningún nombre se repite")
+            t0 = time.time()
+            while time.time() - t0 < 0.15:
+                raiz.update()
+                time.sleep(0.005)
+            self.assertEqual(errores, [], "los `after` viejos no pueden llamar a un lambda ajeno")
+        finally:
+            raiz.destroy()
+
+    def test_v1043_el_lambda_de_tamano_acepta_llamadas_sin_argumentos(self):
+        self.app = app = nueva_app(admin=True, theme="dark", geometry="1100x680+0+0")
+        errores = self._errores_de_tk(app)
+        app.show("settings")
+        app.update()
+        widgets = []
+
+        def buscar(w):
+            for ch in w.winfo_children():
+                if isinstance(ch, ui_common.ctk.CTkFrame):
+                    widgets.append(ch)
+                buscar(ch)
+        buscar(app.content)
+        self.assertTrue(widgets)
+        probados = 0
+        for w in widgets[:12]:
+            guion = str(app.tk.call("bind", w._w, "<Configure>"))
+            cmd = guion.split()[0]
+            self.assertIn("%w %h", guion)
+            app.tk.call(cmd)                       # sin argumentos (lo que fallaba)
+            app.tk.call(cmd, "120", "80")          # lo normal: %w %h
+            app.tk.call(cmd, "", "")               # %w y %h vacíos
+            probados += 1
+        self.assertGreaterEqual(probados, 3)
+        self.assertEqual(errores, [])
+
+    def test_v1043_si_el_manejador_de_tamano_falla_la_ventana_se_recupera(self):
+        self.app = app = nueva_app(admin=True, theme="dark", geometry="1100x680+0+0")
+        self._errores_de_tk(app)
+        app.show("settings")
+        self._bombear(0.3)
+        from pcmc.util import data_dir
+        log = os.path.join(data_dir(), "registros", "errores.log")
+        antes = os.path.getsize(log) if os.path.exists(log) else 0
+        with mock.patch.object(ui_common.ctk.CTkFrame, "_update_dimensions_event",
+                               side_effect=RuntimeError("el manejador de tamaño se rompió")):
+            roto = ui_common.ctk.CTkFrame(app.content, width=50, height=50)
+            roto.place(x=0, y=0)
+            app.update()
+            llamadas = []
+            real = app._recuperar_ventana
+            app._recuperar_ventana = lambda motivo="", forzar=False: (llamadas.append(motivo), real(motivo, forzar))
+            roto.configure(width=120, height=90)  # dispara <Configure> en el widget roto
+            self._bombear(0.7)
+        self.assertTrue(llamadas, "la ventana se recuperó")
+        self.assertTrue(app._esta_armada())
+        self.assertTrue(app.content.winfo_viewable(), "el contenido se ve")
+        with open(log, encoding="utf-8") as f:
+            f.seek(antes)
+            self.assertIn("el manejador de tamaño", f.read())
+
+    def test_v1043_si_la_ventana_no_quedo_armada_se_vuelve_a_armar(self):
+        self.app = app = nueva_app(admin=True, theme="dark", geometry="1100x680+0+0")
+        app.show("clean")
+        self._bombear(0.2)
+        armada = iter([False, True, True, True])
+        with mock.patch.object(app, "_esta_armada", side_effect=lambda: next(armada, True)),                 mock.patch.object(app, "rebuild", wraps=app.rebuild) as rearmar:
+            app._recuperar_ventana("prueba", forzar=True)
+        rearmar.assert_called_once()
+        self._bombear(0.2)
+        self.assertTrue(app._esta_armada())
+        self.assertTrue(app.content.winfo_viewable())
+
+    def test_v1043_al_cambiar_de_monitor_se_acomoda_y_se_redibuja(self):
+        with mock.patch.object(liquid, "disponible", return_value=True),                 mock.patch.object(liquid, "activar", side_effect=lambda w: liquid.ESTADO.update(hwnd=1) or True),                 mock.patch.object(liquid, "activo", return_value=True),                 mock.patch.object(liquid, "reaplicar", return_value=True) as reaplicar:
+            self.app = app = nueva_app(admin=True, theme="glass", geometry="1100x680+60+60")
+            self._bombear(0.3)
+            self.assertTrue(ui_common.ACTIVE["liquid"])
+            app._monitor = None    # sin línea base: la primera medición solo la anota
+            monitor = {"id": 101}  # el monitor «actual» lo decide la prueba (los eventos reales no lo cambian)
+            with mock.patch.object(app, "_monitor_actual", side_effect=lambda: monitor["id"]):
+                motivos = []
+                real = app._recuperar_ventana
+                app._recuperar_ventana = lambda motivo="", forzar=False: (motivos.append(motivo),
+                                                                          real(motivo, True))
+                app._al_mover(60, 60)    # primera vez: solo se anota en qué monitor está
+                app._al_mover(80, 60)    # sigue en el mismo monitor
+                self._bombear(0.4)
+                self.assertEqual(motivos, [], "dentro del mismo monitor no hace falta")
+                monitor["id"] = 202
+                app._al_mover(2700, 60)  # pasó a otro monitor
+                self._bombear(0.5)
+            self.assertEqual(len(motivos), 1)
+            self.assertIn("monitor", motivos[0])
+            reaplicar.assert_called()
+            self.assertTrue(app._esta_armada())
+            self.assertTrue(app.content.winfo_viewable())
+
     def test_nada_se_corta_con_el_glass_liquido(self):
         import test_responsivo as tr
         with mock.patch.object(liquid, "disponible", return_value=True), \

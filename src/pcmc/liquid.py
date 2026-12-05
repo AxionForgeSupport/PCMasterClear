@@ -128,6 +128,22 @@ def redibujar(hwnd=None):
         pass
 
 
+def reaplicar(win):
+    """v1.0.43: vuelve a poner el vidrio y redibuja (por si Windows lo soltó al cambiar la ventana de monitor).
+    True si quedó puesto. Nunca lanza errores."""
+    if not ESTADO["hwnd"]:
+        return False
+    try:
+        hwnd = _hwnd(win)
+        ok = bool(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
+        if ok:
+            ESTADO["hwnd"] = hwnd
+            redibujar(hwnd)
+        return ok
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def desactivar(win=None, hwnd=None):
     """Quita el efecto (al cambiar a otro tema). Nunca lanza errores."""
     try:

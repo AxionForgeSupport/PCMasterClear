@@ -8,8 +8,8 @@ import customtkinter as ctk
 from . import ayudante, i18n, icons, instancia, liquid, ui_nav, updates
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, TEXT, YELLOW, Worker, apply_palette, button, c, font,
-                        info, setup_styles, solo_eventos_propios)
+from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, RECUPERAR, TEXT, YELLOW, Worker,
+                        apply_palette, button, c, flush_resize, font, info, setup_styles, solo_eventos_propios)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
 from .ui_settings import DONATE_URL, SettingsPage  # noqa: F401  (DONATE_URL: lo usan las pruebas)
@@ -88,7 +88,14 @@ class App(ctk.CTk):
         # El filtro «solo eventos de la propia ventana» se hace en Tcl, igual que solo_eventos_propios (v1.0.28):
         # así los <Configure> de cada widget al arrastrar el borde no pasan por Python.
         self._pos = None
+        self._monitor = None          # monitor en el que está la ventana (para detectar que la pasan a otro)
+        self._recup_job = None
+        self._recup_ultima = 0.0
+        self._fallos_anotados = 0
         self._redibujar_soon = None
+        # v1.0.43: si el manejador de tamaño de cualquier widget falla, la ventana se recupera (acomoda de nuevo,
+        # redibuja y, si hace falta, se rearma) en vez de quedarse vacía
+        RECUPERAR["hook"] = self._al_fallar_el_tamano
         ruta = str(self)
         mover = self.register(lambda x, y: self._al_mover(int(x), int(y)))
         redib = self.register(self._vidrio_redibujar)
@@ -165,17 +172,17 @@ class App(ctk.CTk):
 
     def _comprobar_armado(self):
         """La ventana tiene que tener su menú y su pantalla. Si no (algo falló sin avisar), se vuelve a armar."""
-        try:
-            ok = (self.side is not None and self.side.winfo_exists() and self.content is not None
-                  and self.content.winfo_exists() and self.current in self.pages
-                  and bool(self.pages[self.current].winfo_manager()))  # empaquetada (mapearse puede tardar un instante)
-        except tk.TclError:
-            ok = False
+        ok = self._esta_armada()
         if not ok:
             registrar_error("La ventana quedó sin armar después de cambiar de tema", con_traza=False)
             self._volver_a_tema_seguro("dark")
         else:
             liquid.redibujar()
+
+    def destroy(self):
+        if RECUPERAR.get("hook") == self._al_fallar_el_tamano:
+            RECUPERAR["hook"] = None
+        super().destroy()
 
     def report_callback_exception(self, exc, val, tb):
         """v1.0.41: los errores dentro de la ventana (por ejemplo, al pulsar un botón) se anotan en errores.log."""
@@ -196,6 +203,84 @@ class App(ctk.CTk):
             from .ui_common import Coalescer
             self._redibujar_soon = Coalescer(self, self._vidrio_redibujar)
         self._redibujar_soon()
+        # v1.0.43: si la ventana pasó a OTRO monitor, no basta con repintar: hay que acomodar todo de nuevo
+        mon = self._monitor_actual()
+        if mon is not None and mon != self._monitor:
+            antes, self._monitor = self._monitor, mon
+            if antes is not None:
+                self._programar_recuperacion("La ventana cambió de monitor")
+
+    def _monitor_actual(self):
+        """Identificador del monitor donde está la ventana (None si no se puede saber)."""
+        try:
+            import ctypes
+            u = ctypes.windll.user32
+            u.MonitorFromWindow.restype = ctypes.c_void_p
+            hwnd = u.GetParent(self.winfo_id()) or self.winfo_id()
+            return u.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _al_fallar_el_tamano(self, motivo):
+        """Lo llama el manejador de tamaño de un widget cuando falla (ver ui_common._eventos_de_tamano_ligeros)."""
+        try:
+            if self._fallos_anotados < 5:  # se anotan los primeros: si es una ráfaga, no se llena el registro
+                self._fallos_anotados += 1
+                registrar_error(motivo)
+            self._programar_recuperacion(motivo)
+        except Exception:  # noqa: BLE001  (la ventana ya no existe)
+            pass
+
+    def _programar_recuperacion(self, motivo):
+        """Una sola recuperación por ráfaga de eventos: se hace cuando la ventana se queda quieta (200 ms)."""
+        if self._recup_job is not None:
+            return
+        self._recup_job = self.after(200, lambda: self._recuperar_ventana(motivo))
+
+    def _esta_armada(self):
+        try:
+            return bool(self.side is not None and self.side.winfo_exists() and self.content is not None
+                        and self.content.winfo_exists() and self.current in self.pages
+                        and self.pages[self.current].winfo_manager())  # empaquetada
+        except tk.TclError:
+            return False
+
+    def _recuperar_ventana(self, motivo="", forzar=False):
+        """v1.0.43: deja la ventana bien puesta después de un cambio de monitor o de un fallo del manejador de tamaño:
+        1) acomoda todo de nuevo ya (los ajustes pendientes que no se hicieron), 2) vuelve a poner el vidrio de
+        Windows y redibuja la ventana entera, 3) si la ventana no quedó armada, la rearma con el mismo tema.
+        Nunca lanza errores y nunca hace más de una recuperación por segundo."""
+        import time
+        self._recup_job = None
+        try:
+            if not self.winfo_exists():
+                return
+            ahora = time.monotonic()
+            if not forzar and ahora - self._recup_ultima < 1.0:
+                return
+            self._recup_ultima = ahora
+            self.update_idletasks()
+            flush_resize()
+            try:  # customtkinter baja la opacidad al cambiar de escala de monitor: que no se quede así
+                if float(self.attributes("-alpha")) < 1.0:
+                    self.attributes("-alpha", 1.0)
+            except (tk.TclError, ValueError):
+                pass
+            if ACTIVE.get("liquid"):
+                liquid.reaplicar(self)
+            if not self._esta_armada():
+                registrar_error("La ventana quedó sin armar (" + str(motivo) + "): se vuelve a armar", con_traza=False)
+                self.rebuild(self.current or "clean")
+                self._aplicar_vidrio()
+            self.update_idletasks()
+            flush_resize()
+            liquid.redibujar()
+        except Exception:  # noqa: BLE001
+            registrar_error("Error al recuperar la ventana")
+            try:
+                self._volver_a_tema_seguro("dark")
+            except Exception:  # noqa: BLE001
+                pass
 
     def _vidrio_redibujar(self):
         if ACTIVE.get("liquid") and liquid.activo():

@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.42: qué hace y cómo se usa
+# PC Master Clear 1.0.43: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,30 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Error del manejador de tamaño y Glass vacío al cambiar de monitor (v1.0.43)
+
+**Qué era el `TypeError`.** El mensaje `<lambda>() missing 2 required positional arguments: 'w' and 'h'` venía del lambda de `ui_common._eventos_de_tamano_ligeros`, que se registra en cada widget como comando de Tcl y debe recibir el ancho y el alto del evento `<Configure>`. Se reprodujo a propósito, con un script de Tk puro. La causa:
+- tkinter nombra cada comando de Tcl `<id del objeto><nombre de la función>`, y **todos los lambdas se llaman `<lambda>`**.
+- Al destruirse un widget, tkinter borra sus comandos, pero un `after` que el widget dejó pendiente **sigue en la cola de Tcl** con ese nombre. En `rebuild`, `apply_theme` o al plegar y expandir un menú se destruyen muchos widgets, y varios tienen un `after(…, lambda: …)` pendiente.
+- Python reutiliza los `id`. El nombre viejo pasa a ser el de **otro** lambda, por ejemplo el de tamaño de un widget nuevo. Cuando vence el `after` viejo, Tcl lo llama **sin argumentos**, y de ahí el error.
+
+**Arreglos:**
+1. **Nombres de comando únicos** (`ui_common._nombres_de_tcl_unicos`): los comandos de Tcl se numeran con un contador que nunca repite. Un `after` viejo ahora solo da «invalid command name», que no hace nada, y ya no puede llamar a un comando ajeno. Con esto ya no hay llamadas cruzadas de ningún tipo, no solo en este lambda.
+2. **El lambda de tamaño es robusto:** acepta que lo llamen sin argumentos (usa el tamaño de ese momento), con `%w %h`, con `%w %h` vacíos o con un objeto evento.
+3. **Si un manejador de tamaño falla**, el error se anota en `errores.log` (los primeros 5) y la ventana se recupera sola, cuando se queda quieta (200 ms):
+   - acomoda de nuevo todo lo pendiente (`flush_resize`), y restaura la opacidad si customtkinter la dejó baja al cambiar de escala de monitor;
+   - con el Glass líquido, vuelve a poner el vidrio de Windows y redibuja la ventana entera;
+   - si la ventana no quedó armada (sin menú, o sin su pantalla), la **vuelve a armar** con el mismo tema.
+   Se hace como máximo una vez por segundo.
+4. **Al pasar la ventana a otro monitor** se hace la misma recuperación. Se detecta con `MonitorFromWindow` y no se activa dentro del mismo monitor.
+
+**Lo que no se pudo demostrar.** El `TypeError` es real, pero **no se pudo probar que sea lo que deja el Glass vacío.** Un `after` viejo que llama a un lambda de tamaño con argumentos de menos solo falla ese `after`; no rompe el manejador de tamaño de los widgets. Por eso el tema de fondo sigue sin cerrar:
+- La línea de `errores.log` de las 23:43:17 del 4 de diciembre coincide con la hora en que se corría la suite de pruebas en esta PC (versión 1.0.42, tema Glass). No se puede asegurar que haya venido del uso normal.
+- Aquí no se logró dejar la ventana vacía: se probó pasarla entre los dos monitores (2560 × 1440 principal y 1920 × 1080 arriba) con SetWindowPos, arrastrándola con el ratón, minimizándola y maximizándola en cada monitor, con la ventana casi a pantalla completa en el de 2560. Siempre se vio con contenido.
+- Si el Glass vuelve a quedar vacío con la 1.0.43, la recuperación debería arreglarlo en menos de un segundo, y si no, `errores.log` dirá qué falló. El interruptor de la 1.0.42 sigue disponible para apagar el desenfoque.
+
+**Pruebas nuevas** en `test_liquid_glass.py`: (1) los nombres de Tcl no se repiten y los `after` viejos no pueden llamar a un lambda ajeno (se reproduce el escenario de la colisión); (2) el lambda de tamaño acepta llamadas sin argumentos, con argumentos y con vacíos, en varios widgets reales; (3) si el manejador de tamaño de un widget falla, la ventana se recupera, queda armada y visible, y el error queda en el registro; (4) si la ventana no quedó armada, se vuelve a armar; (5) al cambiar de monitor se acomoda de nuevo, se vuelve a poner el vidrio y la ventana queda armada y visible, y dentro del mismo monitor no se hace nada.
 
 ## Glass en la otra pantalla e interruptor del desenfoque (v1.0.42)
 
