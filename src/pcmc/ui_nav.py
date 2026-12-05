@@ -1262,7 +1262,14 @@ def build_curva(app, pages, settings):
 RAIL = {
     "rail": "#121214", "edge": "#2b2b31", "icon": "#9d9da8", "icon_on": "#ffffff", "hover": "#25252b",
     "active": "#f26b5b", "glow": "#f26b5b", "logo": "#f26b5b", "tip_bg": "#1c1c21", "tip_fg": "#f4f4f6",
-    "update": "#2fd39b",
+    "update": "#2fd39b", "warn": "#ffc857", "titulo": "#ffffff", "insignia": "#d93636",
+}
+# v1.0.45: el riel del tema Claro, como el video «Dashboard Modo Claro»: un óvalo blanco flotante, el activo como
+# círculo negro con el icono blanco que se desliza, e insignia roja con número en el icono de actualizar
+RAIL_CLARO = {
+    "rail": "#fbfaf8", "edge": "#dedbd4", "icon": "#3b3b3b", "icon_on": "#ffffff", "hover": "#ecebe6",
+    "active": "#111111", "glow": "#111111", "logo": "#2f6b52", "tip_bg": "#161616", "tip_fg": "#ffffff",
+    "update": "#0f9f6e", "warn": "#b36b00", "titulo": "#161616", "insignia": "#d93636",
 }
 RAIL_W = 62      # ancho del riel
 RAIL_PAD = 10    # sitio a los lados para el brillo y el puntito
@@ -1327,7 +1334,8 @@ class _CanvasTip:
             win = tk.Toplevel(cv)
             win.wm_overrideredirect(True)
             win.attributes("-topmost", True)
-            tk.Label(win, text=self.text, bg=RAIL["tip_bg"], fg=RAIL["tip_fg"], font=("Segoe UI", 10, "bold"),
+            P = getattr(self.rail, "P", RAIL)
+            tk.Label(win, text=self.text, bg=P["tip_bg"], fg=P["tip_fg"], font=("Segoe UI", 10, "bold"),
                      padx=10, pady=4, justify="left").pack()
             win.update_idletasks()
             x = cv.winfo_rootx() + RAIL_PAD + getattr(self.rail, "w", RAIL_W) + 10
@@ -1358,6 +1366,13 @@ def _rail_img(size, draw):
 class DarkRail(ctk.CTkFrame):
     W_COLLAPSED = RAIL_W
     W_EXPANDED = 214  # v1.0.40: con la flecha se expande y muestra el nombre de cada pantalla
+    # v1.0.45: el riel del tema Claro (LightRail) usa el mismo código con otra paleta y otra forma
+    P = RAIL              # paleta
+    CON_PILDORA = False   # False: el riel ocupa todo el alto. True: un óvalo con los iconos, con el logo arriba y los avisos abajo, fuera
+    CON_BRILLO = True     # círculo activo con halo y puntito al costado
+    CON_INSIGNIA = False  # insignia roja con número en el icono de actualizar
+    ENTRADA = False       # animación de entrada al abrir (el óvalo crece, los iconos aparecen uno tras otro)
+    TEMA = "dark"
 
     def __init__(self, app, pages, settings):
         super().__init__(app, fg_color="transparent", corner_radius=0)
@@ -1372,12 +1387,15 @@ class DarkRail(ctk.CTkFrame):
         self._ind_y = None
         self._anim = None
         self._wanim = None
+        self._entrando = False
+        self._entrada_job = None
         self._h = None
         # Al cambiar el alto de la ventana el riel se vuelve a dibujar una vez, cuando la ventana se queda quieta
         self._sync_soon = Coalescer(self, self._layout)
         self.canvas.bind("<Configure>", self._sync_soon)
         self.canvas.bind("<Leave>", lambda _e: self._set_hover(None))
         self._build()
+        self._entrada_programar()
 
     @property
     def expanded(self):
@@ -1404,35 +1422,36 @@ class DarkRail(ctk.CTkFrame):
             m = 20
             W, H = width + 2 * m, 44 + 2 * m
             img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            col = tuple(int(RAIL["glow"][i:i + 2], 16) for i in (1, 3, 5))
-            ImageDraw.Draw(halo).rounded_rectangle([m - 4, m - 4, W - m + 4, H - m + 4], radius=26,
-                                                   fill=col + (235,))
-            img.alpha_composite(halo.filter(ImageFilter.GaussianBlur(11)))
+            if self.CON_BRILLO:
+                halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                col = tuple(int(self.P["glow"][i:i + 2], 16) for i in (1, 3, 5))
+                ImageDraw.Draw(halo).rounded_rectangle([m - 4, m - 4, W - m + 4, H - m + 4], radius=26,
+                                                       fill=col + (235,))
+                img.alpha_composite(halo.filter(ImageFilter.GaussianBlur(11)))
             core = _rail_img((width, 44), lambda d, s, _i: d.rounded_rectangle(
-                [s, s, (width - 1) * s, 43 * s], radius=21 * s, fill=RAIL["active"]))
+                [s, s, (width - 1) * s, 43 * s], radius=21 * s, fill=self.P["active"]))
             img.alpha_composite(core, (m, m))
             return img
         return self._photo(("glow", width), make)
 
     def _hover_disc(self, width=40):
         return self._photo(("hover", width), lambda: _rail_img((width, 40), lambda d, s, _i: d.rounded_rectangle(
-            [s, s, (width - 1) * s, 39 * s], radius=19 * s, fill=RAIL["hover"])))
+            [s, s, (width - 1) * s, 39 * s], radius=19 * s, fill=self.P["hover"])))
 
     def _nub(self):
         # En el video el puntito es negro sobre fondo claro; aquí el fondo es oscuro, así que es coral para verse
         return self._photo(("nub",), lambda: _rail_img((9, 9), lambda d, s, _i: d.ellipse(
-            [0, 0, 9 * s - 1, 9 * s - 1], fill=RAIL["active"])))
+            [0, 0, 9 * s - 1, 9 * s - 1], fill=self.P["active"])))
 
     def _arrow_disc(self):
         return self._photo(("arrow",), lambda: _rail_img((24, 24), lambda d, s, _i: d.ellipse(
-            [s, s, 23 * s, 23 * s], fill=RAIL["hover"], outline=RAIL["edge"], width=s)))
+            [s, s, 23 * s, 23 * s], fill=self.P["hover"], outline=self.P["edge"], width=s)))
 
     def _shape_img(self, w, h):
         """Forma del riel (píldora negra con borde fino), suavizada."""
         def draw(d, s, _img):
             d.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=(self.W_COLLAPSED // 2) * s,
-                                fill=RAIL["rail"], outline=RAIL["edge"], width=s)
+                                fill=self.P["rail"], outline=self.P["edge"], width=s)
         return _rail_img((w, h), draw)
 
     # ---- armado
@@ -1450,14 +1469,14 @@ class DarkRail(ctk.CTkFrame):
             app.nav[_k] = self._add(_k, icon, label)
         self._update_item = None
         if not app.admin:
-            w = self._add("aviso_admin", "warning", ADMIN_TEXT_1L, command=lambda: None, group="bottom")
+            w = self._add("aviso_admin", "warning", ADMIN_TEXT_1L, command=lambda: None, group="fuera")
             w.color = "warn"
             app.notices.append((w, _(ADMIN_TEXT_1L)))
-        local = self._add("aviso_local", "shield", LOCAL_TEXT_1L, command=lambda: None, group="bottom")
+        local = self._add("aviso_local", "shield", LOCAL_TEXT_1L, command=lambda: None, group="fuera")
         app.notices.append((local, _(LOCAL_TEXT_1L)))
-        app.donate_btn = self._add("donate", "heart", DONATE_TEXT, command=lambda: _donate(app), group="bottom")
+        app.donate_btn = self._add("donate", "heart", DONATE_TEXT, command=lambda: _donate(app), group="pie")
         key, icon, label, _c = self.settings
-        app.nav[key] = self._add(key, icon, label, group="bottom")
+        app.nav[key] = self._add(key, icon, label, group="pie")
         self._layout(force=True)
 
     def remove(self, it):
@@ -1492,7 +1511,7 @@ class DarkRail(ctk.CTkFrame):
 
     def _layout(self, force=False):
         """Coloca todo según el alto disponible (se llama al armar y cuando la ventana se queda quieta)."""
-        if self._wanim is not None:
+        if self._wanim is not None or self._entrando:
             return
         cv = self.canvas
         h = cv.winfo_height()
@@ -1505,43 +1524,72 @@ class DarkRail(ctk.CTkFrame):
         cv.configure(width=w + 2 * RAIL_PAD)
         cv.delete("all")
         x0 = RAIL_PAD
-        from PIL import ImageTk
-        self._shape = ImageTk.PhotoImage(self._shape_img(w, h), master=cv)
-        cv.create_image(x0, 0, image=self._shape, anchor="nw", tags=("rail",))
         cx = x0 + self.W_COLLAPSED // 2  # los iconos quedan siempre en la misma columna (plegado o no)
-        cv.create_image(cx, 34, image=self._icon("sparkles", RAIL["logo"], 24), tags=("logo",))
-        self._logo_tip = _CanvasTip(self, SimpleNamespace(y=34), "PC Master Clear · " +
+        logo_y = 34
+        arriba = [it for it in self.items if it.group == "top"]
+        pie = [it for it in self.items if it.group == "pie"]        # Configuración y Donar
+        fuera = [it for it in self.items if it.group == "fuera"]    # los avisos
+        if not self.CON_PILDORA:
+            # Riel de todo el alto (tema Oscuro): arriba las pantallas y abajo, apilados desde el fondo, los avisos,
+            # Donar y Configuración
+            self._pill_y, self._pill_h = 0, h
+            abajo = fuera + pie
+            disponible = h - 84 - 18 - 16  # logo y flecha arriba, margen abajo y separación entre los dos grupos
+            paso = max(30, min(46, disponible // max(len(arriba) + len(abajo), 1)))
+            y = 84 + paso // 2
+            for it in arriba:
+                it.y, it.paso = y, paso
+                y += paso
+            y = h - 18 - paso // 2
+            for it in reversed(abajo):
+                it.y, it.paso = y, paso
+                y -= paso
+            ay = 62
+        else:
+            # Óvalo flotante (tema Claro, como el video): dentro van las pantallas y, abajo, Donar y Configuración;
+            # el logo va arriba, fuera del óvalo, y los avisos abajo, también fuera
+            paso_f = 38
+            self._pill_y = 64
+            fondo = h - len(fuera) * paso_f - 22
+            self._pill_h = max(fondo - self._pill_y, 220)
+            disponible = self._pill_h - 40
+            paso = max(30, min(46, disponible // max(len(arriba) + len(pie), 1)))
+            y = self._pill_y + 28 + paso // 2
+            for it in arriba:
+                it.y, it.paso = y, paso
+                y += paso
+            y = self._pill_y + self._pill_h - 20 - paso // 2
+            for it in reversed(pie):
+                it.y, it.paso = y, paso
+                y -= paso
+            y = h - 16 - paso_f // 2
+            for it in reversed(fuera):
+                it.y, it.paso = y, paso_f
+                y -= paso_f
+            ay = self._pill_y + 12
+        from PIL import ImageTk
+        self._shape = ImageTk.PhotoImage(self._shape_img(w, self._pill_h), master=cv)
+        cv.create_image(x0, self._pill_y, image=self._shape, anchor="nw", tags=("rail",))
+        cv.create_image(cx, logo_y, image=self._icon("sparkles", self.P["logo"], 24), tags=("logo",))
+        self._logo_tip = _CanvasTip(self, SimpleNamespace(y=logo_y), "PC Master Clear · " +
                                     _("versión {v}", v=APP_VERSION))
         if exp:
-            cv.create_text(cx + 22, 34, text="PC Master Clear", anchor="w", fill=RAIL["icon_on"],
+            cv.create_text(cx + 22, logo_y, text="PC Master Clear", anchor="w", fill=self.P["titulo"],
                            font=("Segoe UI", 12, "bold"), tags=("logo",))
         else:
             cv.tag_bind("logo", "<Enter>", lambda _e: self._logo_tip.show())
             cv.tag_bind("logo", "<Leave>", lambda _e: self._logo_tip.hide())
         self.app.version_label = self
-        # Flecha para expandir / plegar (v1.0.40): un circulito en el borde derecho, a la altura del logo
-        ax, ay = x0 + w - 2, 62
+        # Flecha para expandir / plegar (v1.0.40): un circulito en el borde derecho
+        ax = x0 + w - 2
         cv.create_image(ax, ay, image=self._arrow_disc(), tags=("arrow",))
-        cv.create_text(ax, ay - 1, text="‹" if exp else "›", fill=RAIL["icon_on"], font=("Segoe UI", 12, "bold"),
-                       tags=("arrow",))
+        cv.create_text(ax, ay - 1, text="‹" if exp else "›", fill=self.P["icon_on"] if self.CON_BRILLO
+                       else self.P["icon"], font=("Segoe UI", 12, "bold"), tags=("arrow",))
         self.arrow_tip = _CanvasTip(self, SimpleNamespace(y=ay), _("Plegar menú") if exp else _("Expandir menú"))
         cv.tag_bind("arrow", "<Enter>", lambda _e: self.arrow_tip.show())
         cv.tag_bind("arrow", "<Leave>", lambda _e: self.arrow_tip.hide())
         cv.tag_bind("arrow", "<Button-1>", lambda _e: (self.arrow_tip.hide(), self.toggle()))
-        top = [it for it in self.items if it.group == "top"]
-        bottom = [it for it in self.items if it.group == "bottom"]
-        n = len(top) + len(bottom)
-        disponible = h - 84 - 18 - 16  # logo y flecha arriba, margen abajo y separación entre los dos grupos
-        paso = max(30, min(46, disponible // max(n, 1)))
-        y = 84 + paso // 2
-        for it in top:
-            it.y = y
-            y += paso
-        y = h - 18 - paso // 2
-        for it in reversed(bottom):
-            it.y = y
-            y -= paso
-        # Puntito y círculo coral (debajo de los iconos), y el disco de «al pasar el mouse»
+        # Puntito y círculo del activo (debajo de los iconos), y el disco de «al pasar el mouse»
         ancho_item = w - 12 if exp else 40
         self._hover_item = cv.create_image(-300, -300, image=self._hover_disc(ancho_item), tags=("hover",))
         self._nub_item = cv.create_image(-300, -300, image=self._nub(), tags=("ind",))
@@ -1552,8 +1600,13 @@ class DarkRail(ctk.CTkFrame):
             if exp:
                 it.txt = cv.create_text(cx + 26, it.y, text=self._label_of(it), anchor="w", fill=self._color(it),
                                         font=("Segoe UI", 11, "bold"), tags=(it.tag, "label"))
+            if self.CON_INSIGNIA and it.key == "update":  # insignia roja con número, como la del icono del video
+                cv.create_oval(cx + 3, it.y - 15, cx + 17, it.y - 1, fill=self.P["insignia"], outline="",
+                               tags=(it.tag, "insignia"))
+                cv.create_text(cx + 10, it.y - 8, text="1", fill="#ffffff", font=("Segoe UI", 7, "bold"),
+                               tags=(it.tag, "insignia"))
             # zona de clic más grande que el icono (invisible)
-            cv.create_rectangle(x0, it.y - paso // 2, x0 + w, it.y + paso // 2, outline="", fill="",
+            cv.create_rectangle(x0, it.y - it.paso // 2, x0 + w, it.y + it.paso // 2, outline="", fill="",
                                 tags=(it.tag, "hit"))
             cv.tag_bind(it.tag, "<Enter>", lambda _e, it=it: self._set_hover(it))
             cv.tag_bind(it.tag, "<Leave>", lambda _e, it=it: self._set_hover(None) if self._hover is it else None)
@@ -1570,12 +1623,12 @@ class DarkRail(ctk.CTkFrame):
 
     def _color(self, it):
         if it.active:
-            return RAIL["icon_on"]
+            return self.P["icon_on"]
         if getattr(it, "color", None) == "warn":
-            return "#ffc857"
+            return self.P["warn"]
         if getattr(it, "color", None) == "update":
-            return RAIL["update"]
-        return RAIL["icon_on"] if it is self._hover else RAIL["icon"]
+            return self.P["update"]
+        return self.P["icon_on"] if it is self._hover else self.P["icon"]
 
     def _paint(self, it):
         try:
@@ -1587,6 +1640,8 @@ class DarkRail(ctk.CTkFrame):
             pass
 
     def _set_hover(self, it):
+        if self._entrando:
+            return
         old, self._hover = self._hover, it
         for x in (old, it):
             if x is not None:
@@ -1603,7 +1658,8 @@ class DarkRail(ctk.CTkFrame):
 
     def _place_indicator(self, y):
         self.canvas.coords(self._glow_item, self._center_x(), y)
-        self.canvas.coords(self._nub_item, RAIL_PAD + self.w + 4, y)  # el puntito asoma a la derecha del riel
+        if self.CON_BRILLO:
+            self.canvas.coords(self._nub_item, RAIL_PAD + self.w + 4, y)  # el puntito asoma a la derecha del riel
 
     def slide_to(self, it):
         """Desliza el círculo coral hasta el ítem, con frenado suave (solo se mueve un dibujo)."""
@@ -1615,6 +1671,9 @@ class DarkRail(ctk.CTkFrame):
             self._anim = None
         start = self._ind_y if self._ind_y is not None else it.y
         end = it.y
+        if self._entrando:  # durante la entrada el círculo aparece en su sitio, no se desliza
+            self._ind_y = end
+            return
         if start == end or self._wanim is not None:
             self._ind_y = end
             if self._wanim is None:
@@ -1632,6 +1691,151 @@ class DarkRail(ctk.CTkFrame):
                 self._anim = None
         step()
 
+    # ---- animación de entrada (v1.0.45)
+    def _icon_alpha(self, name, color, alpha, size=20):
+        """El icono con una transparencia dada (para que aparezca poco a poco)."""
+        def make():
+            img = icons.render(name, size, color)
+            img.putalpha(img.getchannel("A").point(lambda v: int(v * alpha)))
+            return img
+        return self._photo(("ica", name, color, size, round(alpha, 2)), make)
+
+    def _circulo_img(self, esc):
+        """El círculo del activo a una fracción de su tamaño (mismo lienzo que _glow(44), para que quede centrado)."""
+        def make():
+            from PIL import Image
+            m, d = 20, 44 * esc
+            img = Image.new("RGBA", (44 + 2 * m, 44 + 2 * m), (0, 0, 0, 0))
+            core = _rail_img((44, 44), lambda dr, s, _i: dr.ellipse(
+                [(44 - d) / 2 * s, (44 - d) / 2 * s, (44 + d) / 2 * s - 1, (44 + d) / 2 * s - 1],
+                fill=self.P["active"]))
+            img.alpha_composite(core, (m, m))
+            return img
+        return self._photo(("circ", round(esc, 2)), make)
+
+    def _entrada_programar(self):
+        """Solo con ENTRADA, una vez por tema elegido (no se repite al cambiar el idioma ni de pantalla)."""
+        if not self.ENTRADA or os.environ.get("PCMC_SIN_ENTRADA"):
+            return
+        if getattr(self.app, "_entrada_para", None) == self.TEMA:
+            return
+        self.app._entrada_para = self.TEMA
+        self._entrada_job = self.after(150, self._entrada)
+
+    def _terminar_entrada(self):
+        self._entrando = False
+        self._entrada_job = None
+        try:
+            self._layout(force=True)  # deja todo en su estado final
+        except tk.TclError:
+            pass
+
+    def _entrada(self, intentos=0):
+        """Como en el video: el logo aparece, el óvalo crece desde el logo, los iconos aparecen uno tras otro y el
+        círculo del activo aparece con un pequeño rebote. Son unos 0,9 s y solo mueven dibujos del lienzo."""
+        cv = self.canvas
+        try:
+            if not cv.winfo_exists() or self.expanded or self._wanim is not None:
+                return
+            if cv.winfo_height() <= 1 or not cv.winfo_viewable():  # la ventana aún no se ve: se espera (hasta 3 s)
+                if intentos < 30:
+                    self._entrada_job = self.after(100, lambda: self._entrada(intentos + 1))
+                return
+            import time
+
+            from PIL import ImageTk
+            self._layout(force=True)  # con el alto real de la ventana (al armarse todavía no lo tenía)
+            x0 = RAIL_PAD
+            cx = x0 + self.W_COLLAPSED // 2
+            ph = self._pill_h
+            dentro = sorted((it for it in self.items if it.group in ("top", "pie")), key=lambda it: it.y)
+            fuera = [it for it in self.items if it.group == "fuera"]
+            activo = next((it for it in self.items if it.active), None)
+            logo = cv.find_withtag("logo")
+            self._entrando = True
+            # estado inicial: todo escondido menos la forma del óvalo (que empieza pequeña)
+            ocultos = []
+            for it in self.items:
+                ocultos += [it.img] + ([it.txt] if it.txt else []) + list(cv.find_withtag(f"{it.tag}&&insignia"))
+            for i in ocultos:
+                cv.itemconfigure(i, state="hidden")
+            cv.itemconfigure("arrow", state="hidden")
+            cv.itemconfigure("ind", state="hidden")
+            for i in logo:
+                cv.itemconfigure(i, state="hidden")
+            tiempos = {it: 380 + 45 * k for k, it in enumerate(dentro)}
+            t_circulo = 380 + 45 * len(dentro)
+            t_fin = t_circulo + 360
+            reloj = {"t": 0.0, "ultimo": time.perf_counter()}
+            nivel = {}
+
+            def suave(x):
+                x = max(0.0, min(1.0, x))
+                return 1 - (1 - x) ** 3
+
+            def cuadro():
+                self._entrada_job = None
+                if not self._entrando or not cv.winfo_exists():
+                    return
+                # El tiempo avanza como mucho 40 ms por cuadro: si en la primera vez cuesta generar las imágenes, la
+                # animación se alarga un poco en vez de saltarse pasos
+                ahora = time.perf_counter()
+                reloj["t"] += min(40.0, (ahora - reloj["ultimo"]) * 1000)
+                reloj["ultimo"] = ahora
+                t = reloj["t"]
+                # logo
+                a = round(suave(t / 250) * 4) / 4
+                if nivel.get("logo") != a and logo:
+                    nivel["logo"] = a
+                    if a > 0:
+                        cv.itemconfigure(logo[0], state="normal",
+                                         image=self._icon_alpha("sparkles", self.P["logo"], a, 24))
+                # el óvalo crece desde el logo
+                p = suave((t - 120) / 400)
+                hh = int(62 + (ph - 62) * p)
+                if nivel.get("pill") != hh:
+                    nivel["pill"] = hh
+                    self._shape = ImageTk.PhotoImage(self._shape_img(self.w, max(hh, 62)), master=cv)
+                    cv.itemconfigure("rail", image=self._shape)
+                borde = self._pill_y + hh
+                # iconos uno tras otro, solo cuando el óvalo ya llega hasta ellos
+                for it in dentro:
+                    if activo is it:
+                        continue
+                    a = suave((t - tiempos[it]) / 160) if it.y <= borde else 0
+                    a = round(a * 4) / 4
+                    if nivel.get(it) != a:
+                        nivel[it] = a
+                        if a > 0:
+                            cv.itemconfigure(it.img, state="normal",
+                                             image=self._icon_alpha(it._icon, self._color(it), a))
+                # el círculo del activo aparece con un pequeño rebote
+                if activo is not None:
+                    x = (t - t_circulo) / 220
+                    esc = 0.0 if x <= 0 else (min(1.0, x) * 1.15 if x < 0.7 else 1.15 - 0.15 * min(1.0, (x - 0.7) / 0.3))
+                    esc = round(esc, 2)
+                    if nivel.get("circ") != esc and esc > 0:
+                        nivel["circ"] = esc
+                        cv.itemconfigure(self._glow_item, state="normal", image=self._circulo_img(esc))
+                        cv.coords(self._glow_item, self._center_x(), activo.y)
+                        if esc >= 0.9:
+                            cv.itemconfigure(activo.img, state="normal")
+                # lo de fuera del óvalo y la flecha, al final
+                a = round(suave((t - t_circulo - 80) / 200) * 4) / 4
+                if nivel.get("fuera") != a and a > 0:
+                    nivel["fuera"] = a
+                    for it in fuera:
+                        cv.itemconfigure(it.img, state="normal",
+                                         image=self._icon_alpha(it._icon, self._color(it), a))
+                    cv.itemconfigure("arrow", state="normal")
+                if t >= t_fin:
+                    self._terminar_entrada()
+                else:
+                    self._entrada_job = self.after(16, cuadro)
+            cuadro()
+        except tk.TclError:
+            self._entrando = False
+
     # ---- expandir / plegar con animación (v1.0.40)
     def toggle(self):
         """La flecha: el riel se ensancha (o se encoge) con una animación suave. Igual que en Medianoche, se dibuja
@@ -1645,7 +1849,7 @@ class DarkRail(ctk.CTkFrame):
         self.app._rail_expanded = not self.expanded
         end = self.w
         cv = self.canvas
-        h = max(cv.winfo_height(), 2)
+        h = max(self._pill_h, 2)  # el alto de la forma (todo el riel, o solo el óvalo en el tema Claro)
         ancho = max(start, end)
         base = self._shape_img(ancho, h)
         from PIL import Image, ImageTk
@@ -1676,6 +1880,27 @@ class DarkRail(ctk.CTkFrame):
         step()
 
 
+class LightRail(DarkRail):
+    """Menú del tema Claro (v1.0.45): el mismo riel del Oscuro, con la paleta clara y la forma del video."""
+    P = RAIL_CLARO
+    ENTRADA = True    # como en el video: el óvalo crece y los iconos aparecen uno tras otro
+    TEMA = "light"
+    W_EXPANDED = 228  # los nombres van sobre fondo blanco y «Donar para el cafecito» necesita algo más de sitio
+    CON_PILDORA = True
+    CON_BRILLO = False
+    CON_INSIGNIA = True
+
+
+def build_rail_light(app, pages, settings):
+    nav = LightRail(app, pages, settings)
+    nav.grid(row=1, column=0, sticky="ns", padx=(8, 0), pady=14)
+    app.side = nav
+    app.navbox = nav
+    app.rail = nav
+    app._place_update = nav.add_update
+    _content(app)
+
+
 def build_rail_dark(app, pages, settings):
     nav = DarkRail(app, pages, settings)
     nav.grid(row=1, column=0, sticky="ns", padx=(8, 0), pady=14)
@@ -1686,7 +1911,7 @@ def build_rail_dark(app, pages, settings):
     _content(app)
 
 
-BUILDERS = {"dark": build_rail_dark, "light": lambda a, p, s: build_bar(a, p, s, "top"), "glass": build_glass,
+BUILDERS = {"dark": build_rail_dark, "light": build_rail_light, "glass": build_glass,
             "medianoche": build_curva, "atardecer": build_folio}  # v1.0.36-1.0.39: menús de los videos
 LOOKS = {"glass": LOOK_GLASS, "atardecer": LOOK_FOLIO}
 

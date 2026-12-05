@@ -14,6 +14,9 @@ import tkinter as tk
 import unittest
 from unittest import mock
 
+# v1.0.45: la animación de entrada del menú del tema Claro queda apagada en las pruebas (su prueba la enciende)
+os.environ.setdefault("PCMC_SIN_ENTRADA", "1")
+
 _PANTALLA = {}
 SIN_PANTALLA = "sin pantalla: hace falta un escritorio (en Linux, DISPLAY con Xvfb)"
 

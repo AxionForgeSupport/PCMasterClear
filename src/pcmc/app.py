@@ -414,6 +414,7 @@ class App(ctk.CTk):
             liquid.redibujar()
 
     def _cambiar_tema(self):
+        self._entrada_para = None  # v1.0.45: la animación de entrada del menú se repite al elegir un tema
         apply_appearance()
         if not ACTIVE.get("liquid") and liquid.activo(self):
             liquid.desactivar(self)  # se sale del Glass líquido: fuera el desenfoque de Windows

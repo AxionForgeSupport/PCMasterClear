@@ -166,9 +166,13 @@ class TestNavegaciones(unittest.TestCase):
                     for k in PANTALLAS:
                         self.assertEqual(app.nav[k].cget("text"), "", k)
                         self.assertTrue(app.nav[k]._pcmc_tip.text, k)
-                elif tema == "light":  # barra superior
-                    self.assertEqual(int(info["row"]), 0)
-                    self.assertEqual(int(info["columnspan"]), 2)
+                elif tema == "light":  # v1.0.45: óvalo blanco con círculo negro (video «Dashboard Modo Claro»)
+                    self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
+                    self.assertIsNotNone(app.rail)
+                    self.assertTrue(app.rail.CON_PILDORA)
+                    for k in PANTALLAS:
+                        self.assertEqual(app.nav[k].cget("text"), "", k)
+                        self.assertTrue(app.nav[k]._pcmc_tip.text, k)
                 elif tema == "atardecer":  # v1.0.36: barra de cuero flotante a la izquierda (video «Menu atardecer»)
                     self.assertEqual((int(info["row"]), int(info["column"])), (1, 0))
                     self.assertIsNotNone(app.folio)
@@ -325,6 +329,119 @@ class TestNavegaciones(unittest.TestCase):
         self.assertFalse(r.expanded)
         self.assertEqual(int(r.canvas.cget("width")), r.W_COLLAPSED + 2 * 10)
         self._comprobar_completa(app, "oscuro plegado")
+
+    def test_riel_claro_ovalo_blanco_con_circulo_negro(self):
+        """v1.0.45: como el video «Dashboard Modo Claro»: un óvalo blanco flotante con los iconos, el activo como
+        círculo negro (icono blanco) que se desliza, insignia roja con número en el icono de actualizar, el logo
+        arriba y los avisos abajo, fuera del óvalo, y la misma flecha para expandir."""
+        from pcmc import ui_nav
+        app = self._abrir("light", admin=False)
+        r = app.rail
+        app.update()
+        r._layout(force=True)
+        self.assertIsInstance(r, ui_nav.LightRail)
+        self.assertEqual(r.P["rail"], "#fbfaf8")
+        self.assertEqual(r.P["active"], "#111111", "el activo es un círculo negro")
+        self.assertFalse(r.CON_BRILLO, "sin halo ni puntito")
+        # El óvalo no ocupa todo el alto: arriba el logo y abajo los avisos quedan fuera de él
+        alto = r.canvas.winfo_height()
+        self.assertGreater(r._pill_y, 40)
+        self.assertLess(r._pill_y + r._pill_h, alto - 20)
+        dentro = [it for it in r.items if it.group in ("top", "pie")]
+        fuera = [it for it in r.items if it.group == "fuera"]
+        self.assertTrue(fuera, "los avisos")
+        for it in dentro:
+            self.assertTrue(r._pill_y < it.y < r._pill_y + r._pill_h, f"{it.key} dentro del óvalo")
+        for it in fuera:
+            self.assertGreater(it.y, r._pill_y + r._pill_h, f"{it.key} fuera del óvalo")
+        for k in ("settings",):
+            self.assertIs(next(i for i in r.items if i.key == k).group, "pie")
+        # El círculo se desliza hasta la pantalla elegida
+        app.nav["history"].invoke()
+        ys = []
+        while r._anim is not None:
+            app.update()
+            ys.append(r._ind_y)
+        self.assertGreaterEqual(len(ys), 3)
+        self.assertEqual(ys, sorted(ys))
+        self.assertAlmostEqual(r._ind_y, app.nav["history"].y, delta=0.5)
+        self.assertEqual(r._color(app.nav["history"]), r.P["icon_on"], "icono blanco sobre el círculo negro")
+        self.assertEqual(r._color(app.nav["clean"]), r.P["icon"])
+        # Insignia roja con número en el icono de actualizar
+        self.assertEqual(r.canvas.find_withtag("insignia"), ())
+        app.update_info = SimpleNamespace(version="9.9.9")
+        app._show_update_button()
+        self.assertEqual(len(r.canvas.find_withtag("insignia")), 2, "círculo rojo y su número")
+        app._hide_update_button()
+        self.assertEqual(r.canvas.find_withtag("insignia"), ())
+        # Expandir con la flecha: nombres junto a los iconos, todo sigue funcionando
+        r.toggle()
+        while r._wanim is not None:
+            app.update()
+        self.assertTrue(r.expanded)
+        self.assertEqual(int(r.canvas.cget("width")), r.W_EXPANDED + 2 * 10)
+        nombres = [r.canvas.itemcget(t, "text") for t in r.canvas.find_withtag("label")]
+        for n in ("Limpieza", "Manual de usuario", "Configuración", "Donar para el cafecito"):
+            self.assertIn(n, nombres)
+        self._comprobar_completa(app, "claro expandido")
+        r.toggle()
+        while r._wanim is not None:
+            app.update()
+        self.assertFalse(r.expanded)
+        self._comprobar_completa(app, "claro plegado")
+
+    def test_entrada_animada_del_riel_claro(self):
+        """v1.0.45: como el video: el óvalo crece, los iconos aparecen uno tras otro y el círculo negro aparece con un
+        pequeño rebote. Dura menos de 2 s, termina con todo en su sitio y no se repite al cambiar de idioma, pero sí
+        al volver a elegir el tema."""
+        import time
+        with mock.patch.dict(os.environ, {"PCMC_SIN_ENTRADA": ""}):
+            app = self._abrir("light", admin=True)
+            r = app.rail
+            t0 = time.time()
+            while not r._entrando and time.time() - t0 < 4:
+                app.update()
+                time.sleep(0.01)
+            self.assertTrue(r._entrando, "la entrada empezó")
+            visibles, escalas, formas = [], set(), set()
+            t1 = time.time()
+            while r._entrando and time.time() - t1 < 4:
+                app.update()
+                visibles.append(sum(1 for it in r.items if r.canvas.itemcget(it.img, "state") != "hidden"))
+                formas.add(r._shape.height())
+                escalas.add(r.canvas.itemcget(r._glow_item, "state"))
+                time.sleep(0.005)
+            self.assertFalse(r._entrando, "la entrada terminó")
+            self.assertLess(time.time() - t1, 2.0, "dura menos de 2 s")
+            self.assertEqual(visibles, sorted(visibles), "los iconos aparecen, no desaparecen")
+            self.assertLess(visibles[0], len(r.items), "al empezar no se ven todos")
+            self.assertGreater(len(formas), 3, "el óvalo crece en varios cuadros")
+            # al terminar: todo en su sitio y el círculo en el activo
+            self.assertNotEqual(r.canvas.itemcget(r._glow_item, "state"), "hidden")  # «» = normal, el valor por defecto
+            for it in r.items:
+                self.assertNotEqual(r.canvas.itemcget(it.img, "state"), "hidden", it.key)
+            self.assertAlmostEqual(r._ind_y, app.nav[app.current].y, delta=1)
+            self.assertEqual(r._shape.height(), r._pill_h)
+            # el idioma no la repite; elegir otra vez el tema sí
+            app.rebuild("clean")
+            app.update()
+            self.assertFalse(app.rail._entrando)
+            self.assertIsNone(app.rail._entrada_job)
+            app.show("settings")
+            page = app.page("settings")
+            page.on_theme(page.theme_names["dark"])
+            app.update()
+            page = app.page("settings")
+            page.on_theme(page.theme_names["light"])
+            t0 = time.time()
+            while not app.rail._entrando and time.time() - t0 < 4:
+                app.update()
+                time.sleep(0.01)
+            self.assertTrue(app.rail._entrando, "al elegir el tema Claro vuelve a animarse")
+            while app.rail._entrando and time.time() - t0 < 8:
+                app.update()
+                time.sleep(0.01)
+            self.assertFalse(app.rail._entrando)
 
     def test_barra_curva_de_medianoche(self):
         """v1.0.37: como el video «Menu curva»: vidrio con los costados curvos, perfil con insignia, submenú con

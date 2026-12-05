@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.44: qué hace y cómo se usa
+# PC Master Clear 1.0.45: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,33 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Menú del tema Claro como el video (v1.0.45)
+
+El tema Claro tiene ahora el menú del video «Dashboard Modo Claro» (`A:\Sync\Dashboard Modo Claro.mp4`, «Dashboard Animation UI»). Es el mismo riel del tema Oscuro, con la paleta y la forma del video:
+- **Un óvalo blanco flotante** (`#fbfaf8`, con un borde fino gris cálido) que lleva solo iconos. Dentro van las 9 pantallas y, abajo, Donar y Configuración, como los ajustes y la ayuda del video.
+- **El activo es un círculo negro con el icono blanco**, sin halo y sin puntito. Al elegir otra pantalla se **desliza** hasta ella, igual que en el Oscuro: 14 cuadros en unos 0,2 s, frenando al final.
+- **El logo va arriba, fuera del óvalo,** en verde oscuro, y **los avisos abajo, también fuera** (como el cierre de sesión y el avatar del video): «Solo ver», si no hay permisos, y «100% local».
+- **Insignia roja con número** en el icono de actualizar cuando hay una versión nueva (como la del icono de la llave del video).
+- **Al pasar el mouse**, el icono se oscurece, aparece un disco gris claro detrás y sale el nombre en una pastilla negra. Además tiene la **flecha** de la 1.0.40: expande el riel con los nombres (un poco más ancho que el del Oscuro, 228 px) y lo vuelve a plegar con la misma animación suave.
+
+**Animaciones del video que tiene el menú del tema Claro:**
+- **Entrada (~1 s):** al abrir el programa (y al elegir el tema Claro) el logo aparece, el **óvalo crece** desde el logo, los **íconos aparecen uno tras otro** con un fundido (solo cuando el óvalo ya llega hasta ellos), el **círculo negro aparece con un pequeño rebote** en la pantalla activa y, al final, aparecen la flecha y los avisos de abajo. No se repite al cambiar de idioma ni de pantalla. Si se cambia el tamaño de la ventana mientras corre, termina y todo queda en su sitio.
+- **El círculo negro que se desliza** al elegir otra pantalla (la de siempre en estos menús).
+- **El nombre y el disco gris al pasar el mouse**, y **el riel que se expande y se pliega** con la flecha.
+- **Va a la par del reloj:** el tiempo de la entrada avanza como mucho 40 ms por cuadro. La primera vez, cuando hay que generar las imágenes de cada paso, la animación se alarga un poco (medido: 1,0 s en frío) en vez de saltarse pasos.
+
+**Lo que no se copió del video:** el fondo verde oscuro con el destello del logo y el círculo blanco que se abre y descubre la aplicación (es una animación de pantalla completa, y en Tk no se puede hacer fluida sin tapar la ventana con una captura de sí misma, lo que además confundiría al vigilante de la ventana vacía); la animación de las tarjetas y de las barras del gráfico de la página (el programa no tiene esas tarjetas); y el logo giratorio.
+
+**Cómo está hecho:** `DarkRail` ahora acepta una paleta y una forma. `LightRail` solo cambia la paleta (`RAIL_CLARO`), pone `CON_PILDORA` (el óvalo no ocupa todo el alto: los iconos de las pantallas, Donar y Configuración van dentro y los avisos fuera), quita el brillo, agrega la insignia y activa `ENTRADA`. El tema Oscuro quedó exactamente igual. `PCMC_SIN_ENTRADA=1` apaga la entrada (las pruebas la apagan salvo la suya).
+
+**Decisiones tomadas:**
+- **Solo cambió el menú.** Las pantallas de Claro conservan sus colores (fondo gris claro y botones morados). El video tiene además una página con fondo crema y tarjetas, y una barra superior con buscador. Si las quieres, se cambian los colores del tema.
+- **La insignia roja** del video muestra un número de avisos. Aquí el único aviso real es una versión nueva, así que la insignia dice «1» y solo aparece cuando la hay.
+- **Sin animación de entrada:** el video empieza con un destello verde que se abre en el fondo. El menú aparece al abrir la ventana, como en los demás temas.
+- La barra superior que tenía Claro hasta la 1.0.44 (`build_bar`) ya no la usa ningún tema. Su código sigue en `ui_nav.py`.
+
+**Pruebas:** `test_temas.py`: Claro ahora es el riel (iconos sin texto con su nombre al pasar el mouse). Una prueba revisa la entrada (los íconos aparecen y no desaparecen, el óvalo crece en varios cuadros, dura menos de 2 s, termina con todo en su sitio, no se repite al cambiar de idioma y sí al volver a elegir el tema). Otra prueba revisa el óvalo (que no ocupa todo el alto y que los iconos están dentro y los avisos fuera), el círculo negro que se desliza en varios cuadros, los colores del icono activo y del resto, la insignia (aparece y desaparece con el botón de actualizar) y expandir y plegar con la flecha con todas las pantallas funcionando. Las demás pruebas (nada se corta en 1100 × 680, pie siempre visible, botón de actualizar) siguen pasando.
 
 ## Telemetría y vigilante de la ventana vacía (v1.0.44)
 
@@ -296,7 +323,7 @@ En **Configuración → Tema** hay cinco opciones. Cada una cambia los colores *
 | Tema | Colores | Navegación |
 |---|---|---|
 | **Modo oscuro** | Los de siempre: fondo casi negro y morado | Riel negro con círculo coral que se desliza, como el video «Dasboard Modo Oscuro» (ver la sección de la v1.0.39). Hasta la 1.0.38 era la barra lateral con iconos y texto. |
-| **Modo claro** | Los de siempre: fondo gris claro y morado | Barra superior con las pantallas como pestañas y el contenido debajo. A la derecha de la barra van «100% local…», Donar (corazón), Configuración y, sin permisos, un aviso con su texto al pasar el mouse. Si las pestañas no caben en una línea, pasan a la siguiente. |
+| **Modo claro** | Los de siempre: fondo gris claro y morado | Óvalo blanco flotante con círculo negro que se desliza, como el video «Dashboard Modo Claro» (ver la sección de la v1.0.45). Hasta la 1.0.44 era una barra superior con pestañas. |
 | **Glass** | Fondo azul pálido (`#e4ecf6`), tarjetas casi blancas (`#fbfdff`), bordes suaves (`#cdd9e8`), acento azul (`#2f7cf6`) | Píldora flotante de cristal, separada del borde, como el video «Glassy SideBar V5». Plegada muestra solo iconos: logo, flecha «>», buscador, una pantalla por icono (el nombre sale al pasar el mouse), avisos, Donar y Configuración abajo como «avatar», con un puntito rojo si hay una versión nueva. Con «>» se expande a un panel con logo, nombre y versión, el buscador «Buscar pantallas» (filtra mientras escribes), las pantallas por sección (PRINCIPAL, PROGRAMAS, SISTEMA, AYUDA) y abajo los avisos, Donar y Configuración. El ítem activo queda con un fondo blanco «escarchado» y el texto en azul. Con «<» se pliega. |
 | **Medianoche** | Azul noche profundo: fondo `#0b1224`, tarjetas `#14213d`, acento azul `#4c8dff` | Barra de vidrio curva, como el video «Menu curva» (ver la sección de la v1.0.37). Hasta la 1.0.36 era un riel fijo de solo iconos. |
 | **Atardecer** | Cálidos: fondo marrón oscuro `#1f1612`, tarjetas `#2f221b`, acento naranja `#e8803f`, verde suave | Barra lateral de cuero flotante, como el video «Menu atardecer» (ver la sección de la v1.0.36). Hasta la 1.0.35 era una barra inferior con pestañas. |
