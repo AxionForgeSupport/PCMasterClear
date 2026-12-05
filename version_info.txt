@@ -1,14 +1,14 @@
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(1,0,40,0), prodvers=(1,0,40,0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),
+  ffi=FixedFileInfo(filevers=(1,0,41,0), prodvers=(1,0,41,0), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),
   kids=[
     StringFileInfo([StringTable('080a04b0', [
       StringStruct('CompanyName', 'Erick'),
       StringStruct('FileDescription', 'PC Master Clear - Limpieza segura de la PC'),
-      StringStruct('FileVersion', '1.0.40'),
+      StringStruct('FileVersion', '1.0.41'),
       StringStruct('InternalName', 'PCMasterClear'),
-      StringStruct('OriginalFilename', 'PC Master Clear 1.0.40.exe'),
+      StringStruct('OriginalFilename', 'PC Master Clear 1.0.41.exe'),
       StringStruct('ProductName', 'PC Master Clear'),
-      StringStruct('ProductVersion', '1.0.40')])]),
+      StringStruct('ProductVersion', '1.0.41')])]),
     VarFileInfo([VarStruct('Translation', [2058, 1200])])
   ]
 )

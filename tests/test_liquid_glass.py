@@ -264,6 +264,38 @@ class TestVentanaLiquida(unittest.TestCase):
         self.assertLessEqual(b.winfo_width(), pill.winfo_width() - 2 * 8, "más ancho que la píldora")
         self.assertLessEqual(b.cget("corner_radius") * 2, b.cget("width"))
 
+    def test_v1041_si_el_cambio_de_tema_falla_la_ventana_no_queda_vacia(self):
+        """Si algo falla a la mitad del cambio de tema, se anota en errores.log y la ventana vuelve a armarse con
+        un tema seguro (nunca queda solo el fondo desenfocado)."""
+        from pcmc.util import data_dir
+        self.app = app = nueva_app(admin=True, theme="dark", geometry="1100x680+0+0")
+        log = os.path.join(data_dir(), "registros", "errores.log")
+        antes = os.path.getsize(log) if os.path.exists(log) else 0
+
+        def roto():
+            raise RuntimeError("falla simulada al cambiar de tema")
+        app._cambiar_tema = roto
+        i18n.THEME = "glass"
+        app.apply_theme()
+        app.update()
+        self.assertEqual(i18n.THEME, "dark", "volvió al tema anterior")
+        self.assertTrue(app.side.winfo_exists())
+        self.assertTrue(app.pages[app.current].winfo_ismapped(), "la ventana quedó armada")
+        self.assertFalse(liquid.activo(), "sin el vidrio de Windows")
+        with open(log, encoding="utf-8") as f:
+            f.seek(antes)
+            self.assertIn("falla simulada al cambiar de tema", f.read())
+
+    def test_v1041_al_poner_el_vidrio_se_redibuja_la_ventana(self):
+        llamadas = []
+        with mock.patch.object(liquid, "disponible", return_value=True), \
+                mock.patch.object(liquid, "_hwnd", return_value=5678), \
+                mock.patch.object(liquid, "_accent", return_value=1), \
+                mock.patch.object(liquid, "redibujar", side_effect=lambda h=None: llamadas.append(h)):
+            self.assertTrue(liquid.activar(object()))
+        self.assertEqual(llamadas, [5678])
+        liquid.ESTADO.update(hwnd=None, modo=None)
+
     def test_nada_se_corta_con_el_glass_liquido(self):
         import test_responsivo as tr
         with mock.patch.object(liquid, "disponible", return_value=True), \

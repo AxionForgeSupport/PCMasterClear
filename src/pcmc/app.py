@@ -35,6 +35,25 @@ SETTINGS = ("settings", "settings", "Configuración", SettingsPage)
 _SideNav = ui_nav.ScrollNav
 
 
+def registrar_error(titulo, con_traza=True, traza_fija=None):
+    """v1.0.41: anota un error en ProgramData/PCMasterClear/registros/errores.log (fecha, versión, tema y
+    el detalle). El programa compilado no tiene consola: sin esto, un error dentro de la ventana no queda en
+    ningún lado. Nunca lanza errores."""
+    try:
+        import datetime
+        import traceback
+        from .util import data_dir
+        traza = (traza_fija if traza_fija is not None else traceback.format_exc()) if con_traza else ""
+        if traza.strip() == "NoneType: None":
+            traza = ""
+        ruta = os.path.join(data_dir(), "registros", "errores.log")
+        cabecera = f"--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S}  {APP_NAME} {APP_VERSION}  tema={i18n.THEME}"
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write("\n".join([cabecera, titulo, traza, ""]))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _set_icon(win):
     try:
         win.iconbitmap(resource_path("assets/icon.ico"))
@@ -75,6 +94,7 @@ class App(ctk.CTk):
         self._build()
         self.show("clean")
         self._aplicar_vidrio()
+        self._tema_bueno = i18n.THEME  # v1.0.41: tema al que volver si un cambio de tema falla
         # Revisión automática en segundo plano, cuando la ventana ya se ve (nunca retrasa la apertura).
         # PCMC_NO_UPDATE_CHECK=1 la apaga (lo usan las pruebas).
         if not os.environ.get("PCMC_NO_UPDATE_CHECK"):
@@ -104,7 +124,56 @@ class App(ctk.CTk):
 
     def apply_theme(self):
         """Cambia de tema al instante: colores y navegación (v1.0.32). Se rearma la ventana entera, igual que al
-        cambiar de idioma, para que todas las pantallas y el menú usen los colores del tema nuevo."""
+        cambiar de idioma, para que todas las pantallas y el menú usen los colores del tema nuevo.
+        v1.0.41: si algo falla a la mitad, la ventana NUNCA se queda vacía: se anota el error y se vuelve al tema
+        Oscuro (sin vidrio). Después se comprueba que la ventana quedó armada."""
+        anterior = getattr(self, "_tema_bueno", "dark")
+        try:
+            self._cambiar_tema()
+            self._tema_bueno = i18n.THEME
+        except Exception:  # noqa: BLE001
+            registrar_error("Error al cambiar al tema " + str(i18n.THEME))
+            self._volver_a_tema_seguro(anterior)
+            return
+        self.after(600, self._comprobar_armado)
+
+    def _volver_a_tema_seguro(self, tema):
+        """Deja la ventana armada con un tema que funciona (el anterior, o Oscuro), sin el vidrio de Windows."""
+        try:
+            liquid.desactivar(self)
+            liquid.ESTADO["fallo"] = True  # no volver a intentar el vidrio en esta sesión
+            i18n.THEME = tema if tema in ("dark", "light", "glass", "medianoche", "atardecer") else "dark"
+            i18n.save_settings(theme=i18n.THEME)
+            apply_appearance()
+            self.configure(fg_color=BG)
+            setup_styles(self)
+            self.rebuild("settings")
+        except Exception:  # noqa: BLE001
+            registrar_error("Error al volver a un tema seguro")
+
+    def _comprobar_armado(self):
+        """La ventana tiene que tener su menú y su pantalla. Si no (algo falló sin avisar), se vuelve a armar."""
+        try:
+            ok = (self.side is not None and self.side.winfo_exists() and self.content is not None
+                  and self.content.winfo_exists() and self.current in self.pages
+                  and bool(self.pages[self.current].winfo_manager()))  # empaquetada (mapearse puede tardar un instante)
+        except tk.TclError:
+            ok = False
+        if not ok:
+            registrar_error("La ventana quedó sin armar después de cambiar de tema", con_traza=False)
+            self._volver_a_tema_seguro("dark")
+        else:
+            liquid.redibujar()
+
+    def report_callback_exception(self, exc, val, tb):
+        """v1.0.41: los errores dentro de la ventana (por ejemplo, al pulsar un botón) se anotan en errores.log."""
+        import traceback
+        registrar_error("Error dentro de la ventana",
+                        traza_fija="".join(traceback.format_exception(exc, val, tb)))
+        if sys.stderr is not None:
+            super().report_callback_exception(exc, val, tb)
+
+    def _cambiar_tema(self):
         apply_appearance()
         if not ACTIVE.get("liquid") and liquid.activo(self):
             liquid.desactivar(self)  # se sale del Glass líquido: fuera el desenfoque de Windows
@@ -373,7 +442,14 @@ def admin_gate() -> bool | None:
     return res["v"]
 
 
+def _anotar_sin_atrapar(tipo, valor, tb):
+    import traceback
+    registrar_error("Error sin atrapar", traza_fija="".join(traceback.format_exception(tipo, valor, tb)))
+
+
 def main():
+    # v1.0.41: cualquier error que no se atrape queda anotado en registros/errores.log
+    sys.excepthook = _anotar_sin_atrapar
     # v1.0.27: una sola copia. Si ya hay una abierta, se trae al frente y esta no abre nada.
     lock = instancia.adquirir()
     if lock == instancia.OCUPADO:

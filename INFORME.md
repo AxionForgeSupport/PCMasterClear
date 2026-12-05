@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.40: qué hace y cómo se usa
+# PC Master Clear 1.0.41: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,18 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Glass que se quedaba vacío (v1.0.41)
+
+Con la 1.0.40 instalada, al abrir el programa y cambiar al tema Glass la ventana se quedó solo con el fondo desenfocado, sin nada encima. Eso es lo que se ve cuando la ventana no se llegó a dibujar: con el vidrio de Windows, una ventana sin dibujar se ve transparente en vez de en blanco.
+
+**No se pudo reproducir aquí.** Se probó lo mismo desde el código: abrir y cambiar a Glass desde los cuatro temas, también con la revisión de actualizaciones activa y con un clic real en el selector. También se abrió el `.exe` compilado con Glass, y se minimizó, restauró y maximizó la ventana. Todo se vio bien. La causa exacta todavía no se conoce. Por eso esta versión hace tres cosas:
+
+1. **Redibujado forzado:** al poner el vidrio, y otra vez medio segundo después de cambiar de tema, se le pide a Windows que vuelva a dibujar la ventana entera (`RedrawWindow`).
+2. **Nunca se queda vacía:** si algo falla a la mitad del cambio de tema, se vuelve al tema anterior, sin el vidrio de Windows durante esa sesión. Medio segundo después de cada cambio se comprueba que el menú y la pantalla estén armados; si no lo están, se vuelve a armar con el tema Oscuro.
+3. **Registro de errores:** el programa compilado no tiene consola, así que un error dentro de la ventana no quedaba en ningún lado. Ahora todo error se anota en `C:\ProgramData\PCMasterClear\registros\errores.log`, con fecha, versión y tema. Esto incluye los errores al pulsar botones, los que no se atrapan y los fallos al cambiar de tema. Si vuelve a pasar, ese archivo dirá qué falló.
+
+**Pruebas nuevas** en `test_liquid_glass.py`: un fallo simulado a mitad del cambio de tema deja la ventana armada con el tema anterior y queda anotado en el registro. Al poner el vidrio se pide el redibujado.
 
 ## Flecha para expandir el menú de Oscuro (v1.0.40)
 

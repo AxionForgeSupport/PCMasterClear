@@ -104,10 +104,25 @@ def activar(win):
             ESTADO["fallo"] = True
             return False
         ESTADO["hwnd"], ESTADO["modo"] = hwnd, modo
+        redibujar(hwnd)
         return True
     except Exception:  # noqa: BLE001  el efecto es un extra: nunca debe impedir que la app abra
         ESTADO["fallo"] = True
         return False
+
+
+def redibujar(hwnd=None):
+    """v1.0.41: pide a Windows que vuelva a dibujar la ventana entera (marco e hijos) ya mismo. Al poner o quitar
+    el vidrio con la ventana ya abierta, Windows podía quedarse con la ventana sin dibujar (solo se veía el fondo
+    desenfocado). Nunca lanza errores."""
+    try:
+        import ctypes
+        hwnd = hwnd or ESTADO["hwnd"]
+        if hwnd:
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME
+            ctypes.windll.user32.RedrawWindow(hwnd, None, None, 0x1 | 0x4 | 0x80 | 0x100 | 0x400)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def desactivar(win=None, hwnd=None):

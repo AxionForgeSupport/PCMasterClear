@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 APP_NAME = "PC Master Clear"
-APP_VERSION = "1.0.40"
+APP_VERSION = "1.0.41"
 
 CREATE_NO_WINDOW = 0x08000000
 
