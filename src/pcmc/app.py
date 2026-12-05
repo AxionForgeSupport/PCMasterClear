@@ -5,7 +5,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from . import ayudante, i18n, icons, instancia, liquid, ui_nav, updates
+from . import ayudante, i18n, icons, instancia, liquid, ui_nav, updates, vigilante
 from .i18n import _
 from .ui_clean import CleanPage
 from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, RECUPERAR, TEXT, YELLOW, Worker,
@@ -89,6 +89,8 @@ class App(ctk.CTk):
         # así los <Configure> de cada widget al arrastrar el borde no pasan por Python.
         self._pos = None
         self._monitor = None          # monitor en el que está la ventana (para detectar que la pasan a otro)
+        self._mov_job = None
+        self._firma_pantallas = None  # lista de monitores (ids, tamaños, escalas) para detectar que cambió
         self._recup_job = None
         self._recup_ultima = 0.0
         self._fallos_anotados = 0
@@ -114,6 +116,11 @@ class App(ctk.CTk):
         self.show("clean")
         self._aplicar_vidrio()
         self._tema_bueno = i18n.THEME  # v1.0.41: tema al que volver si un cambio de tema falla
+        self._recuperaciones = 0
+        # v1.0.44: telemetría (ventana.log y estado.json) y detección de «ventana vacía»
+        self.vigilante = None
+        if not os.environ.get("PCMC_NO_VIGILANTE"):
+            self.after(600, self._iniciar_vigilante)
         # Revisión automática en segundo plano, cuando la ventana ya se ve (nunca retrasa la apertura).
         # PCMC_NO_UPDATE_CHECK=1 la apaga (lo usan las pruebas).
         if not os.environ.get("PCMC_NO_UPDATE_CHECK"):
@@ -150,6 +157,7 @@ class App(ctk.CTk):
         try:
             self._cambiar_tema()
             self._tema_bueno = i18n.THEME
+            vigilante.anotar("tema", tema=i18n.THEME, estado=self._estado())
         except Exception:  # noqa: BLE001
             registrar_error("Error al cambiar al tema " + str(i18n.THEME))
             self._volver_a_tema_seguro(anterior)
@@ -182,7 +190,112 @@ class App(ctk.CTk):
     def destroy(self):
         if RECUPERAR.get("hook") == self._al_fallar_el_tamano:
             RECUPERAR["hook"] = None
+        if getattr(self, "vigilante", None) is not None:
+            self.vigilante.parar()
         super().destroy()
+
+    # ------------------------------------------------------------ telemetría y vigilante (v1.0.44)
+    def _estado(self):
+        """Estado de la ventana para el registro (una instantánea completa, con la cuenta de widgets)."""
+        try:
+            return vigilante.estado_de_la_ventana(self)
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _monitores(self):
+        """Lista de monitores (rectángulo, si es el principal y su escala) para el registro de arranque."""
+        out = []
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u = ctypes.windll.user32
+
+            class MI(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("rc", wintypes.RECT), ("work", wintypes.RECT),
+                            ("flags", wintypes.DWORD), ("dev", ctypes.c_wchar * 32)]
+            proto = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wintypes.RECT),
+                                       wintypes.LPARAM)
+
+            def cb(h, _hdc, _r, _l):
+                mi = MI()
+                mi.cb = ctypes.sizeof(MI)
+                u.GetMonitorInfoW(ctypes.c_void_p(h), ctypes.byref(mi))
+                sf = wintypes.UINT()
+                ctypes.windll.shcore.GetScaleFactorForMonitor(ctypes.c_void_p(h), ctypes.byref(sf))
+                out.append({"id": hex(h or 0), "rect": [mi.rc.left, mi.rc.top, mi.rc.right, mi.rc.bottom],
+                            "principal": bool(mi.flags & 1), "escala": sf.value})
+                return True
+            u.EnumDisplayMonitors(None, None, proto(cb), 0)
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def _vigilar_pantallas(self):
+        """v1.0.44: la configuración de pantallas de la PC cambia con el programa abierto (otra resolución, un monitor
+        que se apaga o se enciende, una pantalla virtual como la de Parsec). Se anota y la ventana se recupera."""
+        import json
+        firma = json.dumps(self._monitores(), sort_keys=True)
+        if self._firma_pantallas is None:
+            self._firma_pantallas = firma
+            return
+        if firma != self._firma_pantallas:
+            antes, self._firma_pantallas = self._firma_pantallas, firma
+            vigilante.anotar("pantallas_cambiaron", antes=json.loads(antes), ahora=json.loads(firma),
+                             estado=self._estado())
+            self._programar_recuperacion("Cambió la configuración de las pantallas")
+
+    def _iniciar_vigilante(self):
+        """Ya con la ventana a la vista: anota el arranque y pone en marcha el hilo vigilante."""
+        try:
+            import sys
+            self._monitor = self._monitor_actual()
+            vigilante.anotar("arranque", frozen=bool(getattr(sys, "frozen", False)), exe=sys.executable,
+                             admin=self.admin, monitores=self._monitores(), estado=self._estado())
+            self.vigilante = vigilante.Vigilante(self)
+            self.vigilante.iniciar()
+        except Exception:  # noqa: BLE001
+            registrar_error("No se pudo iniciar el vigilante de la ventana")
+
+    def _recuperar_por_vacio(self, nivel, detalle):
+        """El vigilante vio la ventana vacía (solo fondo desenfocado). Pasos, de menos a más:
+        1) acomodar de nuevo y redibujar; 2) rearmar la ventana; 3) quitar y volver a poner el vidrio;
+        4) apagar el vidrio en esta sesión (Glass plano). Cada paso se anota con el estado."""
+        self._recuperaciones += 1
+        antes = self._estado()
+        pantalla = None
+        try:  # lo que la ventana dibuja de sí misma frente a lo que se ve: dice si el fallo es de la app o del vidrio
+            r = antes.get("rect")
+            if r and antes.get("hwnd"):
+                img = vigilante.imprimir_ventana(antes["hwnd"], r[2] - r[0], r[3] - r[1])
+                if img is not None:
+                    pantalla = round(vigilante.detalle_de(vigilante.recortar_cliente(img)), 2)
+        except Exception:  # noqa: BLE001
+            pass
+        vigilante.anotar("recuperacion", nivel=nivel, detalle_en_pantalla=detalle, detalle_que_pinta_la_app=pantalla,
+                         estado=antes)
+        try:
+            if nivel == 1:
+                self._recuperar_ventana("ventana vacía (vigilante)", forzar=True)
+            elif nivel == 2:
+                self.rebuild(self.current or "clean")
+                self._aplicar_vidrio()
+            elif nivel == 3:
+                liquid.desactivar(self)
+                self.update_idletasks()
+                liquid.ESTADO["fallo"] = False
+                liquid.activar(self)
+                self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
+                self.update_idletasks()
+                flush_resize()
+                liquid.redibujar()
+            else:
+                liquid.desactivar(self)
+                liquid.ESTADO["fallo"] = True  # Glass plano el resto de la sesión
+                self._volver_a_tema_seguro(i18n.THEME if i18n.THEME in i18n.THEMES else "dark")
+            self.update_idletasks()
+        except Exception:  # noqa: BLE001
+            registrar_error(f"Error en el paso {nivel} de la recuperación de la ventana vacía")
+        vigilante.anotar("recuperacion_hecha", nivel=nivel, estado=self._estado())
 
     def report_callback_exception(self, exc, val, tb):
         """v1.0.41: los errores dentro de la ventana (por ejemplo, al pulsar un botón) se anotan en errores.log."""
@@ -193,22 +306,33 @@ class App(ctk.CTk):
             super().report_callback_exception(exc, val, tb)
 
     def _al_mover(self, x, y):
-        if not ACTIVE.get("liquid"):
-            return
         pos = (x, y)
         if pos == self._pos:
             return
         self._pos = pos
-        if self._redibujar_soon is None:
-            from .ui_common import Coalescer
-            self._redibujar_soon = Coalescer(self, self._vidrio_redibujar)
-        self._redibujar_soon()
-        # v1.0.43: si la ventana pasó a OTRO monitor, no basta con repintar: hay que acomodar todo de nuevo
+        liquido = bool(ACTIVE.get("liquid"))
+        if liquido:
+            if self._redibujar_soon is None:
+                from .ui_common import Coalescer
+                self._redibujar_soon = Coalescer(self, self._vidrio_redibujar)
+            self._redibujar_soon()
+        # v1.0.44: cada cambio de monitor queda en ventana.log (con el estado de la ventana), con cualquier tema
         mon = self._monitor_actual()
         if mon is not None and mon != self._monitor:
             antes, self._monitor = self._monitor, mon
             if antes is not None:
-                self._programar_recuperacion("La ventana cambió de monitor")
+                vigilante.anotar("monitor", antes=hex(antes or 0), ahora=hex(mon or 0), pos=[x, y],
+                                 estado=self._estado())
+                # v1.0.43: si la ventana pasó a OTRO monitor, no basta con repintar: hay que acomodar todo de nuevo
+                if liquido:
+                    self._programar_recuperacion("La ventana cambió de monitor")
+        if self._mov_job is None:  # y cuando se queda quieta (no en cada paso del arrastre)
+            self._mov_job = self.after(400, self._anotar_movimiento)
+
+    def _anotar_movimiento(self):
+        self._mov_job = None
+        if getattr(self, "vigilante", None) is not None:
+            vigilante.anotar("mover", pos=list(self._pos or []), estado=self._estado())
 
     def _monitor_actual(self):
         """Identificador del monitor donde está la ventana (None si no se puede saber)."""
@@ -259,6 +383,9 @@ class App(ctk.CTk):
             if not forzar and ahora - self._recup_ultima < 1.0:
                 return
             self._recup_ultima = ahora
+            self._recuperaciones += 1
+            if getattr(self, "vigilante", None) is not None:  # v1.0.44: también cuando todo sale bien
+                vigilante.anotar("recuperar_ventana", motivo=motivo, estado=self._estado())
             self.update_idletasks()
             flush_resize()
             try:  # customtkinter baja la opacidad al cambiar de escala de monitor: que no se quede así

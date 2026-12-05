@@ -51,7 +51,8 @@ def nueva_app(admin=False, geometry=None, lang="es", theme="dark"):
     preparar_raiz()
     try:
         # Solo mientras se crea: la revisión de actualizaciones se programa en __init__
-        with mock.patch.dict(os.environ, {"PCMC_NO_UPDATE_CHECK": "1"}):
+        # v1.0.44: el vigilante (hilo, capturas de pantalla, ventana.log) queda apagado en las pruebas, salvo las suyas
+        with mock.patch.dict(os.environ, {"PCMC_NO_UPDATE_CHECK": "1", "PCMC_NO_VIGILANTE": "1"}):
             app = appmod.App(admin=admin)
     except tk.TclError:
         _PANTALLA.pop("ok", None)

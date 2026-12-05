@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.43: qué hace y cómo se usa
+# PC Master Clear 1.0.44: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,32 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Telemetría y vigilante de la ventana vacía (v1.0.44)
+
+Con la 1.0.43 instalada, el Glass volvió a quedar vacío en uso real y `errores.log` no tuvo ninguna entrada nueva. Esta versión investiga por qué y agrega lo que faltaba para ver qué pasa.
+
+**Qué se encontró:**
+1. **El silencio del registro no probaba nada.** La recuperación de la 1.0.43 solo escribía en `errores.log` si algo *fallaba*. Que la ventana cambiara de monitor, que la recuperación corriera y que no arreglara nada no dejaba ni una línea. No se puede saber ahora si se disparó o no. Por eso esta versión registra **todo**, no solo los errores.
+2. **No se pudo inspeccionar la ventana vacía.** Al llegar el pedido, el proceso 10428 ya no existía. Windows no registró ningún cuelgue ni cierre inesperado de PC Master Clear (`Application Hang` ni `Application Error`), y el registro es escribible por el usuario, así que tampoco es un problema de permisos.
+3. **Descartado: el cambio de escala de customtkinter.** Al pasar la ventana entre los dos monitores, los dos dan 96 dpi, factor de escala 100 %, la escala de customtkinter se queda en 1.0 y la opacidad nunca baja de 1.0. El cambio de monitor sí se detecta (los identificadores de monitor cambian: `0x20001` arriba y `0x10087` el principal).
+4. **La configuración de pantallas de esta PC cambia mientras el programa está abierto.** En una sonda de esta noche el monitor principal medía 2560 × 1440. Ahora mide 1920 × 1080, y hay un proceso `parsecd` en marcha (Parsec puede agregar o cambiar pantallas virtuales). Un cambio de resolución con la ventana abierta no estaba vigilado por ninguna versión anterior. Es una causa posible, pero **no se confirmó** que sea la del Glass vacío.
+
+**Qué se agregó** (`src/pcmc/vigilante.py`, `tools/estado_ventana.py`):
+- **`ventana.log`** (en `C:\ProgramData\PCMasterClear\registros\`, o en `%LOCALAPPDATA%\PCMasterClear\registros` si no se puede escribir ahí): una línea JSON por evento. Eventos: `arranque` (con la lista de monitores, su tamaño y su escala), `monitor` (cada cambio de monitor, con el identificador anterior y el nuevo), `mover` (cada vez que la ventana se queda quieta), `pantallas_cambiaron` (la configuración de pantallas cambió), `tema`, `recuperar_ventana`, `vacia`, `recuperacion`, `recuperacion_hecha` y `recuperada`. Cada línea lleva el estado de la ventana: tamaño, si está mapeada y armada, pantalla actual, cuántos widgets tiene, tamaño del contenido, monitor, opacidad, dpi, si el vidrio está puesto, versión y proceso. Se rota a 400 KB.
+- **`estado.json`:** un hilo propio lo reescribe cada segundo con el estado de la ventana y **dos latidos**: `latido_hilo` (el proceso vive) y `latido_tk` (el bucle de la interfaz vive). Si el segundo envejece y el primero no, la interfaz está colgada.
+- **Detección de ventana vacía:** con el vidrio puesto, cada 2 segundos el hilo captura la ventana de la pantalla y mide su detalle de bordes (sin la barra de título). En esta PC una ventana sana de Glass mide 14 a 16, y una vacía (solo el fondo desenfocado) 0,3 a 3,6; el umbral es 6. Con dos muestras seguidas vacías, recupera por pasos, y **cada paso queda en `ventana.log` con el detalle medido antes y lo que la propia ventana pinta (`PrintWindow`)**, para saber si el fallo es de la app o del vidrio. Pasos: (1) acomodar de nuevo y redibujar, (2) rearmar la ventana, (3) quitar y volver a poner el vidrio, (4) apagar el vidrio en esa sesión (Glass plano). Espera 3 segundos entre pasos. Si la ventana vuelve a tener contenido, lo anota (`recuperada`) y reinicia.
+- **Cambios de configuración de pantallas:** cada segundo se compara la lista de monitores. Si cambió, se anota y se recupera la ventana.
+- **Comprobador desde fuera:** `python tools\estado_ventana.py` (también `--json`, `--guardar` para dejar la captura y `--eventos 20`). No toca el programa. Lee `estado.json`, comprueba que el proceso vive y que los latidos son frescos, captura la ventana y mide el detalle. Dice ARMADA, VACÍA, COLGADA, MINIMIZADA o NO ESTÁ ABIERTA, con el código de salida 0, 1, 2, 4 o 3. Es lo que hay que correr la próxima vez que la ventana esté vacía.
+
+**Decisiones tomadas:**
+- La captura y la medida corren en un hilo aparte (no frenan la interfaz) y solo con el vidrio puesto. El resto de los temas solo escribe `estado.json` y `ventana.log`. `PCMC_NO_VIGILANTE=1` lo apaga (las pruebas lo usan).
+- Se ajustó el umbral de 2,5 a 6 después de medirlo con el escritorio detrás: una ventana vacía a propósito dio 2,65 (casi en el límite), y una sana, 16,3.
+- **No hay arreglo de la causa**, porque todavía no se conoce. El vigilante hace de red de seguridad: si la ventana queda vacía, la recupera sola en unos 4 a 12 segundos, y lo deja anotado.
+
+**Pruebas nuevas** (`test_vigilante.py`, 17): la medida de detalle, el veredicto (armada, vacía, colgada, no abierta, minimizada), el registro (una línea JSON, rotación, carpeta de respaldo), la lógica del vigilante (dos muestras, un paso por vez, enfriamiento, y que no muestrea si no hay vidrio o está minimizada o colgada), cada cambio de monitor y de configuración de pantallas en el registro, el `estado.json` y, **de punta a punta con el vidrio de Windows real**, una ventana que se deja vacía a propósito: se detecta (detalle 2,65), el paso 1 no la arregla, el paso 2 (rearmar) sí, y vuelve a medir 16,29.
+
+**Lo que sigue sin saberse:** qué deja el Glass vacío en uso real. Con esta versión instalada, la próxima vez que pase, `python tools\estado_ventana.py --eventos 30` y `ventana.log` dirán qué monitor era, qué cambió justo antes, si la app pintaba o no, y qué paso lo arregló.
 
 ## Error del manejador de tamaño y Glass vacío al cambiar de monitor (v1.0.43)
 
