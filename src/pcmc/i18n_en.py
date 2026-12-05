@@ -457,6 +457,8 @@ EN = {
     "AJUSTES": "SETTINGS",
     "ADMIN": "ADMIN",
     "SOLO VER": "VIEW ONLY",
+    "Solo ver": "View only",
+    "100% local": "100% local",
     "Menú": "Menu",
     "Programas": "Programs",
     "Boletín": "Bulletin",

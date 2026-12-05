@@ -294,6 +294,38 @@ class TestNavegaciones(unittest.TestCase):
         app._hide_update_button()
         self.assertFalse(any(it.key == "update" for it in r.items))
 
+    def test_flecha_para_expandir_el_riel_de_oscuro(self):
+        """v1.0.40: una flecha en el riel lo expande (con el nombre de cada pantalla) y lo vuelve a plegar, con
+        animación suave; todo sigue funcionando en los dos estados."""
+        app = self._abrir("dark", admin=False)
+        r = app.rail
+        app.update()
+        self.assertFalse(r.expanded, "empieza plegado, como en el video")
+        self.assertEqual(r.canvas.find_withtag("label"), (), "plegado: sin nombres")
+        self.assertTrue(r.canvas.find_withtag("arrow"), "la flecha está")
+        r.toggle()
+        cuadros = 0
+        while r._wanim is not None:
+            app.update()
+            cuadros += 1
+        self.assertGreaterEqual(cuadros, 3, "se anima en varios cuadros")
+        self.assertTrue(r.expanded)
+        self.assertEqual(int(r.canvas.cget("width")), r.W_EXPANDED + 2 * 10)
+        nombres = [r.canvas.itemcget(t, "text") for t in r.canvas.find_withtag("label")]
+        for n in ("Limpieza", "Disco", "Manual de usuario", "Configuración", "Donar para el cafecito"):
+            self.assertIn(n, nombres)
+        self._comprobar_completa(app, "oscuro expandido")
+        app.show("apps")
+        while r._anim is not None:
+            app.update()
+        self.assertAlmostEqual(r._ind_y, app.nav["apps"].y, delta=0.5)
+        r.toggle()
+        while r._wanim is not None:
+            app.update()
+        self.assertFalse(r.expanded)
+        self.assertEqual(int(r.canvas.cget("width")), r.W_COLLAPSED + 2 * 10)
+        self._comprobar_completa(app, "oscuro plegado")
+
     def test_barra_curva_de_medianoche(self):
         """v1.0.37: como el video «Menu curva»: vidrio con los costados curvos, perfil con insignia, submenú con
         árbol que se abre y se cierra, ítem activo como pastilla de vidrio con borde brillante, borde de luz al

@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.39: qué hace y cómo se usa
+# PC Master Clear 1.0.40: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,17 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Flecha para expandir el menú de Oscuro (v1.0.40)
+
+El riel negro del tema Oscuro tiene ahora una flecha: un circulito con «›» en el borde derecho, a la altura del logo. Al pulsarla, el riel se ensancha y muestra el nombre de cada pantalla junto a su icono, y la flecha pasa a «‹» para plegarlo otra vez.
+
+- **Animación suave:** la forma ancha del riel se dibuja una vez, suavizada, y cada cuadro se arma cortándola por el medio, como en Medianoche. Son 14 cuadros en unos 0,3 segundos, con frenado suave al final. Durante la animación solo cambia el dibujo del riel, así que la ventana se acomoda una sola vez.
+- **Expandido:** el logo con «PC Master Clear», los nombres al lado de los iconos y, en el activo, una pastilla coral con brillo en lugar del círculo. Sigue deslizándose suave al cambiar de pantalla. Al pasar el mouse, el ítem se resalta en toda su fila.
+- **Los avisos** se muestran cortos («Solo ver», «100% local»), porque el texto completo no cabe en el riel. Al pasar el mouse sale entero.
+- **Plegado:** igual que en la 1.0.39 (solo iconos, con el nombre al pasar el mouse). El riel empieza plegado, como en el video. Si lo expandes, se queda así mientras el programa está abierto, también al cambiar de pantalla o de idioma.
+
+No cambió nada más. La prueba nueva de `test_temas.py` expande y pliega el riel, revisa los nombres y comprueba que todas las pantallas se abren en los dos estados.
 
 ## Menú del tema Oscuro como el video (v1.0.39)
 
