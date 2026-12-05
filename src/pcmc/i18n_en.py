@@ -458,6 +458,8 @@ EN = {
     "ADMIN": "ADMIN",
     "SOLO VER": "VIEW ONLY",
     "Solo ver": "View only",
+    "Glass: desenfoque de Windows encendido": "Glass: Windows blur on",
+    "Glass: desenfoque de Windows apagado (vidrio plano)": "Glass: Windows blur off (flat glass)",
     "100% local": "100% local",
     "Menú": "Menu",
     "Programas": "Programs",

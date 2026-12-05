@@ -7,6 +7,7 @@ THEME = "dark"
 # v1.0.32: cinco temas (colores y menú propios). Un valor guardado que no sea uno de estos vuelve a "dark".
 THEMES = ("dark", "light", "glass", "medianoche", "atardecer")
 SHOW_ADMIN_NOTICE = True  # mostrar el aviso de permisos de administrador al abrir
+VIDRIO = True  # v1.0.42: desenfoque real de Windows en el tema Glass (se puede apagar en Configuración)
 PROG = {}  # ajustes de la limpieza programada (los valida programada.normalize)
 MISSING = set()  # textos sin traducción (para las pruebas)
 
@@ -42,7 +43,7 @@ def _paths():
 
 def load_settings():
     """Carga idioma y tema. Si hay dos archivos (admin y sin admin), usa el más reciente."""
-    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG
+    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG, VIDRIO
     best, best_t = None, -1
     for p in _paths():
         try:
@@ -57,14 +58,17 @@ def load_settings():
         LANG = best.get("idioma") if best.get("idioma") in ("es", "en") else "es"
         THEME = best.get("tema") if best.get("tema") in THEMES else "dark"
         SHOW_ADMIN_NOTICE = best.get("aviso_admin", True) is not False
+        VIDRIO = best.get("vidrio", True) is not False
         prog = best.get("limpieza_programada")
         PROG = dict(prog) if isinstance(prog, dict) else {}
     return LANG, THEME
 
 
-def save_settings(lang=None, theme=None, show_admin_notice=None, prog=None):
+def save_settings(lang=None, theme=None, show_admin_notice=None, prog=None, vidrio=None):
     """Guarda en C:\\ProgramData\\PCMasterClear, o en %LOCALAPPDATA%\\PCMasterClear si no se puede."""
-    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG
+    global LANG, THEME, SHOW_ADMIN_NOTICE, PROG, VIDRIO
+    if vidrio is not None:
+        VIDRIO = bool(vidrio)
     if show_admin_notice is not None:
         SHOW_ADMIN_NOTICE = bool(show_admin_notice)
     if lang:
@@ -73,7 +77,8 @@ def save_settings(lang=None, theme=None, show_admin_notice=None, prog=None):
         THEME = theme
     if prog is not None:
         PROG = dict(prog)
-    data = {"idioma": LANG, "tema": THEME, "aviso_admin": SHOW_ADMIN_NOTICE, "limpieza_programada": PROG}
+    data = {"idioma": LANG, "tema": THEME, "aviso_admin": SHOW_ADMIN_NOTICE, "limpieza_programada": PROG,
+            "vidrio": VIDRIO}
     for p in _paths():
         try:
             os.makedirs(os.path.dirname(p), exist_ok=True)

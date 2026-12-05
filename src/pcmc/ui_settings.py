@@ -93,7 +93,13 @@ class SettingsPage(ctk.CTkFrame):
         card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette")
         self.theme_seg = _segmented(card, list(self.theme_names.values()),
                                     self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme)
-        self.theme_seg.pack(anchor="w", padx=20, pady=(4, 18))
+        self.theme_seg.pack(anchor="w", padx=20, pady=(4, 10))
+        # v1.0.42: el desenfoque real de Windows del tema Glass se puede apagar (en algunas pantallas puede fallar)
+        self.vidrio_var = ctk.BooleanVar(value=i18n.VIDRIO)
+        self.vidrio_switch = ctk.CTkSwitch(card, text=self._vidrio_text(), variable=self.vidrio_var,
+                                           command=self.on_vidrio, font=font(13, "bold"), text_color=TEXT,
+                                           progress_color=ACCENT, switch_width=46, switch_height=24)
+        self.vidrio_switch.pack(anchor="w", padx=20, pady=(0, 18))
 
         # --- Aviso de permisos de administrador
         card = self._card(_("Mostrar aviso de permisos de administrador"),
@@ -207,6 +213,22 @@ class SettingsPage(ctk.CTkFrame):
         sub.pack(anchor="w", fill="x", padx=20, pady=(0, 8))
         fit_wrap(sub, card, pad=40, maxw=900)
         return card
+
+    def _vidrio_text(self):
+        return (_("Glass: desenfoque de Windows encendido") if i18n.VIDRIO
+                else _("Glass: desenfoque de Windows apagado (vidrio plano)"))
+
+    def on_vidrio(self):
+        if self._blocked():
+            self.vidrio_var.set(i18n.VIDRIO)
+            return
+        i18n.save_settings(vidrio=self.vidrio_var.get())
+        if i18n.VIDRIO:
+            from . import liquid
+            liquid.ESTADO["fallo"] = False  # se vuelve a intentar
+        self.vidrio_switch.configure(text=self._vidrio_text())
+        if i18n.THEME == "glass":  # se nota al instante
+            self.app.apply_theme()
 
     def _notice_text(self):
         return _("Encendido") if i18n.SHOW_ADMIN_NOTICE else _("Apagado")

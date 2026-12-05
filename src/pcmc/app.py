@@ -83,6 +83,18 @@ class App(ctk.CTk):
         self.grid_rowconfigure(0, weight=1)
         # v1.0.28: el manejador de tamaño de customtkinter solo con los eventos de la ventana (no de cada widget)
         solo_eventos_propios(self)
+        # v1.0.42: con el Glass líquido, al mover la ventana (por ejemplo, a otra pantalla), al volver a la vista o al
+        # recibir el foco se le pide a Windows que la redibuje: en algunas pantallas se quedaba sin dibujar.
+        # El filtro «solo eventos de la propia ventana» se hace en Tcl, igual que solo_eventos_propios (v1.0.28):
+        # así los <Configure> de cada widget al arrastrar el borde no pasan por Python.
+        self._pos = None
+        self._redibujar_soon = None
+        ruta = str(self)
+        mover = self.register(lambda x, y: self._al_mover(int(x), int(y)))
+        redib = self.register(self._vidrio_redibujar)
+        self.tk.call("bind", ruta, "<Configure>", f'+if {{"%W" eq "{ruta}"}} {{{mover} %x %y}}')
+        for ev in ("<Map>", "<FocusIn>"):
+            self.tk.call("bind", ruta, ev, f'+if {{"%W" eq "{ruta}"}} {{{redib}}}')
         self.side = None
         self.content = None
         # v1.0.25: actualizaciones desde la app
@@ -172,6 +184,22 @@ class App(ctk.CTk):
                         traza_fija="".join(traceback.format_exception(exc, val, tb)))
         if sys.stderr is not None:
             super().report_callback_exception(exc, val, tb)
+
+    def _al_mover(self, x, y):
+        if not ACTIVE.get("liquid"):
+            return
+        pos = (x, y)
+        if pos == self._pos:
+            return
+        self._pos = pos
+        if self._redibujar_soon is None:
+            from .ui_common import Coalescer
+            self._redibujar_soon = Coalescer(self, self._vidrio_redibujar)
+        self._redibujar_soon()
+
+    def _vidrio_redibujar(self):
+        if ACTIVE.get("liquid") and liquid.activo():
+            liquid.redibujar()
 
     def _cambiar_tema(self):
         apply_appearance()

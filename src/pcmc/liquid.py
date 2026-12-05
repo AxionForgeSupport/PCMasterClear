@@ -45,6 +45,9 @@ def disponible():
     """True si se puede intentar el efecto (Windows 10 1809 o más nuevo, sin un fallo anterior)."""
     if os.environ.get("PCMC_NO_LIQUID"):
         return False
+    from . import i18n
+    if not i18n.VIDRIO:  # v1.0.42: apagado en Configuración
+        return False
     return sys.platform == "win32" and not ESTADO["fallo"] and _build() >= 17763
 
 

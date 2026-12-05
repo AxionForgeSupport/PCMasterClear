@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.41: qué hace y cómo se usa
+# PC Master Clear 1.0.42: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,15 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Glass en la otra pantalla e interruptor del desenfoque (v1.0.42)
+
+Con la 1.0.41, Erick vio que el Glass vacío pasa al llevar la ventana a su otra pantalla, y que encima de otra app sí se ve. Esta PC tiene dos monitores: el principal de 2560 × 1440 y otro de 1920 × 1080 arriba, los dos al 100 %. Aquí se probó mover la ventana entre los dos (también arrastrándola con el ratón) y dejarla sola sobre el escritorio en cada uno, y siempre se vio bien. La causa exacta todavía no se conoce, así que esta versión agrega dos cosas:
+
+1. **Redibujar al mover, al volver a la vista y al recibir el foco:** con el Glass líquido, cuando la ventana termina de moverse (por ejemplo, al pasarla a otra pantalla), cuando vuelve a mostrarse o cuando recibe el foco, se le pide a Windows que la redibuje entera. Al mover se hace una sola vez, cuando la ventana se queda quieta. El filtro de «solo eventos de la propia ventana» se hace en Tcl, igual que el arreglo del redimensionado de la 1.0.28, para no frenar el arrastre.
+2. **Interruptor en Configuración → Tema:** «Glass: desenfoque de Windows encendido / apagado (vidrio plano)». Apagado, Glass usa el vidrio plano de la 1.0.32, que no depende de Windows y no falla. Se guarda en la configuración (`"vidrio"`) y se nota al instante. Viene encendido.
+
+**Pruebas nuevas** en `test_liquid_glass.py`: el interruptor apaga y vuelve a encender el desenfoque y se guarda; al mover la ventana se redibuja una vez, no en cada paso.
 
 ## Glass que se quedaba vacío (v1.0.41)
 

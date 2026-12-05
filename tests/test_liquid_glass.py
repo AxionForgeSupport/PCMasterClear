@@ -296,6 +296,51 @@ class TestVentanaLiquida(unittest.TestCase):
         self.assertEqual(llamadas, [5678])
         liquid.ESTADO.update(hwnd=None, modo=None)
 
+    def test_v1042_interruptor_para_apagar_el_desenfoque(self):
+        """Configuración → Tema: el interruptor apaga el desenfoque de Windows en Glass (queda el Glass plano), se
+        guarda y se nota al instante; al encenderlo vuelve."""
+        with mock.patch.object(liquid, "activar", side_effect=lambda w: liquid.ESTADO.update(hwnd=1) or True), \
+                mock.patch.object(liquid, "activo", side_effect=lambda w=None: liquid.ESTADO["hwnd"] is not None), \
+                mock.patch.object(liquid, "desactivar",
+                                  side_effect=lambda w=None, h=None: liquid.ESTADO.update(hwnd=None)):
+            i18n.VIDRIO = True
+            self.app = app = nueva_app(admin=True, theme="glass", geometry="1100x680+0+0")
+            self.assertTrue(ui_common.ACTIVE["liquid"])
+            app.show("settings")
+            page = app.page("settings")
+            page.vidrio_var.set(False)
+            page.on_vidrio()
+            app.update()
+            self.assertFalse(i18n.VIDRIO)
+            self.assertFalse(ui_common.ACTIVE["liquid"], "Glass plano")
+            self.assertEqual(ui_common.BG[0], ui_common.PALETTES["glass"]["BG"])
+            self.assertEqual(app.cget("fg_color"), ui_common.BG)
+            from pcmc.i18n import _paths
+            with open(_paths()[0], encoding="utf-8") as f:
+                self.assertIs(json.load(f)["vidrio"], False, "se guarda")
+            page = app.page("settings")
+            page.vidrio_var.set(True)
+            page.on_vidrio()
+            app.update()
+            self.assertTrue(i18n.VIDRIO)
+            self.assertTrue(ui_common.ACTIVE["liquid"], "vuelve el desenfoque")
+        i18n.VIDRIO = True
+
+    def test_v1042_al_mover_la_ventana_se_redibuja(self):
+        with mock.patch.object(liquid, "disponible", return_value=True), \
+                mock.patch.object(liquid, "activar", side_effect=lambda w: liquid.ESTADO.update(hwnd=1) or True), \
+                mock.patch.object(liquid, "activo", return_value=True):
+            self.app = app = nueva_app(admin=True, theme="glass", geometry="900x560+50+50")
+            llamadas = []
+            with mock.patch.object(liquid, "redibujar", side_effect=lambda h=None: llamadas.append(1)):
+                for i in range(8):
+                    app.geometry(f"+{50 + i * 15}+60")
+                    app.update()
+                from pcmc.ui_common import flush_resize
+                flush_resize()
+                self.assertGreaterEqual(len(llamadas), 1, "se redibuja al mover")
+                self.assertLessEqual(len(llamadas), 3, "una vez cuando se queda quieta, no en cada paso")
+
     def test_nada_se_corta_con_el_glass_liquido(self):
         import test_responsivo as tr
         with mock.patch.object(liquid, "disponible", return_value=True), \
