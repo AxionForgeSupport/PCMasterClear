@@ -45,16 +45,22 @@ class TestApariencia(unittest.TestCase):
         self.assertGreaterEqual(wi, ancho_panel - 4, "a lo ancho del panel")
         self.assertLess(yt - (yi + hi), 24, "poco espacio entre las dos tarjetas")
 
-    def test_espanol_arriba_y_english_debajo_a_lo_ancho_de_la_tarjeta(self):
+    def test_espanol_arriba_y_english_debajo_pequenos_y_a_la_izquierda(self):
         es, en = (self.p.lang_seg._botones[n] for n in ("Español", "English"))
         card = self.p.card_idioma
         self.assertLess(es.winfo_rooty(), en.winfo_rooty(), "Español arriba y English debajo")
         self.assertGreaterEqual(en.winfo_rooty(), es.winfo_rooty() + es.winfo_height(), "no se encimen")
         self.assertAlmostEqual(es.winfo_rootx(), en.winfo_rootx(), delta=1, msg="uno debajo del otro, no lado a lado")
-        self.assertEqual(es.winfo_width(), en.winfo_width())
-        # cada botón ocupa el ancho de la tarjeta (menos el margen interior)
+        # alineados a la izquierda, junto al texto de la tarjeta
+        self.assertLess(es.winfo_rootx() - card.winfo_rootx(), 40)
+        # pequeños: del tamaño de su texto, nada que ver con el ancho de la tarjeta
         for b in (es, en):
-            self.assertGreaterEqual(b.winfo_width(), card.winfo_width() - 40)
+            self.assertLess(b.winfo_width(), 160)
+            self.assertLess(b.winfo_width(), card.winfo_width() / 4)
+            self.assertGreater(b.winfo_width(), 70)
+        # cada uno es una tarjetita aparte (con su propio fondo)
+        self.assertEqual(es.cget("fg_color"), ui_common.TAB_SELECTED)  # el idioma actual (español)
+        self.assertEqual(en.cget("fg_color"), ui_common.CARD2)
         # la tarjeta termina justo después del botón English
         hueco = card.winfo_rooty() + card.winfo_height() - (en.winfo_rooty() + en.winfo_height())
         self.assertLessEqual(hueco, 24)

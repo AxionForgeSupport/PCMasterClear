@@ -75,17 +75,21 @@ class _Rejilla(ctk.CTkFrame):
     Se usa igual que el CTkSegmentedButton de antes: set(valor), get() y command(valor) al tocar un botón; el
     seleccionado lleva el mismo color de selección."""
 
-    def __init__(self, parent, values, current, command, columnas=3):
+    def __init__(self, parent, values, current, command, columnas=3, compacta=False):
+        """compacta (v1.0.54): cada botón del tamaño de su texto y pegado a la izquierda, en vez de repartir el ancho."""
         super().__init__(parent, fg_color="transparent")
         self._command = command
         self._valor = current
         self._botones = {}
-        for c in range(columnas):
-            self.grid_columnconfigure(c, weight=1, uniform="rejilla")
+        if not compacta:
+            for c in range(columnas):
+                self.grid_columnconfigure(c, weight=1, uniform="rejilla")
         for i, v in enumerate(values):
-            b = ctk.CTkButton(self, text=v, height=38, font=font(14, "bold"), corner_radius=8, text_color=TEXT,
+            fuente = font(14, "bold")
+            ancho = (fuente.measure(v) + 36) if compacta else 140
+            b = ctk.CTkButton(self, text=v, height=38, width=ancho, font=fuente, corner_radius=8, text_color=TEXT,
                               fg_color=CARD2, hover_color=BORDER, command=lambda v=v: self._tocar(v))
-            b.grid(row=i // columnas, column=i % columnas, sticky="ew", padx=3, pady=3)
+            b.grid(row=i // columnas, column=i % columnas, sticky="w" if compacta else "ew", padx=3, pady=3)
             self._botones[v] = b
         self.set(current)
 
@@ -141,10 +145,11 @@ class SettingsPage(ctk.CTkFrame):
         self.lang_names = {"es": "Español", "en": "English"}
         card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia")
         self.card_idioma = card
-        # v1.0.53: Español arriba y English debajo, cada botón a lo ancho de la tarjeta (la rejilla de una columna)
+        # v1.0.53: Español arriba y English debajo (la rejilla de una columna). v1.0.54: botones pequeños, del tamaño
+        # de su texto y pegados a la izquierda, no a lo ancho de la tarjeta.
         self.lang_seg = _Rejilla(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang,
-                                 columnas=1)
-        self.lang_seg.pack(fill="x", padx=17, pady=(4, 15))
+                                 columnas=1, compacta=True)
+        self.lang_seg.pack(anchor="w", padx=17, pady=(4, 15))
 
         # --- Tema
         # v1.0.32: cinco temas, cada uno con sus colores y su propio menú
