@@ -158,10 +158,12 @@ class SettingsPage(ctk.CTkFrame):
         card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette",
                           "apariencia")
         self.card_tema = card
-        # v1.0.51: los 5 temas en rejilla (3 arriba, 2 abajo), con los botones del mismo tamaño
+        # v1.0.51: los 5 temas en rejilla. v1.0.55: como los botones de Idioma, cada tema en su propia tarjetita, chica
+        # (del tamaño de su texto), pegada a la izquierda y una encima de la otra.
         self.theme_seg = _Rejilla(card, list(self.theme_names.values()),
-                                  self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme)
-        self.theme_seg.pack(fill="x", padx=17, pady=(4, 14))
+                                  self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme,
+                                  columnas=1, compacta=True)
+        self.theme_seg.pack(anchor="w", padx=17, pady=(4, 14))
         # v1.0.51: el interruptor del desenfoque va aparte, bajo una rayita divisoria, como su propia opción
         ctk.CTkFrame(card, height=1, fg_color=LIQUID["rim_soft"] if ACTIVE.get("liquid") else SEPARATOR).pack(
             fill="x", padx=20)  # sobre el vidrio del Glass, la línea clara de los bordes de luz

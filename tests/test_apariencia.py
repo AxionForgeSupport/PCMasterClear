@@ -1,6 +1,6 @@
 """v1.0.51/52: pestaña Apariencia de Configuración ordenada: Idioma y Tema apiladas a lo ancho (v1.0.52; la 1.0.51 las
-ponía lado a lado y estiraba Idioma), cada tarjeta del alto de su contenido; los 5 temas en rejilla de 3 + 2 con
-botones del mismo tamaño; el interruptor del Glass dentro de la tarjeta de Tema, aparte, bajo una rayita divisoria.
+ponía lado a lado y estiraba Idioma), cada tarjeta del alto de su contenido; los 5 temas apilados (v1.0.55), chicos y a la
+izquierda; el interruptor del Glass dentro de la tarjeta de Tema, aparte, bajo una rayita divisoria.
 Con pantalla (sin ella, se salta). Ejecutar:  python -m unittest discover -s tests -p "test_apariencia.py"
 """
 import os
@@ -85,18 +85,23 @@ class TestApariencia(unittest.TestCase):
         self.assertLessEqual(c.winfo_rooty() + c.winfo_height() - fondo, 24)
         self.assertLess(c.winfo_height(), 240)  # dos botones apilados
 
-    def test_los_cinco_temas_en_rejilla_de_3_y_2_con_botones_iguales(self):
-        botones = [self.p.theme_seg._botones[n] for n in self.p.theme_names.values()]
-        self.assertEqual(len(botones), 5)
-        pos = [(b.winfo_rooty(), b.winfo_rootx()) for b in botones]
-        filas = sorted({y for y, _x in pos})
-        self.assertEqual(len(filas), 2, "dos filas")
-        self.assertEqual([sum(1 for y, _x in pos if y == f) for f in filas], [3, 2], "3 arriba y 2 abajo")
-        anchos = [b.winfo_width() for b in botones]
-        self.assertLessEqual(max(anchos) - min(anchos), 2, "todos del mismo ancho (salvo un píxel de redondeo)")
-        self.assertEqual(len({b.winfo_height() for b in botones}), 1, "y del mismo alto")
-        # las dos de abajo quedan alineadas con las dos primeras columnas
-        self.assertEqual(sorted(x for y, x in pos if y == filas[1]), sorted(x for y, x in pos if y == filas[0])[:2])
+    def test_los_cinco_temas_apilados_chicos_y_a_la_izquierda(self):
+        orden = ["Modo oscuro", "Modo claro", "Glass", "Medianoche", "Atardecer"]
+        self.assertEqual(list(self.p.theme_names.values()), orden)
+        botones = [self.p.theme_seg._botones[n] for n in orden]
+        card = self.p.card_tema
+        for arriba, abajo in zip(botones, botones[1:]):
+            self.assertGreaterEqual(abajo.winfo_rooty(), arriba.winfo_rooty() + arriba.winfo_height(),
+                                    "uno debajo del otro, sin encimarse")
+            self.assertAlmostEqual(abajo.winfo_rootx(), arriba.winfo_rootx(), delta=1, msg="alineados a la izquierda")
+        self.assertLess(botones[0].winfo_rootx() - card.winfo_rootx(), 40, "junto al borde izquierdo de la tarjeta")
+        for b in botones:
+            self.assertLess(b.winfo_width(), 200, "chicos: del tamaño de su texto")
+            self.assertLess(b.winfo_width(), card.winfo_width() / 3, "no a lo ancho")
+            self.assertGreaterEqual(b.winfo_width(), 60)
+        # cada ancho sale de su texto: «Modo oscuro» es más ancho que «Glass»
+        self.assertGreater(botones[0].winfo_width(), botones[2].winfo_width())
+        self.assertEqual(len({b.winfo_rooty() for b in botones}), 5, "cinco filas")
 
     def test_el_interruptor_del_glass_va_aparte_bajo_una_rayita(self):
         card = self.p.card_tema
