@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.49: qué hace y cómo se usa
+# PC Master Clear 1.0.50: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,20 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Configuración con pestañas (v1.0.50)
+
+Configuración era una lista larga; ahora tiene 5 pestañas arriba y solo se ven las opciones de la pestaña elegida:
+- **Apariencia:** idioma, tema y el interruptor del desenfoque de Glass.
+- **Limpieza automática:** la limpieza programada con sus categorías.
+- **Actualizaciones:** buscar y actualizar.
+- **Privacidad y datos:** la ruta donde se guardan los ajustes, la política de privacidad y el aviso de permisos de administrador.
+- **Apoyo:** la donación.
+
+No se quitó ni cambió ninguna opción, texto ni comportamiento: solo se reparten en paneles. Las pestañas usan los mismos colores del tema (la activa va marcada con el color de selección de la app, también en Glass).
+- **La pestaña activa se recuerda** al salir de Configuración y volver, y también cuando la ventana se rearma por un cambio de tema o de idioma (mientras el programa está abierto; no se guarda en disco).
+- **Fluidez de la 1.0.49 intacta:** la pestaña Apariencia se arma al abrir; el resto se arma por trozos (`construir_por_trozos`), empezando por la pestaña que estaba abierta, y el precalentado en segundo plano sigue funcionando.
+- Pruebas: `tests/test_pestanas.py`.
 
 ## Fluidez: Manual y Configuración al instante (v1.0.49)
 

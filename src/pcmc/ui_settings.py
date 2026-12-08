@@ -1,4 +1,7 @@
-"""Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador, limpieza programada y actualizaciones."""
+"""Pantalla CONFIGURACIÓN: idioma, tema, aviso de administrador, limpieza programada y actualizaciones.
+
+v1.0.50: las opciones están repartidas en 5 pestañas arriba (Apariencia, Limpieza automática, Actualizaciones,
+Privacidad y datos, Apoyo). Cada pestaña es un panel; solo se ve el de la pestaña activa."""
 import webbrowser
 
 import customtkinter as ctk
@@ -10,6 +13,12 @@ from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CARD2, MUTED, TA
 
 
 DONATE_URL = "https://paypal.me/ErickTavares"
+
+# v1.0.50: pestañas de Configuración, en orden. La pestaña activa se recuerda mientras el programa está abierto
+# (al salir de Configuración y volver, o al rearmar la ventana por un cambio de tema o idioma, sigue en la misma).
+PESTANAS = (("apariencia", "Apariencia"), ("limpieza", "Limpieza automática"), ("actualizaciones", "Actualizaciones"),
+            ("privacidad", "Privacidad y datos"), ("apoyo", "Apoyo"))
+PESTANA_ACTUAL = {"id": "apariencia"}
 
 # Texto de la política de privacidad (el mismo de PRIVACY.md, sin formato). Va incrustado en el programa
 # para que se vea también dentro del .exe.
@@ -76,13 +85,23 @@ class SettingsPage(ctk.CTkFrame):
         PageHeader(self, _("Configuración"), _("Elige el idioma y los colores del programa. Los cambios se aplican "
                                                "al instante y se guardan para la próxima vez.")).pack(fill="x",
                                                                                                     pady=(0, 14))
-        # Todo lo de abajo va en un marco con barra de desplazamiento: así cabe en pantallas chicas.
+        # v1.0.50: pestañas arriba (siempre a la vista); debajo, un marco con barra de desplazamiento con el panel
+        # de la pestaña activa, para que quepa en pantallas chicas.
+        self.tab_names = {k: _(n) for k, n in PESTANAS}
+        actual = PESTANA_ACTUAL["id"] if PESTANA_ACTUAL["id"] in self.tab_names else "apariencia"
+        self.tab_seg = ctk.CTkSegmentedButton(
+            self, values=list(self.tab_names.values()), command=self._on_tab, font=font(13, "bold"), height=38,
+            fg_color=CARD2, selected_color=TAB_SELECTED, selected_hover_color=TAB_SELECTED_HOVER,
+            unselected_color=CARD2, unselected_hover_color=BORDER, text_color=TEXT)
+        self.tab_seg.pack(fill="x", pady=(0, 10))
         self.body = ctk.CTkScrollableFrame(self, fg_color="transparent")
         self.body.pack(fill="both", expand=True)
+        self.paneles = {k: ctk.CTkFrame(self.body, fg_color="transparent") for k, _n in PESTANAS}
+        self._mostrar_pestana(actual)
 
-        # --- Idioma
+        # --- Idioma (pestaña Apariencia: se arma ya, es lo que se ve primero)
         self.lang_names = {"es": "Español", "en": "English"}
-        card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe")
+        card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia")
         self.lang_seg = _segmented(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang)
         self.lang_seg.pack(anchor="w", padx=20, pady=(4, 18))
 
@@ -90,7 +109,8 @@ class SettingsPage(ctk.CTkFrame):
         # v1.0.32: cinco temas, cada uno con sus colores y su propio menú
         self.theme_names = {"dark": _("Modo oscuro"), "light": _("Modo claro"), "glass": _("Glass"),
                             "medianoche": _("Medianoche"), "atardecer": _("Atardecer")}
-        card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette")
+        card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette",
+                          "apariencia")
         self.theme_seg = _segmented(card, list(self.theme_names.values()),
                                     self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme)
         self.theme_seg.pack(anchor="w", padx=20, pady=(4, 10))
@@ -101,31 +121,62 @@ class SettingsPage(ctk.CTkFrame):
                                            progress_color=ACCENT, switch_width=46, switch_height=24)
         self.vidrio_switch.pack(anchor="w", padx=20, pady=(0, 18))
 
+        # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos).
+        # v1.0.50: se arma primero lo de la pestaña que está abierta y luego lo de las otras, en su orden.
+        grupos = {"limpieza": [self._build_schedule], "actualizaciones": [self._build_actualizaciones],
+                  "privacidad": [self._build_rutas, self._build_privacidad, self._build_aviso],
+                  "apoyo": [self._build_apoyo]}
+        orden = [actual] + [k for k, _n in PESTANAS if k != actual]
+        pasos = [p for k in orden for p in grupos.get(k, [])]
+        construir_por_trozos(self, pasos)
+
+    # ------------------------------------------------------------ pestañas (v1.0.50)
+    def _on_tab(self, nombre):
+        for k, n in self.tab_names.items():
+            if n == nombre:
+                self._mostrar_pestana(k)
+                return
+
+    def _mostrar_pestana(self, clave):
+        """Deja visible solo el panel de la pestaña `clave` (los demás se esconden) y la marca como activa."""
+        if clave not in self.paneles:
+            return
+        PESTANA_ACTUAL["id"] = clave
+        self.pestana = clave
+        for k, panel in self.paneles.items():
+            if k != clave:
+                panel.pack_forget()
+        self.paneles[clave].pack(fill="x")
+        self.tab_seg.set(self.tab_names[clave])
+        try:
+            self.body._parent_canvas.yview_moveto(0)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _build_aviso(self):
         # --- Aviso de permisos de administrador
         card = self._card(_("Mostrar aviso de permisos de administrador"),
                           _("Al abrir el programa sin permisos, explica por qué se piden antes del aviso de Windows. "
                             "Ocultarlo no cambia la seguridad: Windows sigue pidiendo el permiso y siempre verás la "
-                            "lista antes de borrar."), "shield")
+                            "lista antes de borrar."), "shield", "privacidad")
         self.notice_var = ctk.BooleanVar(value=i18n.SHOW_ADMIN_NOTICE)
         self.notice_switch = ctk.CTkSwitch(card, text=self._notice_text(), variable=self.notice_var,
                                            command=self.on_notice, font=font(13, "bold"), text_color=TEXT,
                                            progress_color=ACCENT, switch_width=46, switch_height=24)
         self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
 
-        # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos)
-        construir_por_trozos(self, [self._build_schedule, self._build_resto, self._build_actualizaciones,
-                                    self._build_apoyo])
-
-    def _build_resto(self):
-        paths_lbl = ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
+    def _build_rutas(self):
+        panel = self.paneles["privacidad"]
+        paths_lbl = ctk.CTkLabel(panel, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                                  _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                                  font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w")
         paths_lbl.pack(anchor="w", fill="x", pady=(8, 0))
-        fit_wrap(paths_lbl, self.body, pad=40, maxw=900)
+        fit_wrap(paths_lbl, panel, pad=40, maxw=900)
 
     def _build_actualizaciones(self):
         # --- Actualizaciones (v1.0.25): la misma revisión que se hace al abrir, pero a mano
-        card = self._card(_("Actualizaciones"), _("Revisa si hay una versión nueva de PC Master Clear."), "refresh")
+        card = self._card(_("Actualizaciones"), _("Revisa si hay una versión nueva de PC Master Clear."), "refresh",
+                          "actualizaciones")
         row = ctk.CTkFrame(card, fg_color="transparent")
         row.pack(anchor="w", padx=20, pady=(4, 6))
         self.check_btn = button(row, _("Buscar actualizaciones"), self.on_check_updates, "ghost", width=230,
@@ -142,14 +193,15 @@ class SettingsPage(ctk.CTkFrame):
     def _build_apoyo(self):
         # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
         card = self._card(_("Apoyar el proyecto"),
-                          _("El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal."), "globe")
+                          _("El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal."), "globe", "apoyo")
         button(card, _("Donar para el cafecito"), self.on_donate, "primary", width=200, height=38).pack(
             anchor="w", padx=20, pady=(4, 18))
 
+    def _build_privacidad(self):
         # --- Privacidad (la política completa; en inglés se muestra el resumen)
         card = self._card(_("Privacidad"),
                           _("PC Master Clear no recopila datos personales. Aquí puedes leer la política completa."),
-                          "shield")
+                          "shield", "privacidad")
         button(card, _("Ver política de privacidad"), self.on_privacy, "ghost", width=260, height=38).pack(
             anchor="w", padx=20, pady=(4, 18))
 
@@ -209,8 +261,8 @@ class SettingsPage(ctk.CTkFrame):
         button(dlg, _("Cerrar"), dlg.destroy, "primary", width=140).pack(pady=16)
         _show_modal(dlg, self.app, dlg.destroy)
 
-    def _card(self, title, subtitle, icon=None):
-        card = ctk.CTkFrame(self.body, fg_color=CARD, corner_radius=14)
+    def _card(self, title, subtitle, icon=None, panel="apariencia"):
+        card = ctk.CTkFrame(self.paneles[panel], fg_color=CARD, corner_radius=14)
         card.pack(fill="x", pady=6)
         icon_label(card, title, icon, 22, "accent", font=font(18, "bold"), text_color=TEXT).pack(
             anchor="w", padx=20, pady=(16, 2))
@@ -249,7 +301,8 @@ class SettingsPage(ctk.CTkFrame):
         card = self._card(_("Limpieza programada"),
                           _("Limpia sola, en el horario que elijas, sin abrir el programa. Solo limpia las categorías "
                             "seguras que marques aquí. Funciona si la PC está encendida y tu sesión iniciada a esa hora. "
-                            "Para programarla hace falta abrir el programa como administrador."), "clock_plus")
+                            "Para programarla hace falta abrir el programa como administrador."), "clock_plus",
+                          "limpieza")
 
         self.prog_var = ctk.BooleanVar(value=cfg["activa"])
         self.prog_switch = ctk.CTkSwitch(card, text=self._prog_text(), variable=self.prog_var,

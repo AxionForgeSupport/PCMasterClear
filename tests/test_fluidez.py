@@ -20,7 +20,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(AQUI), "src"))
 sys.path.insert(0, AQUI)
 
-from pcmc import cleaner, ui_manual  # noqa: E402
+from pcmc import cleaner, ui_manual, ui_settings  # noqa: E402
 from pcmc import ui_common  # noqa: E402
 from ventana import cerrar, hay_pantalla, nueva_app, saltar_sin_pantalla  # noqa: E402
 
@@ -30,6 +30,24 @@ LIMITE_TROZO = 0.30  # s: ningún trozo debe congelar la ventana más que esto (
 def _sin_trozos_off():
     """Entorno con el armado por trozos ENCENDIDO (en las demás pruebas va apagado)."""
     return mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != "PCMC_SIN_TROZOS"}, clear=True)
+
+
+def _midiendo(modulo, duraciones):
+    """Parche de construir_por_trozos de un módulo que anota cuánto tarda CADA trozo (un update() puede juntar varios,
+    por eso se mide aquí y no alrededor de update)."""
+    real = modulo.construir_por_trozos
+
+    def envuelto(w, pasos, *a, **k):
+        def med(p):
+            def f():
+                t = time.perf_counter()
+                try:
+                    p()
+                finally:
+                    duraciones.append(time.perf_counter() - t)
+            return f
+        return real(w, [med(p) for p in pasos], *a, **k)
+    return mock.patch.object(modulo, "construir_por_trozos", envuelto)
 
 
 def _bombear(app, hasta, limite=10.0):
@@ -113,14 +131,16 @@ class TestPantallasPesadas(unittest.TestCase):
 
     def test_manual_aparece_al_instante_y_se_completa_sin_congelar(self):
         app = self._app_con_trozos()
-        with _sin_trozos_off():
+        duraciones = []
+        with _sin_trozos_off(), _midiendo(ui_manual, duraciones):
             app.show("manual")
             pagina = app.pages["manual"]
             self.assertEqual(len(pagina.body.winfo_children()), 0, "las tarjetas se arman después, no de golpe")
             self.assertTrue(pagina.winfo_manager())  # la pantalla ya está puesta
             ok, peor = _bombear(app, lambda: self._manual_completo(pagina))
             self.assertTrue(ok, "el Manual no se completó")
-            self.assertLess(peor, LIMITE_TROZO, "un trozo del Manual congeló la ventana")
+            self.assertGreater(len(duraciones), 20)
+            self.assertLess(max(duraciones), LIMITE_TROZO, "un trozo del Manual congeló la ventana")
 
     @staticmethod
     def _manual_completo(pagina):
@@ -130,7 +150,8 @@ class TestPantallasPesadas(unittest.TestCase):
 
     def test_configuracion_deja_listo_lo_primero_y_completa_el_resto(self):
         app = self._app_con_trozos()
-        with _sin_trozos_off():
+        duraciones = []
+        with _sin_trozos_off(), _midiendo(ui_settings, duraciones):
             app.show("settings")
             p = app.pages["settings"]
             # lo primero (idioma, tema, aviso) está ya; lo demás se arma después
@@ -140,7 +161,8 @@ class TestPantallasPesadas(unittest.TestCase):
             ok, peor = _bombear(app, lambda: getattr(p, "update_btn", None) is not None
                                 and hasattr(p, "prog_switch") and self._tiene_privacidad(p))
             self.assertTrue(ok, "Configuración no se completó")
-            self.assertLess(peor, LIMITE_TROZO, "un trozo de Configuración congeló la ventana")
+            self.assertGreater(len(duraciones), 3)
+            self.assertLess(max(duraciones), LIMITE_TROZO, "un trozo de Configuración congeló la ventana")
 
     @staticmethod
     def _tiene_privacidad(p):
