@@ -90,6 +90,16 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
 
+## «Ordenar por» en la fila de Categorías (v1.0.46)
+
+En la 1.0.45 **no existía** ninguna opción «Ordenar por» (se buscó en el código, en la historia de git y en las ramas de la Pi y de GitHub): las listas de «Ver lista» siempre salían con lo más grande primero. Por eso en la 1.0.46 se **agrega** en el lugar pedido, no se mueve.
+- **Dónde:** en la fila del encabezado de «Categorías», a la derecha de «Recomendadas» y «Ninguna»: la etiqueta «Ordenar por», un desplegable (Nombre, Tamaño, Fecha de modificación) y un botón ▲ (ascendente) / ▼ (descendente).
+- **Qué ordena:** los archivos dentro de cada categoría, en las ventanas de «Ver lista» y en la de confirmación de «Limpiar». Nombre: sin distinguir mayúsculas. Tamaño: bytes reales. Fecha: la fecha real de modificación leída del disco (lo que no es archivo ni carpeta, como la papelera, cuenta como «sin fecha»). Los empates se desempatan por nombre.
+- **Por defecto** queda Tamaño ▼ (más grande primero), igual que antes, así que nada cambia hasta que se toque el control.
+- **No se pierde la selección:** ordenar solo cambia el orden en que se muestran las filas. Qué categorías están marcadas para limpiar y qué archivos tiene cada una (`cat.items`) no se tocan. En esta versión se marcan categorías enteras, no archivos sueltos, así que no hay selección por archivo que perder.
+- La elección vale para todas las listas y se mantiene mientras el programa está abierto (no se guarda en disco).
+- Pruebas: `tests/test_orden.py`.
+
 ## Menú del tema Claro como el video (v1.0.45)
 
 El tema Claro tiene ahora el menú del video «Dashboard Modo Claro» (`A:\Sync\Dashboard Modo Claro.mp4`, «Dashboard Animation UI»). Es el mismo riel del tema Oscuro, con la paleta y la forma del video:
@@ -371,7 +381,8 @@ Solo cambiaron las pruebas: el programa es el mismo que la 1.0.29. Antes, `pytho
 **Prueba nueva:** `test_importar_sin_efectos.py` importa cada archivo de `tests\` en un proceso aparte, sin argumentos, y comprueba que no cambia variables de entorno, no crea ventanas, no escribe en `ProgramData` ni en `LOCALAPPDATA` y no deja archivos en `tests\`. También importa `test_aviso_admin` y comprueba que `ProgramData` y `LOCALAPPDATA` quedan iguales. Se comprobó que detecta el `test_aviso_admin.py` de la 1.0.29.
 
 **Decisiones tomadas:**
-- **El programa no se tocó.** Al importar `pcmc.history`, el programa crea su carpeta de datos (`ProgramData\PCMasterClearegistros`). Eso es comportamiento del programa, no de las pruebas, así que la prueba nueva lo deja pasar: lo importa antes de medir.
+- **El programa no se tocó.** Al importar `pcmc.history`, el programa crea su carpeta de datos (`ProgramData\PCMasterClear
+egistros`). Eso es comportamiento del programa, no de las pruebas, así que la prueba nueva lo deja pasar: lo importa antes de medir.
 - **Las pruebas que antes eran scripts ahora corren en la suite** y comprueban lo mismo que imprimían. `test_rendimiento.py` falla solo si la ventana se congela más de 3 segundos (lo normal son pausas de 0,2 s) o si la ruedita no llega al final de las listas. `test_apps_windows.py` busca «xbox» también en el nombre interno de cada app (por ejemplo, «Game Bar» es `Microsoft.XboxGamingOverlay`). Si la PC no tiene la app de prueba WorldNationalParks, la parte de desinstalación simulada se salta con su motivo.
 - **`test_residuos.py` sigue usando una clave real de HKCU** (solo la de la app falsa «Zebrafoo Tester») y carpetas reales de AppData y ProgramData creadas por la prueba, como antes. Todo se borra al terminar, también si la prueba falla.
 - **Versión de ejemplo en las pruebas del actualizador:** `test_actualizaciones.py` y `test_actualizador_seguro.py` usaban `v1.0.30` como «versión más nueva». Con la app ya en 1.0.30 esas pruebas fallaban, así que ahora usan `v9.0.0`, que siempre es más nueva.

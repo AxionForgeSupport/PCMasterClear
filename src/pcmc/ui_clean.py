@@ -16,6 +16,38 @@ def nothing_text():
     return _("0 MB, nada que limpiar")
 
 
+# v1.0.46: «Ordenar por» de las listas de «Ver lista». Se guarda aquí (no en cada ventana) para que la elección
+# del encabezado de «Categorías» valga para todas las listas. Cambiarla solo reordena lo que se ve: qué categorías
+# están marcadas para limpiar vive en CategoryRow.var y en cat.items, que esto nunca toca.
+ORDEN = {"campo": "size", "asc": False}  # por defecto, lo de siempre: el más grande primero
+CAMPOS_ORDEN = ("name", "size", "date")
+NOMBRES_CAMPO = {"name": "Nombre", "size": "Tamaño", "date": "Fecha de modificación"}
+
+
+def _fecha_de(item):
+    """Fecha real de modificación del elemento (segundos). Lo que no es un archivo o carpeta (acciones, papelera)
+    o ya no existe devuelve 0.0, o sea «sin fecha»."""
+    if item.kind not in ("file", "tree"):
+        return 0.0
+    try:
+        return os.path.getmtime(item.path)
+    except (OSError, ValueError):
+        return 0.0
+
+
+def ordenar_items(items, campo="size", asc=False):
+    """Lista nueva con los elementos ordenados (no modifica la original).
+    name: sin distinguir mayúsculas; size: bytes reales; date: fecha real de modificación. Empates por nombre."""
+    if campo == "name":
+        clave = lambda i: i.display.casefold()
+    elif campo == "date":
+        fechas = {id(i): _fecha_de(i) for i in items}
+        clave = lambda i: (fechas[id(i)], i.display.casefold())
+    else:
+        clave = lambda i: (i.size, i.display.casefold())
+    return sorted(items, key=clave, reverse=not asc)
+
+
 class CategoryRow(ctk.CTkFrame):
     def __init__(self, parent, cat, on_view, on_change):
         super().__init__(parent, fg_color=CARD, corner_radius=10)
@@ -104,7 +136,7 @@ def show_item_list(parent, title, groups, warnings=None, confirm_text=None, conf
         if nid in lazy:
             items = lazy.pop(nid)
             tree.delete(*tree.get_children(nid))
-            for it in sorted(items, key=lambda i: i.size, reverse=True):
+            for it in ordenar_items(items, ORDEN["campo"], ORDEN["asc"]):
                 tree.insert(nid, "end", text=tk_text_safe(it.display), values=(fmt_size(it.size),))
     tree.bind("<<TreeviewOpen>>", on_open)
 
@@ -202,9 +234,30 @@ class CleanPage(ctk.CTkFrame):
         lw.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         sel = ctk.CTkFrame(lw, fg_color="transparent")
         sel.pack(fill="x", pady=(0, 6))
-        ctk.CTkLabel(sel, text=_("Categorías"), font=font(15, "bold"), text_color=TEXT).pack(side="left")
-        small_button(sel, _("Ninguna"), lambda: self.select_all(False), width=70).pack(side="right")
-        small_button(sel, _("Recomendadas"), self.select_default, width=100).pack(side="right", padx=6)
+        self.fila_sel = ctk.CTkFrame(sel, fg_color="transparent")
+        self.fila_sel.pack(side="top", fill="x")
+        self.lbl_cat = ctk.CTkLabel(self.fila_sel, text=_("Categorías"), font=font(15, "bold"), text_color=TEXT)
+        self.lbl_cat.pack(side="left")
+        self.btn_ninguna = small_button(self.fila_sel, _("Ninguna"), lambda: self.select_all(False), width=70)
+        self.btn_reco = small_button(self.fila_sel, _("Recomendadas"), self.select_default, width=100)
+        # v1.0.46: «Ordenar por» a la derecha de «Ninguna», en la misma fila
+        self.caja_orden = ctk.CTkFrame(sel, fg_color="transparent")
+        self.btn_sentido = small_button(self.caja_orden, "", self._cambiar_sentido, width=30)
+        self.btn_sentido.pack(side="right")
+        self.menu_orden = ctk.CTkOptionMenu(
+            self.caja_orden, values=[_(NOMBRES_CAMPO[c]) for c in CAMPOS_ORDEN], width=150, height=24, font=font(11),
+            dropdown_font=font(11), fg_color=CARD2, button_color=BORDER, button_hover_color=ACCENT,
+            text_color=TEXT, dropdown_fg_color=CARD, dropdown_text_color=TEXT, dropdown_hover_color=CARD2,
+            command=self._cambiar_campo)
+        self.menu_orden.pack(side="right", padx=(4, 4))
+        self.lbl_orden = ctk.CTkLabel(self.caja_orden, text=_("Ordenar por"), font=font(11), text_color=MUTED)
+        self.lbl_orden.pack(side="right", padx=(10, 0))
+        self._mostrar_orden()
+        self._orden_junto = None
+        self._acomodar_orden_soon = Coalescer(self, self._acomodar_orden)
+        sel.bind("<Configure>", self._acomodar_orden_soon)
+        self._sel = sel
+        self._acomodar_orden(force=True)
         self.scroll = ctk.CTkScrollableFrame(lw, fg_color="transparent")
         self.scroll.pack(fill="both", expand=True)
         self.rows = []
@@ -236,6 +289,39 @@ class CleanPage(ctk.CTkFrame):
         self.btn_logs.pack(side="right")
         self.log(_("Bienvenido. Presiona «Analizar» para ver cuánto espacio puedes liberar."))
         self.log(_("Nada se borra hasta que revises la lista y presiones «Limpiar»."))
+
+    # ------------------------------------------------------------ ordenar (v1.0.46)
+    def _mostrar_orden(self):
+        self.menu_orden.set(_(NOMBRES_CAMPO[ORDEN["campo"]]))
+        self.btn_sentido.configure(text="▲" if ORDEN["asc"] else "▼")
+
+    def _acomodar_orden(self, event=None, force=False):
+        """Con espacio, «Ordenar por» va en la fila de «Categorías», a la derecha de «Ninguna». Si la ventana es tan
+        angosta que apretaría los botones, baja a su propia línea justo debajo (así nada queda cortado)."""
+        sel = self._sel
+        necesario = (self.lbl_cat.winfo_reqwidth() + 100 + 70 + 12 + self.caja_orden.winfo_reqwidth() + 24)
+        junto = sel.winfo_width() >= necesario if sel.winfo_width() > 1 else True
+        if junto == self._orden_junto and not force:
+            return
+        self._orden_junto = junto
+        for w in (self.caja_orden, self.btn_ninguna, self.btn_reco):
+            w.pack_forget()
+        if junto:
+            self.caja_orden.pack(in_=self.fila_sel, side="right")
+        else:
+            self.caja_orden.pack(in_=sel, side="top", anchor="e", pady=(6, 0))
+        self.btn_ninguna.pack(in_=self.fila_sel, side="right", padx=(6, 0) if junto else 0)
+        self.btn_reco.pack(in_=self.fila_sel, side="right", padx=6)
+
+    def _cambiar_campo(self, valor):
+        for c in CAMPOS_ORDEN:
+            if _(NOMBRES_CAMPO[c]) == valor:
+                ORDEN["campo"] = c
+        self._mostrar_orden()
+
+    def _cambiar_sentido(self):
+        ORDEN["asc"] = not ORDEN["asc"]
+        self._mostrar_orden()
 
     # ------------------------------------------------------------ utilidades
     @staticmethod
