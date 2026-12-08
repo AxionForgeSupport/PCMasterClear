@@ -141,8 +141,10 @@ class SettingsPage(ctk.CTkFrame):
         self.lang_names = {"es": "Español", "en": "English"}
         card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia")
         self.card_idioma = card
-        self.lang_seg = _segmented(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang)
-        self.lang_seg.pack(anchor="w", padx=20, pady=(4, 18))
+        # v1.0.53: Español arriba y English debajo, cada botón a lo ancho de la tarjeta (la rejilla de una columna)
+        self.lang_seg = _Rejilla(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang,
+                                 columnas=1)
+        self.lang_seg.pack(fill="x", padx=17, pady=(4, 15))
 
         # --- Tema
         # v1.0.32: cinco temas, cada uno con sus colores y su propio menú

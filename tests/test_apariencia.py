@@ -45,13 +45,39 @@ class TestApariencia(unittest.TestCase):
         self.assertGreaterEqual(wi, ancho_panel - 4, "a lo ancho del panel")
         self.assertLess(yt - (yi + hi), 24, "poco espacio entre las dos tarjetas")
 
+    def test_espanol_arriba_y_english_debajo_a_lo_ancho_de_la_tarjeta(self):
+        es, en = (self.p.lang_seg._botones[n] for n in ("Español", "English"))
+        card = self.p.card_idioma
+        self.assertLess(es.winfo_rooty(), en.winfo_rooty(), "Español arriba y English debajo")
+        self.assertGreaterEqual(en.winfo_rooty(), es.winfo_rooty() + es.winfo_height(), "no se encimen")
+        self.assertAlmostEqual(es.winfo_rootx(), en.winfo_rootx(), delta=1, msg="uno debajo del otro, no lado a lado")
+        self.assertEqual(es.winfo_width(), en.winfo_width())
+        # cada botón ocupa el ancho de la tarjeta (menos el margen interior)
+        for b in (es, en):
+            self.assertGreaterEqual(b.winfo_width(), card.winfo_width() - 40)
+        # la tarjeta termina justo después del botón English
+        hueco = card.winfo_rooty() + card.winfo_height() - (en.winfo_rooty() + en.winfo_height())
+        self.assertLessEqual(hueco, 24)
+        self.assertGreaterEqual(hueco, 0)
+
+    def test_cambiar_de_idioma_con_los_botones_apilados(self):
+        guardados = []
+        with mock.patch.object(ui_settings.i18n, "save_settings", lambda **kw: guardados.append(kw)),                 mock.patch.object(self.app, "rebuild") as rearmar:
+            self.p.lang_seg._botones["English"].invoke()
+            self.assertEqual(guardados, [{"lang": "en"}])
+            rearmar.assert_called_once_with("settings")
+            self.assertEqual(self.p.lang_seg.get(), "English")
+            i18n.LANG = "en"
+            self.p.lang_seg._botones["Español"].invoke()
+            self.assertEqual(guardados[-1], {"lang": "es"})
+        i18n.LANG = "es"
+
     def test_cada_tarjeta_mide_lo_que_su_contenido_sin_hueco_vacio(self):
-        # Idioma termina justo después de los botones Español y English
+        # Idioma termina justo después del botón English
         c = self.p.card_idioma
         fondo = self.p.lang_seg.winfo_rooty() + self.p.lang_seg.winfo_height()
         self.assertLessEqual(c.winfo_rooty() + c.winfo_height() - fondo, 24)
-        self.assertLess(c.winfo_height(), self.p.card_tema.winfo_height(), "Idioma no se estira a la altura de Tema")
-        self.assertLess(c.winfo_height(), 180)
+        self.assertLess(c.winfo_height(), 240)  # dos botones apilados
 
     def test_los_cinco_temas_en_rejilla_de_3_y_2_con_botones_iguales(self):
         botones = [self.p.theme_seg._botones[n] for n in self.p.theme_names.values()]

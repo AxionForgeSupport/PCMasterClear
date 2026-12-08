@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.52: qué hace y cómo se usa
+# PC Master Clear 1.0.53: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,10 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Idioma: Español arriba y English debajo (v1.0.53)
+
+En la tarjeta Idioma de la pestaña Apariencia, los botones Español y English iban lado a lado. Ahora van uno encima del otro (Español arriba, English debajo), cada uno a lo ancho de la tarjeta, y la tarjeta termina justo después del botón English. Usa la misma rejilla de botones de los temas, con una sola columna (se usa igual: `set`, `get` y la acción al tocar; el elegido lleva el color de selección). No cambió ninguna opción, texto ni comportamiento; las tarjetas apiladas, la rejilla de temas, el interruptor del Glass y la fluidez no se tocaron. Pruebas: `tests/test_apariencia.py`.
 
 ## Configuración: tarjetas apiladas, cada una del alto de su contenido (v1.0.52)
 
