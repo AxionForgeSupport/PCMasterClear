@@ -203,7 +203,15 @@ class TestPantallasPesadas(unittest.TestCase):
             hilos.append(threading.current_thread())
             time.sleep(0.01)
             self.items, self.scanned = [], True
-        with mock.patch.object(cleaner.Category, "scan", scan_falso):
+        # todas las categorías, también las que tienen su propio análisis (así no se tocan los discos de esta PC)
+        clases = [cleaner.Category]
+        for c in clases:
+            clases += [k for k in c.__subclasses__() if k not in clases]
+        parches = [mock.patch.object(c, "scan", scan_falso) for c in clases if "scan" in c.__dict__]
+        for pa in parches:
+            pa.start()
+        self.addCleanup(lambda: [pa.stop() for pa in parches])
+        if True:
             pagina = app.pages["clean"]
             t = time.perf_counter()
             pagina.on_scan()
@@ -211,7 +219,7 @@ class TestPantallasPesadas(unittest.TestCase):
             self.assertTrue(pagina.busy)
             ok, peor = _bombear(app, lambda: not pagina.busy, limite=20)
         self.assertTrue(ok, "el análisis no terminó")
-        self.assertGreater(len(hilos), 5)  # varias categorías usan el análisis común (otras tienen el suyo)
+        self.assertGreaterEqual(len(hilos), len(pagina.cats))
         self.assertTrue(all(h is not principal for h in hilos), "un análisis corrió en el hilo de la interfaz")
         self.assertLess(peor, LIMITE_TROZO, "la ventana se congeló mientras analizaba")
 
