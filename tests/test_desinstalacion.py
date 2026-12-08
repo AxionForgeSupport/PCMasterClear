@@ -380,19 +380,19 @@ class TestTextosEnIngles(unittest.TestCase):
 
 
 class TestVersion(unittest.TestCase):
-    def test_version_1_0_46_en_todos_los_sitios(self):
+    def test_version_1_0_47_en_todos_los_sitios(self):
         from pcmc import util
-        self.assertEqual(util.APP_VERSION, "1.0.46")
+        self.assertEqual(util.APP_VERSION, "1.0.47")
         iss = _leer("PC Master Clear.iss")
-        self.assertIn('#define MyAppVersion "1.0.46"', iss)
+        self.assertIn('#define MyAppVersion "1.0.47"', iss)
         vi = _leer("version_info.txt")
-        self.assertIn("filevers=(1,0,46,0), prodvers=(1,0,46,0)", vi)
-        self.assertIn("StringStruct('FileVersion', '1.0.46')", vi)
-        self.assertIn("StringStruct('ProductVersion', '1.0.46')", vi)
+        self.assertIn("filevers=(1,0,47,0), prodvers=(1,0,47,0)", vi)
+        self.assertIn("StringStruct('FileVersion', '1.0.47')", vi)
+        self.assertIn("StringStruct('ProductVersion', '1.0.47')", vi)
         readme = _leer("README.md")
-        self.assertIn("releases/tag/v1.0.46", readme)
+        self.assertIn("releases/tag/v1.0.47", readme)
         informe = _leer("INFORME.md")
-        self.assertTrue(re.search(r"^# PC Master Clear 1\.0\.45\b", informe, re.M))
+        self.assertTrue(re.search(r"^# PC Master Clear 1.0.47\b", informe, re.M))
 
 
 if __name__ == "__main__":

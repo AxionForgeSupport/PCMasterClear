@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.45: qué hace y cómo se usa
+# PC Master Clear 1.0.47: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,15 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## «Ordenar por» ahora reordena las tarjetas (v1.0.47)
+
+En la 1.0.46 el desplegable y el botón ▲/▼ solo cambiaban el orden dentro de «Ver lista»; las tarjetas de la vista principal seguían en su orden fijo. Ahora también las reordenan, al instante y sin volver a analizar:
+- **Tamaño:** el `size` ya medido de cada categoría (mayor primero con ▼). **Nombre:** el nombre visible, sin distinguir mayúsculas. **Fecha de modificación:** la fecha más reciente entre los archivos de la categoría; las que no tienen ninguna van siempre al final. Las fechas se leen del disco en segundo plano (la primera vez que se elige Fecha tras analizar) para no congelar la ventana, y se descartan al analizar de nuevo.
+- **Al terminar el análisis** se aplica el orden elegido (por defecto Tamaño ▼), no solo al tocar el menú. Antes de analizar, y después de limpiar (cuando todo vuelve a «—»), las tarjetas quedan en su orden de siempre.
+- **Solo visual:** se vuelven a dibujar las mismas tarjetas en otro orden. Las casillas marcadas, `cat.items`, los tamaños y `self.rows` no se tocan.
+- Si una ventana «Ver lista» está abierta no se puede cambiar el orden (es modal y bloquea la ventana principal); la que se abra después usa el orden vigente.
+- Pruebas: `tests/test_orden.py` (tarjetas con Papelera de 322,9 MB y Temporales de Windows de 106,6 MB).
 
 ## «Ordenar por» en la fila de Categorías (v1.0.46)
 

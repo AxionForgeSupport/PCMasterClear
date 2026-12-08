@@ -48,6 +48,26 @@ def ordenar_items(items, campo="size", asc=False):
     return sorted(items, key=clave, reverse=not asc)
 
 
+def fecha_de_categoria(cat):
+    """Fecha de modificación más reciente entre los elementos de la categoría; 0.0 = sin ninguna."""
+    return max((_fecha_de(i) for i in cat.items), default=0.0)
+
+
+def ordenar_categorias(cats, campo="size", asc=False, fechas=None):
+    """Orden de las tarjetas de la vista principal (v1.0.47). Lista nueva; no cambia nada de las categorías.
+    size: cat.size (bytes ya medidos); name: nombre visible sin distinguir mayúsculas; date: la fecha más reciente
+    de sus archivos (fechas = {cat.id: fecha}); las categorías sin fecha van siempre al final."""
+    nombre = lambda c: _(c.name).casefold()
+    if campo == "name":
+        return sorted(cats, key=nombre, reverse=not asc)
+    if campo == "date":
+        fechas = fechas or {}
+        con = [c for c in cats if fechas.get(c.id, 0.0) > 0]
+        sin = sorted((c for c in cats if fechas.get(c.id, 0.0) <= 0), key=nombre)
+        return sorted(con, key=lambda c: (fechas[c.id], nombre(c)), reverse=not asc) + sin
+    return sorted(cats, key=lambda c: (c.size, nombre(c)), reverse=not asc)
+
+
 class CategoryRow(ctk.CTkFrame):
     def __init__(self, parent, cat, on_view, on_change):
         super().__init__(parent, fg_color=CARD, corner_radius=10)
@@ -265,6 +285,9 @@ class CleanPage(ctk.CTkFrame):
             r = CategoryRow(self.scroll, cat, self.on_view, self.update_total)
             r.pack(fill="x", pady=4, padx=(0, 6))
             self.rows.append(r)
+        self._filas_dibujadas = list(self.rows)
+        self._fechas = None  # fechas por categoría (solo para «Fecha de modificación»); se vacía al analizar
+        self._leyendo_fechas = False
 
         # --- Derecha: progreso y registro en vivo
         rw = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
@@ -318,10 +341,59 @@ class CleanPage(ctk.CTkFrame):
             if _(NOMBRES_CAMPO[c]) == valor:
                 ORDEN["campo"] = c
         self._mostrar_orden()
+        self._reordenar_tarjetas()
 
     def _cambiar_sentido(self):
         ORDEN["asc"] = not ORDEN["asc"]
         self._mostrar_orden()
+        self._reordenar_tarjetas()
+
+    def _reordenar_tarjetas(self):
+        """v1.0.47: reordena de inmediato las tarjetas de la vista principal, sin volver a analizar. Es solo visual:
+        self.rows, las casillas (var), cat.items y los tamaños no se tocan; solo cambia el orden en que se dibujan.
+        Antes del primer análisis (o tras limpiar) no hay tamaños y quedan en su orden de siempre."""
+        if not any(c.scanned for c in self.cats):
+            orden = list(self.cats)
+        elif ORDEN["campo"] == "date":
+            if not self._fechas_listas():
+                return  # se leen en segundo plano y, al terminar, vuelve a llamar aquí
+            orden = ordenar_categorias(self.cats, "date", ORDEN["asc"], self._fechas)
+        else:
+            orden = ordenar_categorias(self.cats, ORDEN["campo"], ORDEN["asc"])
+        filas = [self.rows[self.cats.index(c)] for c in orden]
+        if filas == self._filas_dibujadas:
+            return
+        for r in self.rows:
+            r.pack_forget()
+        for r in filas:
+            r.pack(fill="x", pady=4, padx=(0, 6))
+        self._filas_dibujadas = filas
+
+    def _fechas_listas(self):
+        """True si ya están leídas las fechas de las categorías analizadas. Si no, las lee en un hilo (una
+        categoría puede tener miles de archivos) sin congelar la ventana y reordena al terminar."""
+        if self._fechas is not None:
+            return True
+        if self._leyendo_fechas:
+            return False
+        self._leyendo_fechas = True
+        cats = [c for c in self.cats if c.scanned]
+
+        def work():
+            return {c.id: fecha_de_categoria(c) for c in cats}
+
+        def listo(res):
+            self._leyendo_fechas = False
+            if self.busy:
+                return  # empezó otro análisis: esas fechas ya no sirven; el análisis reordena al terminar
+            if self._fechas is None:
+                self._fechas = res
+            self._reordenar_tarjetas()
+
+        def falla(_e):
+            self._leyendo_fechas = False
+        self.worker.start(work, listo, falla)
+        return False
 
     # ------------------------------------------------------------ utilidades
     @staticmethod
@@ -381,6 +453,7 @@ class CleanPage(ctk.CTkFrame):
             return
         self.set_busy(True)
         self._cancel = False
+        self._fechas = None
         self.progress.set(0)
         self.log("— " + _("Analizando") + " —")
         cats = list(self.cats)
@@ -414,6 +487,7 @@ class CleanPage(ctk.CTkFrame):
         self.status.configure(text=_("Análisis terminado. Revisa las categorías y presiona «Limpiar».") if not err
                               else _("Error: {e}", e=err))
         self.log(_("Análisis terminado."))
+        self._reordenar_tarjetas()  # el orden elegido (por defecto Tamaño ▼) se aplica al terminar, no solo al tocar el menú
 
     def on_view(self, cat):
         if not cat.scanned:
@@ -574,6 +648,8 @@ class CleanPage(ctk.CTkFrame):
             cat.items = []
         for row in self.rows:
             row.refresh()
+        self._fechas = None
+        self._reordenar_tarjetas()
         self.total.configure(text=_("Presiona «Analizar»"))
 
     def _handle_no_restore(self, r):

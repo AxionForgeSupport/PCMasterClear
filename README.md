@@ -8,7 +8,7 @@ PC Master Clear limpia, optimiza y mantiene tu PC con Windows sin subir nada a i
 
 Descarga el instalador para Windows desde la pestaña **[Releases](../../releases)**:
 
-👉 **[PC Master Clear 1.0.46 — Descargar instalador](../../releases/tag/v1.0.46)**
+👉 **[PC Master Clear 1.0.47 — Descargar instalador](../../releases/tag/v1.0.47)**
 
 Requisitos: Windows 10 o Windows 11 (64 bits).
 
