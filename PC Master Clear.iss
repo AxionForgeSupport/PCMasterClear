@@ -4,7 +4,7 @@
 ; ({app}\PC Master Clear.exe), para que los accesos directos, la tarea programada, el actualizador y el bloqueo
 ; de una sola copia sigan sirviendo al actualizar.
 ; Guardar como: PC Master Clear.iss  (en la carpeta PC Master Clear)
-; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\PC Master Clear Setup <version>.exe
+; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\<version>\PC Master Clear Setup <version>.exe
 
 #define MyAppName "PC Master Clear"
 #define MyAppVersion "1.0.47"
@@ -18,7 +18,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
-OutputDir=dist\installer
+OutputDir=dist\installer\{#MyAppVersion}
 OutputBaseFilename=PC Master Clear Setup {#MyAppVersion}
 SetupIconFile=src\assets\icon.ico
 Compression=lzma

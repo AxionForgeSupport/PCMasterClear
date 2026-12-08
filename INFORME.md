@@ -556,4 +556,4 @@ Toda la suite se corre junta con `python -m unittest discover -s tests` (desde l
 `test_liberado.py` (v1.0.24) comprueba el liberado medido con enlaces duros reales en una carpeta temporal y el espacio en disco simulado. Se ejecuta con `python -m unittest discover -s tests -p "test_liberado.py"`. No se probó con un Windows.old real.
 
 ## Para volver a compilar
-Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller, e Inno Setup para el instalador). Deja la carpeta `dist\PC Master Clear <versión>\`, el instalador `dist\installer\PC Master Clear Setup <versión>.exe` y su archivo `PC.Master.Clear.Setup.<versión>.exe.sha256`. El código está en `src\`.
+Ejecuta `build.ps1` (necesita Python con customtkinter y PyInstaller, e Inno Setup para el instalador). Deja la carpeta `dist\PC Master Clear <versión>\`, el instalador `dist\installer\<versión>\PC Master Clear Setup <versión>.exe` y su archivo `PC.Master.Clear.Setup.<versión>.exe.sha256` (cada versión en su propia carpeta, junto a las anteriores). El código está en `src\`.

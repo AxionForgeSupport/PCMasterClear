@@ -22,9 +22,9 @@ if (-not $iscc) { Write-Output "Inno Setup no esta instalado: se omite el instal
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # Archivo .sha256 para la release (lo verifica el actualizador desde la v1.0.29).
 # GitHub cambia los espacios del nombre por puntos: el .sha256 lleva el nombre con puntos.
-$inst = Join-Path $PSScriptRoot "dist\installer\PC Master Clear Setup $v.exe"
+$inst = Join-Path $PSScriptRoot "dist\installer\$v\PC Master Clear Setup $v.exe"
 $dotted = "PC.Master.Clear.Setup.$v.exe"
 $h = (Get-FileHash $inst -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText((Join-Path $PSScriptRoot "dist\installer\$dotted.sha256"), "$h  $dotted`n")
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot "dist\installer\$v\$dotted.sha256"), "$h  $dotted`n")
 Write-Output "SHA-256: $h  ($dotted.sha256)"
 exit 0
