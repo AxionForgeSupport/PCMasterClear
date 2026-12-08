@@ -1,5 +1,6 @@
 """Piezas comunes de la interfaz: colores (modo claro y oscuro), tablas, tareas en segundo plano."""
 import itertools
+import os
 import queue
 import threading
 import time
@@ -1155,6 +1156,48 @@ def _borde_cristal():
     """v1.0.34: en el Glass líquido, los botones grises llevan un borde de luz para que se distingan de la
     tarjeta (sobre el vidrio, dos tintes oscuros parecidos se ven casi iguales)."""
     return {"border_width": 1, "border_color": LIQUID["rim_soft"]} if ACTIVE.get("liquid") else {}
+
+
+def construir_por_trozos(widget, pasos, al_terminar=None, pausa_ms=1):
+    """v1.0.49: arma una pantalla pesada por TROZOS. Cada paso es una función sin argumentos que crea una parte; entre
+    un paso y el siguiente se le devuelve el control a Tk, así la ventana nunca se congela y la pantalla aparece al
+    instante (el resto se va completando a la vista, en milisegundos). Si la pantalla se destruye a la mitad, se
+    detiene sin errores. PCMC_SIN_TROZOS=1 arma todo de golpe (lo usan las pruebas que miran la pantalla ya completa)."""
+    pasos = list(pasos)
+    estado = {"i": 0}
+
+    def uno():
+        try:
+            if not widget.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        if estado["i"] < len(pasos):
+            paso = pasos[estado["i"]]
+            estado["i"] += 1
+            try:
+                paso()
+            except tk.TclError:
+                return
+            except Exception as e:  # noqa: BLE001  una parte que falla no impide armar las demás
+                print("UI error:", e)
+            try:
+                widget.after(pausa_ms, uno)
+            except tk.TclError:
+                pass
+        elif al_terminar:
+            al_terminar()
+
+    if os.environ.get("PCMC_SIN_TROZOS"):
+        for paso in pasos:
+            try:
+                paso()
+            except tk.TclError:
+                return
+        if al_terminar:
+            al_terminar()
+        return
+    widget.after(pausa_ms, uno)
 
 
 def small_button(parent, text, command, width=80, height=24):

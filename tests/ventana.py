@@ -18,6 +18,9 @@ from unittest import mock
 os.environ.setdefault("PCMC_SIN_ENTRADA", "1")
 # v1.0.48: la lectura real del HDR de esta PC queda apagada en las pruebas (las de HDR simulan el estado)
 os.environ.setdefault("PCMC_NO_HDR", "1")
+# v1.0.49: las pantallas pesadas (Manual, Configuración) se arman completas de golpe en las pruebas que las miran;
+# las pruebas de fluidez (test_fluidez.py) encienden el armado por trozos
+os.environ.setdefault("PCMC_SIN_TROZOS", "1")
 
 _PANTALLA = {}
 SIN_PANTALLA = "sin pantalla: hace falta un escritorio (en Linux, DISPLAY con Xvfb)"

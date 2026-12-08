@@ -122,6 +122,7 @@ class App(ctk.CTk):
         self._build()
         self.show("clean")
         self._aplicar_vidrio()
+        self._precalentar_soon()
         self._tema_bueno = i18n.THEME  # v1.0.41: tema al que volver si un cambio de tema falla
         self._recuperaciones = 0
         # v1.0.44: telemetría (ventana.log y estado.json) y detección de «ventana vacía»
@@ -147,6 +148,26 @@ class App(ctk.CTk):
         if self.update_info:  # al cambiar de idioma o de tema se rearma todo: el aviso vuelve a aparecer
             self._show_update_button()
 
+    def _precalentar_soon(self):
+        """v1.0.49: con la ventana ya a la vista y sin hacer nada, arma en segundo plano (por trozos, sin congelar) las
+        dos pantallas más pesadas: Manual y Configuración. Cuando se abren, ya están listas y salen al instante."""
+        if os.environ.get("PCMC_SIN_TROZOS"):
+            return
+        try:
+            self.after(1500, self._precalentar)
+        except tk.TclError:
+            pass
+
+    def _precalentar(self):
+        try:
+            if not self.winfo_exists():
+                return
+            for key in ("manual", "settings"):
+                if key not in self.pages:
+                    self.page(key)
+        except Exception:  # noqa: BLE001  adelantar trabajo nunca debe molestar
+            pass
+
     def rebuild(self, page="clean"):
         """Vuelve a armar toda la ventana (al cambiar de idioma o de tema)."""
         for w in (self.side, getattr(getattr(self, "side", None), "_pcmc_line", None), self.content):
@@ -157,6 +178,7 @@ class App(ctk.CTk):
                     pass
         self._build()
         self.show(page)
+        self._precalentar_soon()
 
     def apply_theme(self):
         """Cambia de tema al instante: colores y navegación (v1.0.32). Se rearma la ventana entera, igual que al

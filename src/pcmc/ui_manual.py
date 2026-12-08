@@ -2,7 +2,8 @@
 import customtkinter as ctk
 
 from .i18n import _
-from .ui_common import ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, fit_wrap, font, icon_label
+from .ui_common import (ACCENT, CARD, GREEN, MUTED, SAFE_BG, TEXT, PageHeader, construir_por_trozos, fit_wrap, font,
+                        icon_label)
 
 SECTIONS = [
     ("clean", "Limpieza", [
@@ -118,22 +119,38 @@ class ManualPage(ctk.CTkFrame):
         body = ctk.CTkScrollableFrame(self, fg_color="transparent")
         body.pack(fill="both", expand=True)
         self.body = body
+        # v1.0.49: la pantalla aparece al instante y las tarjetas se arman una por una (ver construir_por_trozos):
+        # armarlas todas de golpe congelaba la ventana (cientos de widgets)
+        pasos = []
+        for sec in SECTIONS:
+            pasos += self._pasos_seccion(*sec)
+        construir_por_trozos(self, pasos + [self._seguridad, self._consejo])
 
-        for icon, title, paras in SECTIONS:
-            card = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
+    def _pasos_seccion(self, icon, title, paras):
+        """Una tarjeta = un paso para el marco y el título + un paso por párrafo: ningún trozo es largo."""
+        caja = {}
+
+        def marco():
+            card = caja["card"] = ctk.CTkFrame(self.body, fg_color=CARD, corner_radius=14)
             card.pack(fill="x", pady=6, padx=(0, 8))
             icon_label(card, _(title), icon, 24, "accent", font=font(19, "bold"), text_color=TEXT).pack(
                 anchor="w", padx=20, pady=(14, 4))
-            for p in paras:
-                p = _(p)
-                is_sub = p.endswith(":") and len(p) < 40
-                lbl = ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
-                                   text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
-                                   wraplength=860)
-                lbl.pack(anchor="w", fill="x", padx=20, pady=(2, 4))
-                fit_wrap(lbl, card, pad=44, maxw=860)
-            ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
 
+        def parrafo(p, ultimo):
+            p = _(p)
+            card = caja["card"]
+            is_sub = p.endswith(":") and len(p) < 40
+            lbl = ctk.CTkLabel(card, text=p, font=font(14 if is_sub else 13, "bold" if is_sub else "normal"),
+                               text_color=ACCENT if is_sub else MUTED, justify="left", anchor="w",
+                               wraplength=860)
+            lbl.pack(anchor="w", fill="x", padx=20, pady=(2, 4))
+            fit_wrap(lbl, card, pad=44, maxw=860)
+            if ultimo:
+                ctk.CTkFrame(card, height=8, fg_color="transparent").pack()
+        return [marco] + [lambda p=p, u=(i == len(paras) - 1): parrafo(p, u) for i, p in enumerate(paras)]
+
+    def _seguridad(self):
+        body = self.body
         card = ctk.CTkFrame(body, fg_color=SAFE_BG, corner_radius=14, border_width=1, border_color=GREEN)
         card.pack(fill="x", pady=(10, 6), padx=(0, 8))
         icon_label(card, _("Tu seguridad"), "shield", 24, "safe", font=font(19, "bold"), text_color=GREEN).pack(
@@ -145,6 +162,8 @@ class ManualPage(ctk.CTkFrame):
             fit_wrap(lbl, card, pad=44, maxw=860)
         ctk.CTkFrame(card, height=10, fg_color="transparent").pack()
 
+    def _consejo(self):
+        body = self.body
         tip = ctk.CTkFrame(body, fg_color=CARD, corner_radius=14)
         tip.pack(fill="x", pady=6, padx=(0, 8))
         tip_lbl = icon_label(tip, _("Consejo: si una opción tiene el símbolo ⚠, lee bien el aviso antes de marcarla."),

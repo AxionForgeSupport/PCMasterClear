@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.48: qué hace y cómo se usa
+# PC Master Clear 1.0.49: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,33 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Fluidez: Manual y Configuración al instante (v1.0.49)
+
+Medido en esta PC de desarrollo (Python 3.14, ventana de 1300x800, temas Oscuro y Glass), antes y después. Solo rendimiento: ninguna función, texto ni diseño cambió.
+
+| Qué | Antes (1.0.48) | Después (1.0.49) |
+|---|---|---|
+| Abrir el Manual (ventana congelada) | 0,29 s | aparece en 0,006 s; se completa sola en ~0,27 s en trozos de como mucho ~90 ms |
+| Abrir Configuración (ventana congelada) | 0,27 s | aparece en 0,002 s; el resto en trozos de como mucho ~90 ms |
+| Manual ya adelantado (lo normal: 1,5 s después de abrir) | 0,29 s | 0,09 s |
+| Configuración ya adelantada | 0,27 s | 0,06 s |
+| Arranque (crear la ventana y la pantalla de Limpieza) | 0,8 a 1,0 s | sin cambio (0,8 a 1,0 s) |
+| Análisis completo | sin congelar (se hace en un hilo aparte) | sin cambio |
+| Otras pantallas (Disco, Duplicados, Inicio, Restauración, Historial, Apps) | 0,03 a 0,07 s | sin cambio |
+
+**Lo que se encontró:** el análisis, el disco, los duplicados y las demás pantallas ya trabajan fuera del hilo de la interfaz; la ventana no se congela al analizar (la prueba de rendimiento solo registraba un congelamiento: abrir el Manual). El Manual y Configuración eran lentos por pura construcción de widgets: cientos de etiquetas, tarjetas y casillas de customtkinter creados de golpe en el hilo de la interfaz. En esta PC son 0,3 s; Erick mide unos 3 s y 1 s en la suya, que tiene el Glass, un monitor con HDR y otro más, donde cada widget cuesta bastante más. La corrección escala igual: el costo ya no se paga de golpe.
+
+**Qué se hizo:**
+- `construir_por_trozos` (ui_common.py): arma una pantalla pesada por partes, devolviéndole el control a Tk entre una y otra. La pantalla aparece al instante y el resto se completa a la vista; si se destruye a la mitad, se detiene sin errores y un trozo que falla no impide los demás.
+- **Manual:** una tarjeta se arma en un paso para el marco y el título, más uno por párrafo; luego «Tu seguridad» y el consejo.
+- **Configuración:** idioma, tema y aviso de permisos salen de inmediato; la limpieza programada, la ruta de los ajustes, las actualizaciones, el apoyo y la privacidad se arman en pasos siguientes. `refresh_update` espera a que exista su tarjeta.
+- **Adelantado en segundo plano:** 1,5 s después de abrir (y de cada cambio de tema o idioma), con la ventana ya a la vista, la app arma el Manual y Configuración por trozos sin que nadie lo note. Cuando se abren ya están listos.
+- `PCMC_SIN_TROZOS=1` arma todo de golpe (lo usan las pruebas que miran esas pantallas ya completas).
+
+**Pruebas:** `tests/test_fluidez.py` (el armado por trozos y sus casos límite; el Manual y Configuración aparecen vacíos y se completan sin que ningún trozo pase de 0,3 s; el adelantado deja ambas listas y abrirlas tarda menos de 0,2 s; el análisis corre fuera del hilo de Tk y la ventana no se congela mientras analiza).
+
+**Lo que no cambió (a propósito):** el arranque (0,8 a 1,0 s: la pantalla de Limpieza con sus 25 tarjetas, que se necesita a la vista) y las pantallas que ya eran rápidas.
 
 ## Glass vacío con el HDR encendido (v1.0.48)
 

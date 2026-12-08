@@ -6,7 +6,7 @@ import customtkinter as ctk
 from . import cleaner, i18n, programada
 from .i18n import _
 from .ui_common import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CARD2, MUTED, TAB_SELECTED, TAB_SELECTED_HOVER, TEXT,
-                        PageHeader, Toolbar, _show_modal, button, fit_wrap, font, icon_label, info)
+                        PageHeader, Toolbar, _show_modal, button, construir_por_trozos, fit_wrap, font, icon_label, info)
 
 
 DONATE_URL = "https://paypal.me/ErickTavares"
@@ -112,15 +112,18 @@ class SettingsPage(ctk.CTkFrame):
                                            progress_color=ACCENT, switch_width=46, switch_height=24)
         self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
 
-        # --- Limpieza programada
-        self._build_schedule()
+        # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos)
+        construir_por_trozos(self, [self._build_schedule, self._build_resto, self._build_actualizaciones,
+                                    self._build_apoyo])
 
+    def _build_resto(self):
         paths_lbl = ctk.CTkLabel(self.body, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                                  _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                                  font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w")
         paths_lbl.pack(anchor="w", fill="x", pady=(8, 0))
         fit_wrap(paths_lbl, self.body, pad=40, maxw=900)
 
+    def _build_actualizaciones(self):
         # --- Actualizaciones (v1.0.25): la misma revisión que se hace al abrir, pero a mano
         card = self._card(_("Actualizaciones"), _("Revisa si hay una versión nueva de PC Master Clear."), "refresh")
         row = ctk.CTkFrame(card, fg_color="transparent")
@@ -136,6 +139,7 @@ class SettingsPage(ctk.CTkFrame):
         fit_wrap(self.update_status, card, pad=40, maxw=900)
         self.refresh_update()
 
+    def _build_apoyo(self):
         # --- Apoyar el proyecto (donación voluntaria; solo abre el enlace)
         card = self._card(_("Apoyar el proyecto"),
                           _("El programa es gratis. Si quieres apoyar el proyecto, puedes invitarme un cafecito por PayPal."), "globe")
@@ -152,6 +156,8 @@ class SettingsPage(ctk.CTkFrame):
     # ------------------------------------------------------------ actualizaciones
     def refresh_update(self):
         """Muestra u oculta «Actualizar a la X.Y.Z» según lo que sepa la ventana principal."""
+        if getattr(self, "update_btn", None) is None:  # v1.0.49: esa tarjeta aún se está armando (lo hará ella misma)
+            return
         u = self.app.update_info
         if u:
             self.update_btn.configure(text=self.app.update_text(),
