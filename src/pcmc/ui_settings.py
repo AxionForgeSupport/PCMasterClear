@@ -9,7 +9,7 @@ import customtkinter as ctk
 from . import cleaner, i18n, programada
 from .i18n import _
 from .ui_common import (ACCENT, ACCENT_HOVER, ACTIVE, BG, BORDER, CARD, CARD2, LIQUID, MUTED, SEPARATOR,
-                        TAB_SELECTED, TAB_SELECTED_HOVER, TEXT, Coalescer, PageHeader, Toolbar, _show_modal, button,
+                        TAB_SELECTED, TAB_SELECTED_HOVER, TEXT, PageHeader, Toolbar, _show_modal, button,
                         construir_por_trozos, fit_wrap, font, icon_label, info)
 
 
@@ -135,17 +135,11 @@ class SettingsPage(ctk.CTkFrame):
         self.paneles = {k: ctk.CTkFrame(self.body, fg_color="transparent") for k, _n in PESTANAS}
         self._mostrar_pestana(actual)
 
-        # --- Idioma y Tema (pestaña Apariencia: se arman ya, es lo que se ve primero). v1.0.51: lado a lado, en dos
-        # columnas de la misma altura; si la ventana es angosta, una debajo de la otra.
-        self.fila_apariencia = ctk.CTkFrame(self.paneles["apariencia"], fg_color="transparent")
-        self.fila_apariencia.pack(fill="x")
-        self.fila_apariencia.grid_columnconfigure((0, 1), weight=1, uniform="apariencia")
-        self._juntas = None
-        self._acomodar_apariencia_soon = Coalescer(self, self._acomodar_apariencia)
-        self.fila_apariencia.bind("<Configure>", self._acomodar_apariencia_soon, "+")
+        # --- Idioma y Tema (pestaña Apariencia: se arman ya, es lo que se ve primero). v1.0.52: una tarjeta encima de
+        # la otra, a lo ancho, cada una del alto de su contenido (la 1.0.51 las puso lado a lado y estiraba la de
+        # Idioma hasta la altura de la de Tema, dejando un hueco vacío).
         self.lang_names = {"es": "Español", "en": "English"}
-        card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia",
-                          maestro=self.fila_apariencia)
+        card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia")
         self.card_idioma = card
         self.lang_seg = _segmented(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang)
         self.lang_seg.pack(anchor="w", padx=20, pady=(4, 18))
@@ -155,7 +149,7 @@ class SettingsPage(ctk.CTkFrame):
         self.theme_names = {"dark": _("Modo oscuro"), "light": _("Modo claro"), "glass": _("Glass"),
                             "medianoche": _("Medianoche"), "atardecer": _("Atardecer")}
         card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette",
-                          "apariencia", maestro=self.fila_apariencia)
+                          "apariencia")
         self.card_tema = card
         # v1.0.51: los 5 temas en rejilla (3 arriba, 2 abajo), con los botones del mismo tamaño
         self.theme_seg = _Rejilla(card, list(self.theme_names.values()),
@@ -170,7 +164,6 @@ class SettingsPage(ctk.CTkFrame):
                                            command=self.on_vidrio, font=font(13, "bold"), text_color=TEXT,
                                            progress_color=ACCENT, switch_width=46, switch_height=24)
         self.vidrio_switch.pack(anchor="w", padx=20, pady=(14, 18))
-        self._acomodar_apariencia(force=True)
 
         # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos).
         # v1.0.50: se arma primero lo de la pestaña que está abierta y luego lo de las otras, en su orden.
@@ -180,25 +173,6 @@ class SettingsPage(ctk.CTkFrame):
         orden = [actual] + [k for k, _n in PESTANAS if k != actual]
         pasos = [p for k in orden for p in grupos.get(k, [])]
         construir_por_trozos(self, pasos)
-
-    # ------------------------------------------------------------ Idioma y Tema (v1.0.51)
-    ANCHO_DOS_COLUMNAS = 900  # px de la fila: con menos, las tarjetas se apilan
-
-    def _acomodar_apariencia(self, event=None, force=False):
-        """Ancho: Idioma a la izquierda y Tema a la derecha (misma altura, borde de arriba alineado). Angosto: una
-        debajo de la otra, como antes. Solo se vuelve a acomodar cuando cambia de uno a otro."""
-        ancho = self.fila_apariencia.winfo_width()
-        juntas = ancho >= self.ANCHO_DOS_COLUMNAS if ancho > 1 else True
-        if juntas == self._juntas and not force:
-            return
-        self._juntas = juntas
-        a, b = self.card_idioma, self.card_tema
-        if juntas:
-            a.grid(row=0, column=0, sticky="nsew", padx=(0, 6), pady=6)
-            b.grid(row=0, column=1, sticky="nsew", padx=(6, 0), pady=6)
-        else:
-            a.grid(row=0, column=0, columnspan=2, sticky="nsew", padx=0, pady=6)
-            b.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=0, pady=6)
 
     # ------------------------------------------------------------ pestañas (v1.0.50)
     def _on_tab(self, nombre):
@@ -240,7 +214,7 @@ class SettingsPage(ctk.CTkFrame):
         paths_lbl = ctk.CTkLabel(panel, text=_("Los ajustes se guardan en: {path}", path=i18n._paths()[0]) + "\n" +
                                  _("(o en {path} si no hay permiso)", path=i18n._paths()[1]),
                                  font=font(11), text_color=MUTED, justify="left", wraplength=900, anchor="w")
-        paths_lbl.pack(anchor="w", fill="x", pady=(8, 0))
+        paths_lbl.pack(anchor="w", fill="x", padx=20, pady=(4, 4))  # alineada con el texto de las tarjetas
         fit_wrap(paths_lbl, panel, pad=40, maxw=900)
 
     def _build_actualizaciones(self):
@@ -331,11 +305,10 @@ class SettingsPage(ctk.CTkFrame):
         button(dlg, _("Cerrar"), dlg.destroy, "primary", width=140).pack(pady=16)
         _show_modal(dlg, self.app, dlg.destroy)
 
-    def _card(self, title, subtitle, icon=None, panel="apariencia", maestro=None):
-        """maestro: si se da, la tarjeta no se empaqueta (quien la pide la acomoda con grid; ver Idioma y Tema)."""
-        card = ctk.CTkFrame(maestro if maestro is not None else self.paneles[panel], fg_color=CARD, corner_radius=14)
-        if maestro is None:
-            card.pack(fill="x", pady=6)
+    def _card(self, title, subtitle, icon=None, panel="apariencia"):
+        """Tarjeta apilada en el panel de su pestaña: a todo lo ancho y del alto de su contenido (sin estirarse)."""
+        card = ctk.CTkFrame(self.paneles[panel], fg_color=CARD, corner_radius=14)
+        card.pack(fill="x", pady=6)
         icon_label(card, title, icon, 22, "accent", font=font(18, "bold"), text_color=TEXT).pack(
             anchor="w", padx=20, pady=(16, 2))
         sub = ctk.CTkLabel(card, text=subtitle, font=font(12), text_color=MUTED, justify="left", anchor="w",

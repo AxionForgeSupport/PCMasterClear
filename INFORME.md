@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.51: qué hace y cómo se usa
+# PC Master Clear 1.0.52: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,14 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Configuración: tarjetas apiladas, cada una del alto de su contenido (v1.0.52)
+
+En la 1.0.51 Idioma y Tema quedaron lado a lado y la tarjeta de Idioma se estiraba a la altura de la de Tema, con un hueco vacío bajo los botones Español y English. Se corrigió para las 5 pestañas:
+- **Apariencia:** Idioma arriba y Tema debajo, a todo el ancho. La tarjeta de Idioma termina justo después de los botones Español y English. Se mantienen la rejilla de temas (3 arriba y 2 abajo) y el interruptor del Glass aparte, bajo su rayita.
+- **Todas las pestañas** (Limpieza automática, Actualizaciones, Privacidad y datos, Apoyo): tarjetas apiladas, a todo el ancho, cada una del alto de su contenido (el espacio vacío al pie de cada una mide 16 a 18 px, el mismo margen), con el mismo espacio entre tarjetas. En Privacidad y datos, el texto de la ruta de los ajustes se alinea con el texto de las tarjetas.
+- Se quitó el acomodo en dos columnas de la 1.0.51 (y su umbral de 900 px). No cambió ninguna opción, texto ni comportamiento; la fluidez de la 1.0.49 sigue igual.
+- Pruebas: `tests/test_apariencia.py` y `tests/test_pestanas.py` (tarjetas apiladas sin hueco vacío en las 5 pestañas; Idioma más baja que Tema).
 
 ## Pestaña Apariencia más ordenada (v1.0.51)
 

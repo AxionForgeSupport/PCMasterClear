@@ -1,6 +1,6 @@
-"""v1.0.51: pestaña Apariencia de Configuración ordenada: Idioma y Tema lado a lado (misma altura, borde de arriba
-alineado) y apiladas si la ventana es angosta; los 5 temas en rejilla de 3 + 2 con botones del mismo tamaño; el
-interruptor del Glass dentro de la tarjeta de Tema, aparte, bajo una rayita divisoria.
+"""v1.0.51/52: pestaña Apariencia de Configuración ordenada: Idioma y Tema apiladas a lo ancho (v1.0.52; la 1.0.51 las
+ponía lado a lado y estiraba Idioma), cada tarjeta del alto de su contenido; los 5 temas en rejilla de 3 + 2 con
+botones del mismo tamaño; el interruptor del Glass dentro de la tarjeta de Tema, aparte, bajo una rayita divisoria.
 Con pantalla (sin ella, se salta). Ejecutar:  python -m unittest discover -s tests -p "test_apariencia.py"
 """
 import os
@@ -35,39 +35,23 @@ class TestApariencia(unittest.TestCase):
         ui_settings.PESTANA_ACTUAL["id"] = "apariencia"
         i18n.LANG, i18n.THEME = "es", "dark"
 
-    def test_en_ventana_ancha_idioma_y_tema_van_lado_a_lado(self):
-        self.p._acomodar_apariencia(force=True)
-        self.app.update()
-        self.assertTrue(self.p._juntas)
+    def test_idioma_y_tema_van_apilados_a_lo_ancho_no_lado_a_lado(self):
         xi, yi, wi, hi = _geo(self.p.card_idioma)
         xt, yt, wt, ht = _geo(self.p.card_tema)
-        self.assertLess(xi, xt, "Idioma a la izquierda y Tema a la derecha")
-        self.assertGreaterEqual(xt, xi + wi, "no se encimen")
-        self.assertEqual(yi, yt, "el borde de arriba está alineado")
-        self.assertEqual(hi, ht, "misma altura")
-        self.assertAlmostEqual(wi, wt, delta=2)  # dos columnas iguales
+        self.assertEqual(xi, xt, "una encima de la otra, con el mismo borde izquierdo")
+        self.assertGreaterEqual(yt, yi + hi, "Tema debajo de Idioma")
+        self.assertEqual(wi, wt, "las dos a todo el ancho")
+        ancho_panel = self.p.paneles["apariencia"].winfo_width()
+        self.assertGreaterEqual(wi, ancho_panel - 4, "a lo ancho del panel")
+        self.assertLess(yt - (yi + hi), 24, "poco espacio entre las dos tarjetas")
 
-    def test_en_ventana_angosta_se_apilan(self):
-        with mock.patch.object(ui_settings.SettingsPage, "ANCHO_DOS_COLUMNAS", 99999):
-            self.p._acomodar_apariencia(force=True)
-            self.app.update()
-            self.assertFalse(self.p._juntas)
-            xi, yi, wi, hi = _geo(self.p.card_idioma)
-            xt, yt, wt, ht = _geo(self.p.card_tema)
-            self.assertEqual(xi, xt, "una debajo de la otra")
-            self.assertGreaterEqual(yt, yi + hi, "Tema debajo de Idioma")
-            self.assertAlmostEqual(wi, wt, delta=2)
-        self.p._acomodar_apariencia(force=True)  # y vuelven a ir juntas al ensancharse
-        self.app.update()
-        self.assertTrue(self.p._juntas)
-
-    def test_cambia_solo_cuando_cruza_el_ancho(self):
-        self.p._juntas = "marca"
-        self.p._acomodar_apariencia()  # el mismo estado no se vuelve a acomodar
-        self.assertEqual(self.p._juntas, True)  # el ancho real es el de ventana ancha: se acomoda una vez
-        antes = self.p.card_idioma.grid_info()
-        self.p._acomodar_apariencia()
-        self.assertEqual(self.p.card_idioma.grid_info(), antes)
+    def test_cada_tarjeta_mide_lo_que_su_contenido_sin_hueco_vacio(self):
+        # Idioma termina justo después de los botones Español y English
+        c = self.p.card_idioma
+        fondo = self.p.lang_seg.winfo_rooty() + self.p.lang_seg.winfo_height()
+        self.assertLessEqual(c.winfo_rooty() + c.winfo_height() - fondo, 24)
+        self.assertLess(c.winfo_height(), self.p.card_tema.winfo_height(), "Idioma no se estira a la altura de Tema")
+        self.assertLess(c.winfo_height(), 180)
 
     def test_los_cinco_temas_en_rejilla_de_3_y_2_con_botones_iguales(self):
         botones = [self.p.theme_seg._botones[n] for n in self.p.theme_names.values()]
@@ -76,7 +60,8 @@ class TestApariencia(unittest.TestCase):
         filas = sorted({y for y, _x in pos})
         self.assertEqual(len(filas), 2, "dos filas")
         self.assertEqual([sum(1 for y, _x in pos if y == f) for f in filas], [3, 2], "3 arriba y 2 abajo")
-        self.assertEqual(len({b.winfo_width() for b in botones}), 1, "todos del mismo ancho")
+        anchos = [b.winfo_width() for b in botones]
+        self.assertLessEqual(max(anchos) - min(anchos), 2, "todos del mismo ancho (salvo un píxel de redondeo)")
         self.assertEqual(len({b.winfo_height() for b in botones}), 1, "y del mismo alto")
         # las dos de abajo quedan alineadas con las dos primeras columnas
         self.assertEqual(sorted(x for y, x in pos if y == filas[1]), sorted(x for y, x in pos if y == filas[0])[:2])
@@ -96,10 +81,11 @@ class TestApariencia(unittest.TestCase):
         self.assertGreaterEqual(hueco, 12)
 
     def test_margenes_iguales_en_las_dos_tarjetas(self):
+        margenes = set()
         for card in (self.p.card_idioma, self.p.card_tema):
             titulo = [h for h in card.winfo_children() if h.winfo_manager() == "pack"][0]
-            self.assertEqual(titulo.winfo_rootx() - card.winfo_rootx(), self.p.card_idioma.winfo_children()[0].winfo_rootx()
-                             - self.p.card_idioma.winfo_rootx())
+            margenes.add((titulo.winfo_rootx() - card.winfo_rootx(), titulo.winfo_rooty() - card.winfo_rooty()))
+        self.assertEqual(len(margenes), 1, "mismos márgenes interiores")
 
     def test_cambiar_idioma_tema_y_vidrio_sigue_funcionando(self):
         # tema: con la rejilla (toque real del botón)

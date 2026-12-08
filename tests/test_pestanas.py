@@ -116,6 +116,29 @@ class TestPestanas(unittest.TestCase):
         self.assertTrue(en("actualizaciones", self.p.check_btn))
         self.assertTrue(en("privacidad", self.p.notice_switch))
 
+    def test_en_todas_las_pestanas_las_tarjetas_van_apiladas_sin_huecos_vacios(self):
+        """v1.0.52: cada tarjeta a todo el ancho, una debajo de otra, del alto de su contenido y con los mismos márgenes."""
+        for k in CLAVES:
+            self.p._on_tab(self.p.tab_names[k])
+            for _i in range(10):
+                self.app.update()
+                time.sleep(0.01)
+            panel = self.p.paneles[k]
+            tarjetas = [c for c in panel.winfo_children() if c.winfo_manager() == "pack" and c.winfo_height() > 60]
+            self.assertTrue(tarjetas, k)
+            self.assertEqual(len({c.winfo_rootx() for c in tarjetas}), 1, f"{k}: mismo borde izquierdo")
+            for c in tarjetas:
+                self.assertGreaterEqual(c.winfo_width(), panel.winfo_width() - 4, f"{k}: a todo el ancho")
+                hijos = [h for h in c.winfo_children() if h.winfo_manager() in ("pack", "grid")]
+                fondo = max(h.winfo_rooty() + h.winfo_height() for h in hijos)
+                hueco = c.winfo_rooty() + c.winfo_height() - fondo
+                self.assertLessEqual(hueco, 24, f"{k}: la tarjeta tiene un hueco vacío abajo ({hueco} px)")
+                self.assertGreaterEqual(hueco, 0)
+            for arriba, abajo in zip(tarjetas, tarjetas[1:]):
+                self.assertGreaterEqual(abajo.winfo_rooty(), arriba.winfo_rooty() + arriba.winfo_height(),
+                                        f"{k}: apiladas, no lado a lado")
+                self.assertLess(abajo.winfo_rooty() - (arriba.winfo_rooty() + arriba.winfo_height()), 24)
+
     def test_la_pestana_se_recuerda_al_salir_y_volver(self):
         self.p._on_tab(self.p.tab_names["privacidad"])
         self.app.show("clean")
