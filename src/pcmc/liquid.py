@@ -23,6 +23,10 @@ import os
 import sys
 
 ESTADO = {"fallo": False, "hwnd": None, "modo": None}
+# v1.0.48: con el HDR encendido en el monitor donde está la ventana, el desenfoque deja la ventana VACÍA: mientras
+# eso pase (lo pone App._revisar_hdr, leyendo el estado real con hdr.py) el Glass usa el vidrio plano. No toca el
+# interruptor manual de Configuración (i18n.VIDRIO): el automático solo APAGA, nunca enciende lo que el usuario apagó.
+HDR = {"activo": False, "monitor": None}
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_SYSTEMBACKDROP_TYPE = 38
@@ -47,6 +51,8 @@ def disponible():
         return False
     from . import i18n
     if not i18n.VIDRIO:  # v1.0.42: apagado en Configuración
+        return False
+    if HDR["activo"]:  # v1.0.48: HDR encendido en el monitor de la ventana: vidrio plano
         return False
     return sys.platform == "win32" and not ESTADO["fallo"] and _build() >= 17763
 

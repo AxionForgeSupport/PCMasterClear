@@ -5,7 +5,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from . import ayudante, i18n, icons, instancia, liquid, ui_nav, updates, vigilante
+from . import ayudante, hdr, i18n, icons, instancia, liquid, ui_nav, updates, vigilante
 from .i18n import _
 from .ui_clean import CleanPage
 from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, RECUPERAR, TEXT, YELLOW, Worker,
@@ -73,6 +73,13 @@ class App(ctk.CTk):
         self.admin = admin
         self.geometry("1280x800")
         self.minsize(1100, 680)
+        # v1.0.48: ¿el monitor donde abre tiene el HDR encendido? Con HDR el desenfoque del Glass deja la ventana
+        # vacía: se decide ANTES de elegir los colores y armar la ventana. Lee el estado real (hdr.py).
+        self._hdr_info = None
+        self._hdr_job = None
+        self._actualizar_hdr()
+        if liquid.HDR["activo"]:
+            apply_appearance()
         # v1.0.34: con el Glass líquido, el fondo negro (vidrio) va ANTES de armar la ventana: así todo lo
         # «transparente» (esquinas redondeadas, áreas que se desplazan) toma ese fondo y no un gris pintado.
         self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
@@ -125,6 +132,9 @@ class App(ctk.CTk):
         # PCMC_NO_UPDATE_CHECK=1 la apaga (lo usan las pruebas).
         if not os.environ.get("PCMC_NO_UPDATE_CHECK"):
             self.after(1500, self.check_updates)
+        # v1.0.48: el HDR se enciende o se apaga con el programa abierto: se revisa cada 2 s (una consulta barata)
+        if hdr.disponible():
+            self._hdr_job = self.after(2000, self._vigilar_hdr)
 
     # ------------------------------------------------------------ armado
     def _build(self):
@@ -188,6 +198,12 @@ class App(ctk.CTk):
             liquid.redibujar()
 
     def destroy(self):
+        try:
+            if self._hdr_job is not None:
+                self.after_cancel(self._hdr_job)
+        except Exception:  # noqa: BLE001
+            pass
+        self._hdr_job = None
         if RECUPERAR.get("hook") == self._al_fallar_el_tamano:
             RECUPERAR["hook"] = None
         if getattr(self, "vigilante", None) is not None:
@@ -201,6 +217,58 @@ class App(ctk.CTk):
             return vigilante.estado_de_la_ventana(self)
         except Exception:  # noqa: BLE001
             return {}
+
+    # ------------------------------------------------------------ HDR (v1.0.48)
+    def _leer_hdr(self):
+        """Estado real del HDR del monitor donde está la ventana (dict de hdr.py) o None si no se pudo saber."""
+        try:
+            import ctypes
+            self.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+            return hdr.hdr_de_ventana(hwnd)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _actualizar_hdr(self):
+        """Lee el HDR y lo deja en liquid.HDR (lo que decide si el Glass lleva desenfoque), SIN rearmar la ventana.
+        Si no se puede leer, se queda como estaba. Devuelve True si el estado cambió."""
+        info = self._leer_hdr()
+        if info is None:
+            return False
+        self._hdr_info = info
+        nuevo = bool(info.get("hdr"))
+        cambio = nuevo != liquid.HDR["activo"]
+        liquid.HDR["activo"], liquid.HDR["monitor"] = nuevo, info.get("monitor")
+        return cambio
+
+    def _revisar_hdr(self, motivo=""):
+        """Al arrancar (ver __init__), al mover la ventana entre monitores, al cambiar de tema y cada 2 s: si el HDR del
+        monitor de la ventana cambió, el Glass pasa a vidrio plano (con HDR) o vuelve al desenfoque (sin HDR).
+        Solo actúa sobre el Glass y respeta el interruptor manual: con el desenfoque apagado a mano nada cambia."""
+        if not self._actualizar_hdr():
+            return False
+        debe = i18n.THEME == "glass" and liquid.disponible()
+        rearmar = debe != bool(ACTIVE.get("liquid"))
+        info = self._hdr_info or {}
+        vigilante.anotar("hdr", motivo=motivo, monitor=info.get("monitor"), hdr=bool(info.get("hdr")),
+                         soportado=info.get("soportado"), valor=info.get("valor"), tema=i18n.THEME,
+                         vidrio_antes=bool(ACTIVE.get("liquid")), vidrio_despues=debe, rearmar=rearmar,
+                         estado=self._estado())
+        if rearmar:
+            self.apply_theme()  # rearma con la paleta que toque (plana con HDR, líquida sin HDR) y lo anota
+        return rearmar
+
+    def _vigilar_hdr(self):
+        self._hdr_job = None
+        try:
+            if self.winfo_exists():
+                self._revisar_hdr("revisión periódica")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._hdr_job = self.after(2000, self._vigilar_hdr)
+        except Exception:  # noqa: BLE001  (la ventana ya no existe)
+            pass
 
     def _monitores(self):
         """Lista de monitores (rectángulo, si es el principal y su escala) para el registro de arranque."""
@@ -250,7 +318,9 @@ class App(ctk.CTk):
             import sys
             self._monitor = self._monitor_actual()
             vigilante.anotar("arranque", frozen=bool(getattr(sys, "frozen", False)), exe=sys.executable,
-                             admin=self.admin, monitores=self._monitores(), estado=self._estado())
+                             admin=self.admin, monitores=self._monitores(), hdr=self._hdr_info,
+                             estado=self._estado())
+            self._revisar_hdr("arranque")  # ya con la ventana en su sitio definitivo
             self.vigilante = vigilante.Vigilante(self)
             self.vigilante.iniciar()
         except Exception:  # noqa: BLE001
@@ -323,6 +393,8 @@ class App(ctk.CTk):
             if antes is not None:
                 vigilante.anotar("monitor", antes=hex(antes or 0), ahora=hex(mon or 0), pos=[x, y],
                                  estado=self._estado())
+                self._revisar_hdr("la ventana cambió de monitor")  # v1.0.48: el HDR es de cada monitor
+                liquido = bool(ACTIVE.get("liquid"))
                 # v1.0.43: si la ventana pasó a OTRO monitor, no basta con repintar: hay que acomodar todo de nuevo
                 if liquido:
                     self._programar_recuperacion("La ventana cambió de monitor")
@@ -414,6 +486,7 @@ class App(ctk.CTk):
             liquid.redibujar()
 
     def _cambiar_tema(self):
+        self._actualizar_hdr()  # v1.0.48: el HDR de ahora decide si el Glass lleva desenfoque
         self._entrada_para = None  # v1.0.45: la animación de entrada del menú se repite al elegir un tema
         apply_appearance()
         if not ACTIVE.get("liquid") and liquid.activo(self):

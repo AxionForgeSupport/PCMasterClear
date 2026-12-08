@@ -16,6 +16,8 @@ from unittest import mock
 
 # v1.0.45: la animación de entrada del menú del tema Claro queda apagada en las pruebas (su prueba la enciende)
 os.environ.setdefault("PCMC_SIN_ENTRADA", "1")
+# v1.0.48: la lectura real del HDR de esta PC queda apagada en las pruebas (las de HDR simulan el estado)
+os.environ.setdefault("PCMC_NO_HDR", "1")
 
 _PANTALLA = {}
 SIN_PANTALLA = "sin pantalla: hace falta un escritorio (en Linux, DISPLAY con Xvfb)"

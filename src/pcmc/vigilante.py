@@ -192,6 +192,12 @@ def estado_de_la_ventana(app, con_widgets=True):
          "exe": sys.executable, "tema": ACTIVE.get("theme"), "vidrio": bool(ACTIVE.get("liquid")),
          "vidrio_puesto": liquid.activo(), "vidrio_modo": liquid.ESTADO.get("modo"),
          "vidrio_fallo": bool(liquid.ESTADO.get("fallo"))}
+    # v1.0.48: HDR del monitor de la ventana y si por eso el desenfoque del Glass está apagado solo
+    e["hdr"] = bool(liquid.HDR.get("activo"))
+    e["hdr_monitor"] = liquid.HDR.get("monitor")
+    from . import i18n
+    e["vidrio_auto_apagado"] = bool(e["hdr"] and ACTIVE.get("theme") == "glass" and i18n.VIDRIO
+                                    and not ACTIVE.get("liquid"))
 
     def dato(clave, fn):
         try:

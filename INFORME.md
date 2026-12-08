@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.47: qué hace y cómo se usa
+# PC Master Clear 1.0.48: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,17 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Glass vacío con el HDR encendido (v1.0.48)
+
+Erick encontró la causa del Glass vacío: ocurre cuando el monitor donde está la ventana tiene el **HDR encendido** (monitor principal Dell G2724D con HDR; en el Dell U2417H, sin HDR, y con el HDR apagado se ve bien). Con HDR, el desenfoque acrílico de Windows deja la ventana sin contenido. Ahora la app lee el HDR real y apaga solo el desenfoque en ese caso.
+- **Cómo lee el HDR:** `src/pcmc/hdr.py` usa la API DisplayConfig de Windows (`QueryDisplayConfig` y `DisplayConfigGetDeviceInfo` con `DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO`), une cada monitor activo con el de la ventana por su nombre (`\.\DISPLAYn`) y devuelve si el HDR está encendido (bit `advancedColorEnabled` sin `wideColorEnforced`). No supone nada: si no puede leerlo, no cambia nada.
+- **Qué hace:** con HDR en el monitor de la ventana, el tema Glass usa el vidrio plano (tema sólido, el de la 1.0.32) y se ve entero. Al apagar el HDR, o al pasar la ventana a un monitor sin HDR, vuelve solo al Glass con desenfoque. Solo afecta al Glass: los otros cuatro temas no cambian.
+- **Cuándo se revisa:** al abrir (antes de elegir los colores), al cambiar la ventana de monitor, al cambiar de tema y cada 2 segundos (el HDR se enciende y se apaga con el programa abierto).
+- **Interruptor manual:** el de Configuración (1.0.42) manda: si apagaste el desenfoque a mano, el HDR no cambia nada y nunca lo vuelve a encender. El automático solo apaga.
+- **Registro:** `ventana.log` tiene un evento `hdr` cada vez que cambia (motivo, monitor, HDR sí/no, tema, vidrio antes y después) y `estado.json` trae `hdr`, `hdr_monitor` y `vidrio_auto_apagado`, junto a lo que ya anota el vigilante. `tools/estado_ventana.py` los muestra.
+- **Pruebas:** `tests/test_hdr.py` simula el HDR encendido y apagado, el cambio de monitor, el interruptor manual y el registro. Las demás pruebas dejan la lectura real apagada (`PCMC_NO_HDR=1`).
+- **Lo que no se pudo probar:** esta PC de desarrollo ahora mismo solo tiene un monitor sin HDR, así que la lectura real se probó (devuelve el estado de ese monitor), pero el caso con HDR encendido de verdad lo tiene que confirmar Erick en su PC.
 
 ## «Ordenar por» ahora reordena las tarjetas (v1.0.47)
 

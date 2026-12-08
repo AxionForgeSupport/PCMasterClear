@@ -76,6 +76,9 @@ def main(argv):
         ahora = time.time()
         print(f"Proceso {est.get('pid')}  versión {est.get('version')}  tema {est.get('tema')}  "
               f"vidrio puesto: {est.get('vidrio_puesto')}")
+        if "hdr" in est:  # v1.0.48
+            print(f"HDR del monitor de la ventana: {'SÍ' if est.get('hdr') else 'no'}  "
+                  f"({est.get('hdr_monitor')})  desenfoque apagado por el HDR: {est.get('vidrio_auto_apagado')}")
         print(f"Latido del proceso hace {ahora - float(est.get('latido_hilo', 0)):.1f} s, "
               f"de la interfaz hace {ahora - float(est.get('latido_tk', 0)):.1f} s")
         print(f"Ventana {est.get('tam')} en {est.get('rect')}  monitor {est.get('monitor')}  "
