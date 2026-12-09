@@ -1,11 +1,14 @@
-"""RESIDUOS tras desinstalar (estilo Revo Uninstaller): carpetas, archivos y accesos directos huérfanos.
+"""RESIDUOS tras desinstalar (estilo Revo Uninstaller): carpetas, archivos, accesos directos y claves del registro huérfanos.
 
 Reglas de seguridad:
 - Solo se marca algo si su nombre coincide CLARAMENTE con el nombre de la app o del editor.
 - Nunca carpetas genéricas o compartidas (Microsoft, Windows, Common Files, Google, NVIDIA...).
 - Nunca una carpeta que use otro programa que sigue instalado (por nombre, editor o ubicación).
-- Nunca se sigue un enlace/junction, y nunca se toca el registro de Windows.
+- Nunca se sigue un enlace/junction.
 - Lo borrado se envía a la Papelera de reciclaje (se puede recuperar).
+- v1.0.57: también claves huérfanas del registro, solo dentro de Software y de la entrada de desinstalación de esa
+  misma app, con las mismas reglas de nombre y otras más estrictas (ver leftovers_registry.py). El registro no tiene
+  Papelera: antes de borrar cada clave se guarda un respaldo .reg, y también cuenta el punto de restauración.
 """
 import os
 import re
@@ -109,8 +112,17 @@ def name_matches(folder_name: str, target: str) -> bool:
 class Leftover:
     path: str
     size: int
-    kind: str  # "carpeta" | "archivo" | "acceso directo"
+    kind: str  # "carpeta" | "archivo" | "acceso directo" | "clave del registro"
     reason: str
+    # v1.0.57: solo para las claves del registro (hive = HKEY_CURRENT_USER o HKEY_LOCAL_MACHINE; 0 = no es del registro)
+    hive: int = 0
+    subkey: str = ""
+    view: int = 0
+    backup: str = ""  # archivo .reg de respaldo, una vez borrada la clave
+
+    @property
+    def is_registry(self):
+        return bool(self.hive)
 
 
 def _bases():
@@ -183,7 +195,9 @@ class Scanner:
     """Busca residuos de una app. `installed` = apps que siguen instaladas (para no tocar lo suyo)."""
 
     def __init__(self, app_name, publisher="", install_location="", installed=(), bases=None, shortcut_dirs=None,
-                 extra=()):
+                 extra=(), registro=None, elevated=None):
+        """registro: None = el registro real de Windows; False = no buscar en el registro; u otro objeto con la forma
+        de leftovers_registry.RegistroWin (las pruebas). elevated: si el programa corre como administrador."""
         self.extra = list(extra)  # [(ruta, motivo)] residuos exactos ya conocidos (p. ej. datos de una app de la Tienda)
         self.app_name = app_name
         self.publisher = publisher or ""
@@ -199,6 +213,10 @@ class Scanner:
         # El editor solo sirve para buscar si no es genérico y ningún otro programa instalado es del mismo editor
         self.publisher_ok = bool(pub) and pub not in GENERIC and len(pub.replace(" ", "")) >= 4 and \
             not any(norm(p) == pub for p in self._inst_pubs)
+        self._registry = None
+        if registro is not False:
+            from .leftovers_registry import RegistryScanner
+            self._registry = RegistryScanner(self, registro, elevated)
 
     # --- ¿esta carpeta pertenece a otro programa que sigue instalado?
     def _used_by_other(self, path):
@@ -290,8 +308,28 @@ class Scanner:
             if p and os.path.isdir(p) and not safety.is_reparse(p) and not self._used_by_other(p):
                 add(p, _("carpeta"), reason)
         self._scan_shortcuts(add)
-        found.sort(key=lambda x: x.size, reverse=True)
+        self._scan_registry(found)
+        found.sort(key=lambda x: (x.is_registry, -x.size))  # primero carpetas y archivos, al final las claves
         return found
+
+    def _scan_registry(self, found):
+        """Claves huérfanas del registro (v1.0.57). Un fallo aquí nunca impide devolver lo demás."""
+        if self._registry is None:
+            return
+        from .leftovers_registry import full_path
+        keys = []
+
+        def add_key(hive, sub, view, reason):
+            path = full_path(hive, sub)
+            low = path.lower()
+            if any(low == k or low.startswith(k + "\\") for k in keys):
+                return  # ya está esa clave o una que la contiene
+            keys.append(low)
+            found.append(Leftover(path, 0, _("clave del registro"), reason, hive, sub, view))
+        try:
+            self._registry.scan(add_key)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _shortcut_orphan(self, lnk):
         target = _lnk_target(lnk)
@@ -335,6 +373,8 @@ class Scanner:
 
 def safe_to_delete(item: Leftover, scanner: Scanner) -> bool:
     """Revisión final justo antes de borrar."""
+    if item.is_registry:
+        return scanner._registry is not None and scanner._registry.safe_to_delete(item)
     p = item.path
     if not os.path.lexists(p) or safety.is_reparse(p):
         return False
@@ -363,7 +403,13 @@ def safe_to_delete(item: Leftover, scanner: Scanner) -> bool:
 
 
 def delete(item: Leftover, scanner: Scanner):
-    """Envía el residuo a la Papelera de reciclaje. Devuelve (ok, motivo)."""
+    """Envía el residuo a la Papelera de reciclaje. Devuelve (ok, motivo).
+    v1.0.57: una clave del registro no va a la Papelera: se guarda su respaldo .reg y se borra (motivo = la ruta del
+    respaldo)."""
+    if item.is_registry:
+        if scanner._registry is None:
+            return False, _("no pasó la revisión de seguridad")
+        return scanner._registry.delete(item)
     if not safe_to_delete(item, scanner):
         return False, _("no pasó la revisión de seguridad")
     return send_to_recycle_bin(item.path)

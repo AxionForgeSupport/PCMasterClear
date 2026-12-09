@@ -8,7 +8,7 @@ PC Master Clear limpia, optimiza y mantiene tu PC con Windows sin subir nada a i
 
 Descarga el instalador para Windows desde la pestaña **[Releases](../../releases)**:
 
-👉 **[PC Master Clear 1.0.56 — Descargar instalador](../../releases/tag/v1.0.56)**
+👉 **[PC Master Clear 1.0.57 — Descargar instalador](../../releases/tag/v1.0.57)**
 
 Requisitos: Windows 10 o Windows 11 (64 bits).
 
@@ -28,7 +28,7 @@ Requisitos: Windows 10 o Windows 11 (64 bits).
 
 - **Limpieza programada automática** (diaria, semanal o mensual), solo con categorías seguras y en modo silencioso. Crea un punto de restauración antes de limpiar; si no puede crearlo, no borra nada.
 - **Desinstalación por lotes** en «Apps» y en «Apps de Windows».
-- **Nunca borra sin mostrar la lista antes.** Nunca toca documentos, fotos ni descargas. No toca el registro.
+- **Nunca borra sin mostrar la lista antes.** Nunca toca documentos, fotos ni descargas. No toca el registro, salvo claves huérfanas de apps ya desinstaladas (en Residuos), con respaldo .reg.
 - **100% local:** no envía datos a ningún servidor, no tiene anuncios ni rastreadores, no pide cuenta. Política de privacidad en [PRIVACY.md](PRIVACY.md) (también en Configuración → Privacidad).
 - **En español** (con traducción al inglés).
 

@@ -238,7 +238,10 @@ EN = {
         "It never deletes anything without first showing you the exact list and getting your confirmation.",
     "Nunca toca Documentos, Escritorio, Imágenes (fotos), Videos, Música ni Descargas.":
         "It never touches Documents, Desktop, Pictures (photos), Videos, Music or Downloads.",
-    "No toca el registro de Windows.": "It doesn't touch the Windows registry.",
+    "No toca el registro de Windows, salvo claves huérfanas de apps ya desinstaladas (con respaldo .reg).":
+        "It doesn't touch the Windows registry, except orphaned keys of already uninstalled apps (with a .reg backup).",
+    "Los residuos también pueden incluir claves del registro de Windows de esa app (en su propia sección de la lista). Esas NO van a la Papelera: antes de borrar cada clave se guarda un respaldo .reg, y también cuenta el punto de restauración. Si ejecutas el programa sin permisos de administrador, solo se buscan las claves de tu usuario.":
+        "Leftovers can also include that app's Windows registry keys (in their own section of the list). Those do NOT go to the Recycle Bin: before each key is deleted a .reg backup is saved, and the restore point also counts. If you run the program without administrator permissions, only your user's keys are searched.",
     "Si un archivo está en uso, lo salta y lo anota. Nunca cierra tus programas.":
         "If a file is in use, it skips it and notes it down. It never closes your programs.",
     "Las opciones delicadas (DISM, Windows.old y cookies) vienen desmarcadas y piden confirmación.":
@@ -876,4 +879,30 @@ EN = {
         "To schedule the cleanup, open PC Master Clear as administrator. When it opens, the program explains how.",
     "No se pudo programar la limpieza": "Couldn't schedule the cleanup",
     "Windows no aceptó el cambio.": "Windows didn't accept the change.",
+
+    # --- Residuos en el registro (v1.0.57)
+    "clave del registro":
+        "registry key",
+    "entrada de desinstalación sin programa":
+        "uninstall entry with no program",
+    "no se pudo guardar el respaldo .reg (no se borró)":
+        "couldn't save the .reg backup (nothing was deleted)",
+    "no se pudo borrar: {why}":
+        "couldn't delete: {why}",
+    "sin permiso":
+        "no permission",
+    "demasiado anidada":
+        "nested too deep",
+    "Las claves del registro de Windows NO van a la Papelera. Antes de borrar cada una se guarda un respaldo .reg (carpeta: {dir}); solo se pueden recuperar con ese .reg o con el punto de restauración.":
+        "Windows registry keys do NOT go to the Recycle Bin. Before each one is deleted, a .reg backup is saved (folder: {dir}); they can only be recovered with that .reg or the restore point.",
+    "Registro de Windows (sin Papelera, con respaldo .reg)":
+        "Windows registry (no Recycle Bin, with .reg backup)",
+    "Además se borrarán {k} claves del registro de Windows. Esas NO van a la Papelera: antes de borrar cada una se guarda un respaldo .reg en {dir}; solo se recuperan con ese .reg o con el punto de restauración.":
+        "{k} Windows registry keys will also be deleted. Those do NOT go to the Recycle Bin: before each one is deleted, a .reg backup is saved in {dir}; they can only be recovered with that .reg or the restore point.",
+    "REGISTRO BORRADO (respaldo: {file})":
+        "REGISTRY DELETED (backup: {file})",
+    "{k} claves del registro borradas, con respaldo .reg":
+        "{k} registry keys deleted, with .reg backup",
+    "Se borraron {k} claves del registro (respaldo .reg en {dir}).":
+        "{k} registry keys were deleted (.reg backup in {dir}).",
 }

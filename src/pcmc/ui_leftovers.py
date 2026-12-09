@@ -1,4 +1,5 @@
-"""Pantalla de RESIDUOS tras desinstalar (estilo Revo Uninstaller)."""
+"""Pantalla de RESIDUOS tras desinstalar (estilo Revo Uninstaller): carpetas, archivos, accesos directos y, desde la
+v1.0.57, claves del registro (en su propia sección, con respaldo .reg)."""
 import os
 
 import customtkinter as ctk
@@ -7,7 +8,12 @@ from . import history, leftovers, restore
 from .i18n import _, num
 from .ui_common import (BG, LIST_STYLE, MUTED, TEXT, YELLOW, ask, button, check_images, choose, confirm_risk, fit_wrap,
                         font, icon_label, info, make_tree, tk_text_safe)
-from .util import fmt_size, relaunch_as_admin
+from .util import data_dir, fmt_size, relaunch_as_admin
+
+
+def respaldo_dir():
+    """Carpeta donde se guardan los respaldos .reg de las claves del registro que se borran."""
+    return os.path.join(data_dir(), "respaldos_registro")
 
 
 class LeftoversDialog(ctk.CTkToplevel):
@@ -30,15 +36,29 @@ class LeftoversDialog(ctk.CTkToplevel):
                                font=font(14), text_color=MUTED, wraplength=1040, justify="left")
         explica.pack(anchor="w", padx=26, pady=(0, 14))
         fit_wrap(explica, self, pad=52, maxw=1040)
+        # v1.0.57: las claves del registro no van a la Papelera: se avisa claro y van en su propia sección
+        self.n_reg = sum(1 for it in items if it.is_registry)
+        if self.n_reg:
+            aviso = ctk.CTkLabel(self, text=_("Las claves del registro de Windows NO van a la Papelera. Antes de borrar "
+                                              "cada una se guarda un respaldo .reg (carpeta: {dir}); solo se pueden "
+                                              "recuperar con ese .reg o con el punto de restauración.", dir=respaldo_dir()),
+                                 font=font(13, "bold"), text_color=YELLOW, wraplength=1040, justify="left")
+            aviso.pack(anchor="w", padx=26, pady=(0, 12))
+            fit_wrap(aviso, self, pad=52, maxw=1040)
         self.img_on, self.img_off = check_images(self, 20)
         frame, self.tree = make_tree(self, ("size", "kind", "why"), (_("Tamaño"), _("Tipo"), _("Motivo")),
                                      (110, 150, 290, 520), show="tree headings", anchors=("e", "w", "w"),
                                      stretch_col="__ninguna__", style=LIST_STYLE)
         self.tree.heading("#0", text=_("Ruta   (clic en la casilla para desmarcar)"), anchor="w")
         frame.pack(fill="both", expand=True, padx=26, pady=(0, 16))
+        header_puesto = False
         for i, it in enumerate(items):
+            if it.is_registry and not header_puesto:  # sección aparte, después de carpetas y archivos
+                header_puesto = True
+                self.tree.insert("", "end", iid="reg_hdr", text=_("Registro de Windows (sin Papelera, con respaldo .reg)"),
+                                 values=("", "", ""))
             self.tree.insert("", "end", iid=str(i), text="  " + tk_text_safe(it.path), image=self.img_on,
-                             values=(fmt_size(it.size), it.kind, it.reason))
+                             values=("—" if it.is_registry else fmt_size(it.size), it.kind, it.reason))
         self.tree.bind("<Button-1>", self._click)
         bottom = ctk.CTkFrame(self, fg_color="transparent")
         bottom.pack(fill="x", padx=26, pady=(0, 22))
@@ -65,6 +85,8 @@ class LeftoversDialog(ctk.CTkToplevel):
         if self.tree.identify_region(e.x, e.y) == "heading":
             return
         row = self.tree.identify_row(e.y)
+        if row == "reg_hdr":
+            return "break"  # el encabezado de la sección del registro no se marca
         if row:
             self.toggle(int(row))
             return "break"
@@ -82,10 +104,14 @@ class LeftoversDialog(ctk.CTkToplevel):
         sel = self.selected()
         if not sel:
             return
-        if not ask(self, _("¿Eliminar los residuos?"),
-                   _("Se eliminarán {n} elementos ({size}). Se enviarán a la Papelera de reciclaje y antes se creará "
-                     "un punto de restauración.", n=num(len(sel)), size=fmt_size(sum(x.size for x in sel))),
-                   yes=_("Eliminar"), danger=True):
+        n_reg = sum(1 for x in sel if x.is_registry)
+        texto = _("Se eliminarán {n} elementos ({size}). Se enviarán a la Papelera de reciclaje y antes se creará "
+                  "un punto de restauración.", n=num(len(sel) - n_reg), size=fmt_size(sum(x.size for x in sel)))
+        if n_reg:
+            texto += "\n\n" + _("Además se borrarán {k} claves del registro de Windows. Esas NO van a la Papelera: "
+                                 "antes de borrar cada una se guarda un respaldo .reg en {dir}; solo se recuperan con "
+                                 "ese .reg o con el punto de restauración.", k=num(n_reg), dir=respaldo_dir())
+        if not ask(self, _("¿Eliminar los residuos?"), texto, yes=_("Eliminar"), danger=True):
             return
         self.result = sel
         self.grab_release()
@@ -204,10 +230,13 @@ class LeftoversFlow:
             slog = history.SessionLog("residuos")
             slog.write(_("Residuos de {name}", name=self.app_name))
             slog.write(_("Punto de restauración: {p}", p=pdesc))
-            done, failed, freed = 0, 0, 0
+            done, failed, freed, keys = 0, 0, 0, 0
             for it in chosen:
                 ok, why = leftovers.delete(it, self.scanner)
-                if ok:
+                if ok and it.is_registry:
+                    keys += 1
+                    slog.write(_("REGISTRO BORRADO (respaldo: {file})", file=why) + f"  {it.path}")
+                elif ok:
                     done += 1
                     freed += it.size
                     slog.write(_("A LA PAPELERA") + f"  {fmt_size(it.size):>10}  {it.path}")
@@ -215,18 +244,21 @@ class LeftoversFlow:
                     failed += 1
                     slog.write(_("NO SE PUDO ({why})", why=why) + f"  {it.path}")
             slog.close()
-            history.add_entry("Residuos", freed, [{"nombre": self.app_name, "liberado": freed, "borrados": done,
-                                                   "saltados": failed}], done, failed, slog.path, pdesc,
-                              extra=_("Enviado a la Papelera de reciclaje (se puede recuperar)"))
-            return done, failed, freed
+            history.add_entry("Residuos", freed, [{"nombre": self.app_name, "liberado": freed, "borrados": done + keys,
+                                                   "saltados": failed}], done + keys, failed, slog.path, pdesc,
+                              extra=_("Enviado a la Papelera de reciclaje (se puede recuperar)") +
+                              ((" · " + _("{k} claves del registro borradas, con respaldo .reg", k=keys)) if keys else ""))
+            return done, failed, freed, keys
         self.set_status(_("Eliminando residuos..."))
         self.worker.start(work, self._deleted,
                           lambda e: (self.set_status(_("Error: {e}", e=e)), self._finish()))
 
     def _deleted(self, r):
-        done, failed, freed = r
+        done, failed, freed, keys = r
         self.page.app.refresh_history()
         msg = _("Se enviaron a la Papelera {n} archivos ({size}).", n=done, size=fmt_size(freed))
+        if keys:
+            msg += "\n" + _("Se borraron {k} claves del registro (respaldo .reg en {dir}).", k=keys, dir=respaldo_dir())
         if failed:
             msg += "\n" + _("{n} no se pudieron borrar (en uso).", n=failed)
         self.set_status(msg.replace("\n", " "))

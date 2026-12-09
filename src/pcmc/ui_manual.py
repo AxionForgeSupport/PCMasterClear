@@ -58,6 +58,9 @@ SECTIONS = [
         "Cuando el desinstalador termina, el programa busca los residuos que quedaron (carpetas en Archivos de "
         "programa, AppData y ProgramData, y accesos directos huérfanos) y te muestra la lista para que elijas qué "
         "eliminar. Con «Buscar residuos» puedes hacer lo mismo con una app que desinstalaste antes.",
+        "Los residuos también pueden incluir claves del registro de Windows de esa app (en su propia sección de la lista). "
+        "Esas NO van a la Papelera: antes de borrar cada clave se guarda un respaldo .reg, y también cuenta el punto de "
+        "restauración. Si ejecutas el programa sin permisos de administrador, solo se buscan las claves de tu usuario.",
     ]),
     ("winapps", "Apps de Windows", [
         "Muestra las aplicaciones de la Microsoft Store instaladas para tu usuario, ordenadas por nombre, con un "
@@ -101,7 +104,7 @@ SECTIONS = [
 SAFETY = [
     "Nunca borra nada sin mostrarte antes la lista exacta y sin que tú lo confirmes.",
     "Nunca toca Documentos, Escritorio, Imágenes (fotos), Videos, Música ni Descargas.",
-    "No toca el registro de Windows.",
+    "No toca el registro de Windows, salvo claves huérfanas de apps ya desinstaladas (con respaldo .reg).",
     "Si un archivo está en uso, lo salta y lo anota. Nunca cierra tus programas.",
     "Las opciones delicadas (DISM, Windows.old y cookies) vienen desmarcadas y piden confirmación.",
     "Antes de limpiar crea un punto de restauración. Solo limpia sin él si tú lo confirmas expresamente.",
