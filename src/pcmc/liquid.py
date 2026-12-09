@@ -16,21 +16,35 @@ al fondo desenfocado. Un color claro se ve sólido; un color oscuro casi desapar
 vidrio oscuro translúcido con texto claro: el texto oscuro del Glass plano no se leería. Tampoco se puede pintar
 una sombra más oscura que el fondo.
 
+v1.0.56: con el HDR encendido en el monitor de la ventana el acento acrílico deja la ventana vacía; entonces se usa
+el fondo oficial de Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE, Mica; si no, acrílico del sistema) con el marco extendido
+a toda la ventana. El gris sólido de la 1.0.33 cuando la ventana pierde el foco es el material «de ventana inactiva»
+de Windows: se evita contestando «activa» a WM_NCACTIVATE (ver _mantener_activa).
+
 Si Windows no lo permite o la llamada falla, activar() devuelve False y la app usa el Glass plano de la 1.0.32.
 Nunca lanza errores. PCMC_NO_LIQUID=1 lo apaga (lo usan las pruebas).
 """
 import os
 import sys
 
-ESTADO = {"fallo": False, "hwnd": None, "modo": None}
+ESTADO = {"fallo": False, "hwnd": None, "modo": None, "mantener_activa": False}
 # v1.0.48: con el HDR encendido en el monitor donde está la ventana, el desenfoque deja la ventana VACÍA: mientras
 # eso pase (lo pone App._revisar_hdr, leyendo el estado real con hdr.py) el Glass usa el vidrio plano. No toca el
 # interruptor manual de Configuración (i18n.VIDRIO): el automático solo APAGA, nunca enciende lo que el usuario apagó.
-HDR = {"activo": False, "monitor": None}
+HDR = {"activo": False, "monitor": None, "sistema_fallo": False}
+# v1.0.56: con el HDR encendido ya no se deja el vidrio plano: se usa el fondo oficial de Windows 11 (Mica) en vez del
+# acento acrílico (el que deja la ventana vacía con HDR). Solo si ese fondo falla (o Windows es anterior a la 22621, o
+# el vigilante ve la ventana vacía) se vuelve al vidrio plano, y solo mientras haya HDR.
+BUILD_FONDO_SISTEMA = 22621
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_SYSTEMBACKDROP_TYPE = 38
-DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW = 1, 3  # 3 = acrílico
+DWMSBT_NONE, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW = 1, 2, 3  # 2 = Mica, 3 = acrílico del sistema
+# v1.0.56: material del sistema que se usa con el HDR encendido (ver activar_sistema). Mica (2) es el oficial de
+# Windows 11 para ventanas principales; si falla se prueba el acrílico del sistema (3).
+TIPOS_SISTEMA = (DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW)
+WM_NCACTIVATE = 0x0086
+GWLP_WNDPROC = -4
 WCA_ACCENT_POLICY = 19
 ACCENT_DISABLED, ACCENT_ENABLE_BLURBEHIND, ACCENT_ENABLE_ACRYLICBLURBEHIND = 0, 3, 4
 # Tinte del acrílico (formato AABBGGRR): azul noche con 50 % de opacidad. Oscurece lo que hay detrás para que el
@@ -52,9 +66,14 @@ def disponible():
     from . import i18n
     if not i18n.VIDRIO:  # v1.0.42: apagado en Configuración
         return False
-    if HDR["activo"]:  # v1.0.48: HDR encendido en el monitor de la ventana: vidrio plano
-        return False
+    if HDR["activo"] and (HDR["sistema_fallo"] or _build() < BUILD_FONDO_SISTEMA):
+        return False  # HDR encendido y el fondo del sistema no se puede usar: vidrio plano (v1.0.48)
     return sys.platform == "win32" and not ESTADO["fallo"] and _build() >= 17763
+
+
+def modo_sistema():
+    """True si, ahora, el vidrio va con el fondo oficial de Windows 11 (HDR encendido) y no con el acento acrílico."""
+    return bool(HDR["activo"])
 
 
 def _hwnd(win):
@@ -93,10 +112,86 @@ def _accent(hwnd, state, color=0):
     return ctypes.windll.user32.SetWindowCompositionAttribute(hwnd, ctypes.byref(data))
 
 
+_GANCHOS = {}  # hwnd -> (devolución de llamada, procedimiento anterior): hay que guardarlos vivos
+
+
+def _mantener_activa(hwnd):
+    """v1.0.56: los fondos del sistema (Mica y acrílico del sistema) se vuelven un gris sólido cuando Windows cree que
+    la ventana está inactiva (era el problema de la 1.0.33). Se mide en esta PC: basta con que la ventana conteste
+    «activa» a WM_NCACTIVATE y el material se mantiene aunque la ventana pierda el foco. Solo mientras el vidrio del
+    sistema está puesto (ESTADO['mantener_activa']); con cualquier otro tema la barra de título se comporta normal.
+    Nunca lanza errores."""
+    if hwnd in _GANCHOS:
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        proc_t = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        u.SetWindowLongPtrW.restype = ctypes.c_void_p
+        u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        u.CallWindowProcW.restype = ctypes.c_ssize_t
+        u.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                      wintypes.LPARAM]
+        anterior = [None]
+
+        def proc(h, msg, wp, lp):
+            try:
+                if msg == WM_NCACTIVATE and ESTADO.get("mantener_activa"):
+                    wp = 1
+            except Exception:  # noqa: BLE001
+                pass
+            return u.CallWindowProcW(anterior[0], h, msg, wp, lp)
+        cb = proc_t(proc)
+        anterior[0] = u.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, ctypes.cast(cb, ctypes.c_void_p))
+        if not anterior[0]:
+            return False
+        _GANCHOS[hwnd] = (cb, anterior[0])
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _poner_fondo_sistema(hwnd, tipo):
+    """Fondo del sistema (DWMWA_SYSTEMBACKDROP_TYPE) con el marco extendido a toda la ventana, que es lo que deja
+    ver el material donde la ventana pinta negro puro. True si Windows lo aceptó."""
+    import ctypes
+    _accent(hwnd, ACCENT_DISABLED)  # sin el acento acrílico (el que falla con HDR)
+    _dwm_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1)
+    if ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(-1, -1, -1, -1))) != 0:
+        return False
+    return _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, tipo) == 0
+
+
+def activar_sistema(win, hwnd=None):
+    """Con el HDR encendido: pone el fondo oficial de Windows 11 (Mica; si no, el acrílico del sistema). True si quedó
+    puesto; False (sin errores) si no: entonces App vuelve al vidrio plano solo mientras haya HDR."""
+    try:
+        hwnd = hwnd or _hwnd(win)
+        if _build() < BUILD_FONDO_SISTEMA:
+            HDR["sistema_fallo"] = True
+            return False
+        for tipo in TIPOS_SISTEMA:
+            if _poner_fondo_sistema(hwnd, tipo):
+                ESTADO["hwnd"], ESTADO["modo"] = hwnd, "mica" if tipo == DWMSBT_MAINWINDOW else "acrilico_sistema"
+                ESTADO["mantener_activa"] = True
+                _mantener_activa(hwnd)
+                redibujar(hwnd)
+                return True
+        desactivar(win, hwnd)
+    except Exception:  # noqa: BLE001
+        pass
+    HDR["sistema_fallo"] = True
+    return False
+
+
 def activar(win):
-    """Pone el fondo acrílico real detrás de la ventana. True si quedó puesto; False (sin errores) si no."""
+    """Pone el fondo acrílico real detrás de la ventana. True si quedó puesto; False (sin errores) si no.
+    v1.0.56: con el HDR encendido pone el fondo oficial del sistema en lugar del acento acrílico."""
     if not disponible():
         return False
+    if modo_sistema():
+        return activar_sistema(win)
     try:
         import ctypes
         hwnd = _hwnd(win)
@@ -141,6 +236,13 @@ def reaplicar(win):
         return False
     try:
         hwnd = _hwnd(win)
+        if ESTADO.get("modo") in ("mica", "acrilico_sistema"):  # v1.0.56: el fondo del sistema, no el acento
+            tipo = DWMSBT_MAINWINDOW if ESTADO["modo"] == "mica" else DWMSBT_TRANSIENTWINDOW
+            ok = _poner_fondo_sistema(hwnd, tipo)
+            if ok:
+                ESTADO["hwnd"] = hwnd
+                redibujar(hwnd)
+            return ok
         ok = bool(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
         if ok:
             ESTADO["hwnd"] = hwnd
@@ -157,8 +259,9 @@ def desactivar(win=None, hwnd=None):
         hwnd = hwnd or ESTADO["hwnd"] or (_hwnd(win) if win is not None else None)
         if not hwnd:
             return
+        ESTADO["mantener_activa"] = False  # la barra de título vuelve a su comportamiento normal
         _accent(hwnd, ACCENT_DISABLED)
-        if _build() >= 22621:  # por si quedó puesto el fondo de sistema de la 1.0.33
+        if _build() >= 22621:  # por si quedó puesto el fondo de sistema (de la 1.0.33 o de la 1.0.56)
             ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(0, 0, 0, 0)))
             _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE)
     except Exception:  # noqa: BLE001

@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.55: qué hace y cómo se usa
+# PC Master Clear 1.0.56: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,17 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Glass con HDR: fondo oficial de Windows 11 (v1.0.56)
+
+Con el HDR encendido el acento acrílico (`SetWindowCompositionAttribute`) dejaba la ventana vacía y desde la 1.0.48 se apagaba el desenfoque (vidrio plano). Ahora, con HDR en el monitor de la ventana, el Glass sigue siendo vidrio: usa el fondo oficial de Windows 11.
+- **Qué se pone:** `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = 38)` con **Mica** (`DWMSBT_MAINWINDOW = 2`); si Windows no lo acepta se prueba el acrílico del sistema (`DWMSBT_TRANSIENTWINDOW = 3`). Se apaga antes el acento acrílico, se activa el modo oscuro del marco y se extiende el marco a toda la ventana (`DwmExtendFrameIntoClientArea` con -1), que es lo que deja ver el material donde la ventana pinta negro puro. La paleta es la del Glass líquido (ya no la plana).
+- **El gris sólido de la 1.0.33, resuelto.** Medido en esta PC con una ventana de prueba sobre un fondo de colores: con foco, el material se ve (Mica y acrílico del sistema); sin foco, los dos se vuelven un gris sólido (es el material «de ventana inactiva» de Windows). Extender el marco, el modo oscuro y el fondo no cambian eso. Lo que lo arregla es que la ventana conteste «activa» a `WM_NCACTIVATE` (la 1.0.56 lo hace con un gancho del procedimiento de la ventana, `liquid._mantener_activa`): con eso, con y sin foco las capturas son idénticas. El gancho solo actúa mientras el vidrio del sistema está puesto; con cualquier otro tema, o sin HDR, la barra de título se comporta normal.
+- **Sin HDR no cambia nada:** el acento acrílico sigue igual. La revisión del HDR sigue cada 2 s y por monitor: al cambiar el HDR o al pasar la ventana a otro monitor, la ventana cambia de camino (quita el anterior y pone el que toca) sin rearmarse.
+- **Interruptor manual de Configuración:** manda. Con el desenfoque apagado a mano nada se activa ni con ni sin HDR, y el automático nunca enciende lo que el usuario apagó.
+- **Si el fondo del sistema falla** (Windows anterior a la compilación 22621, Windows no lo acepta, o el vigilante ve la ventana vacía): vuelve el vidrio plano solo mientras haya HDR (`liquid.HDR["sistema_fallo"]`); al quitar el HDR o pasar a otro monitor, vuelve el acento acrílico. El vigilante no pasa por sus 4 pasos de recuperación en este caso: va directo al vidrio plano y lo anota (`hdr_fondo_sistema_vacio` en ventana.log). El evento `hdr` ahora trae también `camino` y `sistema_fallo`.
+- **Lo que no se pudo probar:** esta PC de desarrollo no tiene HDR, así que el HDR se simuló (la app eligió Mica y la ventana se vio completa, con y sin foco). Que Mica se vea bien con el HDR REAL encendido lo tiene que confirmar Erick; si la ventana saliera vacía, el vigilante la devuelve sola al vidrio plano.
+- Pruebas: `tests/test_glass_hdr.py` (selección del camino, interruptor manual, fallos, gancho de WM_NCACTIVATE con una ventana real, y la ventana principal con HDR simulado). Las de `tests/test_hdr.py` (1.0.48) ahora simulan que el fondo del sistema no está disponible.
 
 ## Temas apilados y chicos (v1.0.55)
 

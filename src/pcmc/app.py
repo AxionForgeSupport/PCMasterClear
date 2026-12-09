@@ -265,19 +265,33 @@ class App(ctk.CTk):
 
     def _revisar_hdr(self, motivo=""):
         """Al arrancar (ver __init__), al mover la ventana entre monitores, al cambiar de tema y cada 2 s: si el HDR del
-        monitor de la ventana cambió, el Glass pasa a vidrio plano (con HDR) o vuelve al desenfoque (sin HDR).
+        monitor de la ventana cambió, el Glass cambia de camino: con HDR usa el fondo oficial de Windows 11 (Mica) y sin
+        HDR el acento acrílico de siempre (v1.0.56; en la 1.0.48 a 1.0.55 con HDR quedaba el vidrio plano). Si el fondo
+        del sistema no se puede usar, queda el vidrio plano solo mientras haya HDR.
         Solo actúa sobre el Glass y respeta el interruptor manual: con el desenfoque apagado a mano nada cambia."""
         if not self._actualizar_hdr():
             return False
-        debe = i18n.THEME == "glass" and liquid.disponible()
+        glass = i18n.THEME == "glass" and liquid.disponible()
+        camino = None
+        if glass and liquid.activo(self):
+            # mismo Glass con vidrio, pero otro camino: quitar el anterior y poner el que corresponde al HDR de ahora
+            liquid.desactivar(self)
+            self.update_idletasks()
+            if liquid.activar(self):
+                self.configure(fg_color=LIQUID["window"])
+                self.update_idletasks()
+                liquid.redibujar()
+                camino = liquid.ESTADO.get("modo")
+        debe = i18n.THEME == "glass" and liquid.disponible()  # si el fondo del sistema falló, ya no
         rearmar = debe != bool(ACTIVE.get("liquid"))
         info = self._hdr_info or {}
         vigilante.anotar("hdr", motivo=motivo, monitor=info.get("monitor"), hdr=bool(info.get("hdr")),
                          soportado=info.get("soportado"), valor=info.get("valor"), tema=i18n.THEME,
                          vidrio_antes=bool(ACTIVE.get("liquid")), vidrio_despues=debe, rearmar=rearmar,
+                         camino=camino, sistema_fallo=bool(liquid.HDR.get("sistema_fallo")),
                          estado=self._estado())
         if rearmar:
-            self.apply_theme()  # rearma con la paleta que toque (plana con HDR, líquida sin HDR) y lo anota
+            self.apply_theme()  # rearma con la paleta que toque (plana o líquida) y lo anota
         return rearmar
 
     def _vigilar_hdr(self):
@@ -354,6 +368,17 @@ class App(ctk.CTk):
         4) apagar el vidrio en esta sesión (Glass plano). Cada paso se anota con el estado."""
         self._recuperaciones += 1
         antes = self._estado()
+        if liquid.HDR["activo"] and liquid.ESTADO.get("modo") in ("mica", "acrilico_sistema"):
+            # v1.0.56: con HDR el fondo del sistema también dejó la ventana vacía: vidrio plano mientras haya HDR
+            vigilante.anotar("hdr_fondo_sistema_vacio", nivel=nivel, detalle_en_pantalla=detalle, estado=antes)
+            liquid.HDR["sistema_fallo"] = True
+            try:
+                liquid.desactivar(self)
+                self.apply_theme()
+            except Exception:  # noqa: BLE001
+                registrar_error("Error al volver al vidrio plano con HDR")
+            vigilante.anotar("recuperacion_hecha", nivel=nivel, estado=self._estado())
+            return
         pantalla = None
         try:  # lo que la ventana dibuja de sí misma frente a lo que se ve: dice si el fallo es de la app o del vidrio
             r = antes.get("rect")

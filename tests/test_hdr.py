@@ -41,7 +41,7 @@ def setUpModule():
 def tearDownModule():
     i18n.LANG, i18n.THEME, i18n.VIDRIO = _ENTORNO["estado"]
     liquid.ESTADO["fallo"] = _ENTORNO["fallo"]
-    liquid.HDR.update(activo=False, monitor=None)
+    liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False)
     ui_common.apply_palette(i18n.THEME)
     _ENTORNO["env"].stop()
     shutil.rmtree(_ENTORNO["tmp"], ignore_errors=True)
@@ -90,14 +90,19 @@ class TestGlassConHdr(unittest.TestCase):
         self.hdr = HDR_OFF  # lo que «lee» la app: cambia durante la prueba
         self.parche = mock.patch.object(appmod.App, "_leer_hdr", lambda s: self.hdr)
         self.parche.start()
-        liquid.HDR.update(activo=False, monitor=None)
+        # v1.0.56: con HDR ahora se usa el fondo de Windows 11 (ver test_glass_hdr.py). Estas pruebas (de la 1.0.48)
+        # cubren lo que pasa cuando ese fondo NO se puede usar: el vidrio plano mientras haya HDR.
+        self.parche_fondo = mock.patch.object(liquid, "_poner_fondo_sistema", lambda h, t: False)
+        self.parche_fondo.start()
+        liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False)
         liquid.ESTADO.update(fallo=False, hwnd=None, modo=None)  # sin restos de una ventana anterior
         i18n.VIDRIO = True
 
     def tearDown(self):
         cerrar(self.app)
         self.parche.stop()
-        liquid.HDR.update(activo=False, monitor=None)
+        self.parche_fondo.stop()
+        liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False)
         i18n.VIDRIO = True
 
     def _abrir(self, tema="glass"):
