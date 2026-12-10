@@ -7,7 +7,7 @@
 ; Luego: Build > Compile  (o Ctrl+F9)  -> genera dist\installer\<version>\PC Master Clear Setup <version>.exe
 
 #define MyAppName "PC Master Clear"
-#define MyAppVersion "1.0.57"
+#define MyAppVersion "1.0.58"
 #define MyAppPublisher "AxionForge"
 #define MyAppExeName "PC Master Clear.exe"
 

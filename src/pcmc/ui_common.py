@@ -1226,6 +1226,188 @@ def icon_label(parent, text, icon, size=20, color="text", **kw):
                         compound="left", **kw)
 
 
+def _mezclar(w, color_a, color_b, t):
+    """Color entre color_a (t=0) y color_b (t=1), en #rrggbb. Acepta cualquier color que entienda Tk."""
+    try:
+        a = w.winfo_rgb(color_a)
+        b = w.winfo_rgb(color_b)
+    except tk.TclError:
+        return color_b if t >= 0.5 else color_a
+    t = min(max(t, 0.0), 1.0)
+    return "#%02x%02x%02x" % tuple(int(round((x + (y - x) * t) / 257)) for x, y in zip(a, b))
+
+
+def _ease_out(t):
+    """Curva ease-out (cúbica): arranca rápido y frena al llegar."""
+    t = min(max(t, 0.0), 1.0)
+    return 1.0 - (1.0 - t) ** 3
+
+
+class InterruptorAnimado(ctk.CTkSwitch):
+    """v1.0.58: interruptor como el CTkSwitch (mismos parámetros, tamaño, colores del tema y texto al lado), pero al
+    cambiar la bolita se DESLIZA de un extremo al otro y la pista se funde de gris a ACCENT (y al revés), con
+    ease-out en ANIM_MS. Se dibuja sobre el lienzo (tk.Canvas) del propio CTkSwitch con su mismo motor de dibujo.
+
+    La variable (BooleanVar) y el command se actualizan AL INSTANTE, como antes; solo lo visual se anima. Mientras
+    anima se ignoran los clicks extra. También se cambia con Espacio o Enter cuando tiene el foco (Tab llega a él).
+    Si la variable cambia desde el código (p. ej. on_vidrio la regresa), la bolita también se desliza hasta su
+    sitio."""
+
+    ANIM_MS = 200   # duración de la animación
+    PASO_MS = 14    # un paso cada ~14 ms (≈70 cuadros por segundo)
+
+    def __init__(self, master, text="", variable=None, command=None, font=None, text_color=None,
+                 progress_color=None, switch_width=46, switch_height=24, **kw):
+        # Antes del __init__ del CTkSwitch, que ya dibuja una vez
+        self._pos = None        # posición visible de la bolita: 0 = apagado (izquierda), 1 = encendido (derecha)
+        self._anim_id = None
+        self._anim = None       # (posición de inicio, destino, momento de inicio) mientras anima
+        if variable is not None and "onvalue" not in kw:  # BooleanVar: get() da True/False
+            kw.setdefault("onvalue", True)
+            kw.setdefault("offvalue", False)
+        super().__init__(master, text=text, variable=variable, command=command, font=font, text_color=text_color,
+                         progress_color=progress_color, switch_width=switch_width, switch_height=switch_height,
+                         **kw)
+        self._pos = 1.0 if self._check_state else 0.0
+        self._draw()
+        # Teclado: el lienzo del interruptor recibe el foco con Tab (y al hacer click) y responde a Espacio/Enter
+        self._canvas.configure(takefocus=1)
+        for seq in ("<space>", "<Return>", "<KP_Enter>"):
+            self._canvas.bind(seq, self._tecla)
+        self._canvas.bind("<Button-1>", self._click_foco, add=True)
+        self._text_label.bind("<Button-1>", self._click_foco, add=True)
+
+    # ------------------------------------------------------------ estado
+    @property
+    def animando(self):
+        return self._anim_id is not None
+
+    def _click_foco(self, _event=None):
+        try:
+            self._canvas.focus_set()
+        except tk.TclError:
+            pass
+
+    def _tecla(self, _event=None):
+        self.toggle()
+        return "break"
+
+    def toggle(self, event=None):
+        if self._state == tk.DISABLED or self.animando:  # mientras anima, los clicks extra no cuentan
+            return
+        self._check_state = not self._check_state
+        if self._variable is not None:
+            self._variable_callback_blocked = True
+            self._variable.set(self._onvalue if self._check_state else self._offvalue)
+            self._variable_callback_blocked = False
+        self._animar_hacia(1.0 if self._check_state else 0.0)
+        if self._command is not None:
+            self._command()
+
+    def select(self, from_variable_callback=False):
+        if self._state != tk.DISABLED or from_variable_callback:
+            self._check_state = True
+            if self._variable is not None and not from_variable_callback:
+                self._variable_callback_blocked = True
+                self._variable.set(self._onvalue)
+                self._variable_callback_blocked = False
+            self._animar_hacia(1.0)
+
+    def deselect(self, from_variable_callback=False):
+        if self._state != tk.DISABLED or from_variable_callback:
+            self._check_state = False
+            if self._variable is not None and not from_variable_callback:
+                self._variable_callback_blocked = True
+                self._variable.set(self._offvalue)
+                self._variable_callback_blocked = False
+            self._animar_hacia(0.0)
+
+    # ------------------------------------------------------------ animación
+    def _animar_hacia(self, destino):
+        if self._pos is None:  # aún se está construyendo
+            return
+        self._cancelar()
+        if abs(self._pos - destino) < 1e-6:
+            self._draw()
+            return
+        try:
+            if not self.winfo_viewable():  # no se ve (otra pestaña): directo al final, sin gastar cuadros
+                self._pos = destino
+                self._draw()
+                return
+        except tk.TclError:
+            return
+        self._anim = (self._pos, destino, time.perf_counter())
+        self._anim_id = self.after(self.PASO_MS, self._paso)
+
+    def _paso(self):
+        self._anim_id = None
+        if self._anim is None:
+            return
+        inicio, destino, t0 = self._anim
+        t = (time.perf_counter() - t0) * 1000.0 / self.ANIM_MS
+        if t >= 1.0:
+            self._pos, self._anim = destino, None
+        else:
+            self._pos = inicio + (destino - inicio) * _ease_out(t)
+        try:
+            self._draw()
+            if self._anim is not None:
+                self._anim_id = self.after(self.PASO_MS, self._paso)
+        except tk.TclError:
+            self._anim = None
+
+    def _cancelar(self):
+        if self._anim_id is not None:
+            try:
+                self.after_cancel(self._anim_id)
+            except (tk.TclError, ValueError):
+                pass
+        self._anim_id = None
+        self._anim = None
+
+    def terminar_animacion(self):
+        """Lleva la bolita al final al instante (útil en pruebas o al rearmar la pantalla)."""
+        self._cancelar()
+        if self._pos is not None:
+            self._pos = 1.0 if self._check_state else 0.0
+            self._draw()
+
+    def destroy(self):
+        self._cancelar()
+        super().destroy()
+
+    # ------------------------------------------------------------ dibujo
+    def _draw(self, no_color_updates=False):
+        if self._pos is None:  # primer dibujo, desde el __init__ del CTkSwitch: como siempre
+            return super()._draw(no_color_updates)
+        ctk.CTkBaseClass._draw(self, no_color_updates)
+        s = self._apply_widget_scaling
+        self._draw_engine.draw_rounded_slider_with_border_and_button(
+            s(self._switch_width), s(self._switch_height), s(self._corner_radius), s(self._border_width),
+            s(self._button_length), s(self._corner_radius), self._pos, "w")
+        modo = self._apply_appearance_mode
+        fondo = modo(self._bg_color)
+        self._bg_canvas.configure(bg=fondo)
+        self._canvas.configure(bg=fondo)
+        borde = fondo if self._border_color == "transparent" else modo(self._border_color)
+        self._canvas.itemconfig("border_parts", fill=borde, outline=borde)
+        gris = modo(self._fg_color)
+        acento = gris if self._progress_color == "transparent" else modo(self._progress_color)
+        pista = _mezclar(self._canvas, gris, acento, self._pos)  # el color se funde junto con el deslizamiento
+        self._canvas.itemconfig("inner_parts", fill=pista, outline=pista)
+        self._canvas.itemconfig("progress_parts", fill=pista, outline=pista)
+        bolita = modo(self._button_hover_color if self._hover_state else self._button_color)
+        self._canvas.itemconfig("slider_parts", fill=bolita, outline=bolita)
+        self._text_label.configure(fg=modo(self._text_color_disabled if self._state == tk.DISABLED
+                                            else self._text_color), bg=fondo)
+
+    @property
+    def posicion(self):
+        """Dónde está la bolita ahora (0 = izquierda/apagado, 1 = derecha/encendido)."""
+        return self._pos
+
+
 def tk_text_safe(s: str) -> str:
     # Tk no muestra algunos caracteres fuera del plano básico
     return "".join(ch if ord(ch) < 0x10000 else "?" for ch in str(s))

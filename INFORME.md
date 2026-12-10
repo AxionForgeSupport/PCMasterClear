@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.57: qué hace y cómo se usa
+# PC Master Clear 1.0.58: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,14 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Interruptores animados en Configuración (v1.0.58)
+
+Los 3 interruptores de Configuración (desenfoque del Glass, aviso de administrador y limpieza programada) ahora se animan al cambiar: la bolita se desliza de un extremo al otro y la pista se funde de gris al color de acento (y al revés), en unos 200 ms con ease-out (un paso cada ~14 ms). Código: `InterruptorAnimado` en `src/pcmc/ui_common.py`; `src/pcmc/ui_settings.py` solo cambió `ctk.CTkSwitch` por `InterruptorAnimado`.
+- **Lo que no cambió:** el tamaño (46×24), los colores de cada tema, el texto al lado y lo que hace cada interruptor. La variable y la acción (guardar el ajuste, cambiar el texto) se aplican al instante, como antes; solo lo visual se anima.
+- **Cómo está hecho:** es un `CTkSwitch` que dibuja la bolita en una posición intermedia (0 a 1) sobre su mismo lienzo y con el mismo motor de dibujo de customtkinter, así que se ve igual que antes en reposo. Mientras anima, los clicks extra se ignoran. Si el programa regresa la variable (por ejemplo, el desenfoque cuando hay una limpieza en curso), la bolita también vuelve deslizándose. Si el interruptor no se ve (otra pestaña), salta directo al final.
+- **Teclado:** se llega con Tab y se cambia con Espacio o Enter.
+- **Pruebas:** `tests/test_interruptor_animado.py` (estado inicial, click que cambia la variable y llama la acción una sola vez, clicks extra ignorados, la animación termina en el extremo correcto con el color correcto, el color se funde a mitad de camino, Espacio y Enter, cambio desde el código y los 3 interruptores de Configuración).
 
 ## Residuos también en el registro de Windows (v1.0.57)
 

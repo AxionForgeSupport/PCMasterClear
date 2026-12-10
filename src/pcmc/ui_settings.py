@@ -9,8 +9,8 @@ import customtkinter as ctk
 from . import cleaner, i18n, programada
 from .i18n import _
 from .ui_common import (ACCENT, ACCENT_HOVER, ACTIVE, BG, BORDER, CARD, CARD2, LIQUID, MUTED, SEPARATOR,
-                        TAB_SELECTED, TAB_SELECTED_HOVER, TEXT, PageHeader, Toolbar, _show_modal, button,
-                        construir_por_trozos, fit_wrap, font, icon_label, info)
+                        TAB_SELECTED, TAB_SELECTED_HOVER, TEXT, InterruptorAnimado, PageHeader, Toolbar, _show_modal,
+                        button, construir_por_trozos, fit_wrap, font, icon_label, info)
 
 
 DONATE_URL = "https://paypal.me/ErickTavares"
@@ -168,10 +168,11 @@ class SettingsPage(ctk.CTkFrame):
         ctk.CTkFrame(card, height=1, fg_color=LIQUID["rim_soft"] if ACTIVE.get("liquid") else SEPARATOR).pack(
             fill="x", padx=20)  # sobre el vidrio del Glass, la línea clara de los bordes de luz
         # v1.0.42: el desenfoque real de Windows del tema Glass se puede apagar (en algunas pantallas puede fallar)
+        # v1.0.58: los 3 interruptores de Configuración son InterruptorAnimado (la bolita se desliza al cambiar)
         self.vidrio_var = ctk.BooleanVar(value=i18n.VIDRIO)
-        self.vidrio_switch = ctk.CTkSwitch(card, text=self._vidrio_text(), variable=self.vidrio_var,
-                                           command=self.on_vidrio, font=font(13, "bold"), text_color=TEXT,
-                                           progress_color=ACCENT, switch_width=46, switch_height=24)
+        self.vidrio_switch = InterruptorAnimado(card, text=self._vidrio_text(), variable=self.vidrio_var,
+                                                command=self.on_vidrio, font=font(13, "bold"), text_color=TEXT,
+                                                progress_color=ACCENT, switch_width=46, switch_height=24)
         self.vidrio_switch.pack(anchor="w", padx=20, pady=(14, 18))
 
         # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos).
@@ -213,9 +214,9 @@ class SettingsPage(ctk.CTkFrame):
                             "Ocultarlo no cambia la seguridad: Windows sigue pidiendo el permiso y siempre verás la "
                             "lista antes de borrar."), "shield", "privacidad")
         self.notice_var = ctk.BooleanVar(value=i18n.SHOW_ADMIN_NOTICE)
-        self.notice_switch = ctk.CTkSwitch(card, text=self._notice_text(), variable=self.notice_var,
-                                           command=self.on_notice, font=font(13, "bold"), text_color=TEXT,
-                                           progress_color=ACCENT, switch_width=46, switch_height=24)
+        self.notice_switch = InterruptorAnimado(card, text=self._notice_text(), variable=self.notice_var,
+                                                command=self.on_notice, font=font(13, "bold"), text_color=TEXT,
+                                                progress_color=ACCENT, switch_width=46, switch_height=24)
         self.notice_switch.pack(anchor="w", padx=20, pady=(4, 18))
 
     def _build_rutas(self):
@@ -359,10 +360,10 @@ class SettingsPage(ctk.CTkFrame):
                           "limpieza")
 
         self.prog_var = ctk.BooleanVar(value=cfg["activa"])
-        self.prog_switch = ctk.CTkSwitch(card, text=self._prog_text(), variable=self.prog_var,
-                                         command=lambda: self.prog_switch.configure(text=self._prog_text()),
-                                         font=font(13, "bold"), text_color=TEXT,
-                                         progress_color=ACCENT, switch_width=46, switch_height=24)
+        self.prog_switch = InterruptorAnimado(card, text=self._prog_text(), variable=self.prog_var,
+                                              command=lambda: self.prog_switch.configure(text=self._prog_text()),
+                                              font=font(13, "bold"), text_color=TEXT,
+                                              progress_color=ACCENT, switch_width=46, switch_height=24)
         self.prog_switch.pack(anchor="w", padx=20, pady=(4, 10))
 
         # Frecuencia, día y hora
