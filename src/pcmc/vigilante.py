@@ -121,6 +121,40 @@ def recortar_cliente(imagen):
     return imagen.crop((8, 40, w - 8, h - 8))
 
 
+# v1.0.59: comprobación de que el material de Windows SE VE con HDR (ver liquid.py y App._verificar_vidrio_hdr)
+BRILLO_MINIMO_HUECOS = 3.0    # brillo medio (0-255) en los huecos por debajo del cual el material no se ve (negro)
+HUECOS_MINIMOS = 0.02         # fracción mínima de huecos (negro puro en lo que pinta la app) para poder juzgar
+
+
+def medir_material(app_img, pantalla_img):
+    """Compara lo que pinta la app (PrintWindow) con lo que se ve en pantalla. Los «huecos» son los píxeles que la
+    app pinta negro puro (la llave de color): ahí tiene que verse el material. Devuelve {detalle: detalle del
+    contenido en pantalla, huecos: fracción de huecos, brillo_huecos: brillo medio en pantalla en los huecos}."""
+    from PIL import ImageStat
+    a = recortar_cliente(app_img).convert("RGB")
+    p = recortar_cliente(pantalla_img).convert("RGB")
+    if p.size != a.size:
+        p = p.resize(a.size)
+    mascara = a.convert("L").point(lambda v: 255 if v == 0 else 0)
+    huecos = ImageStat.Stat(mascara).mean[0] / 255.0
+    brillo = None
+    if huecos > 0:
+        brillo = round(float(ImageStat.Stat(p.convert("L"), mascara).mean[0]), 2)
+    return {"detalle": round(detalle_de(p), 2), "huecos": round(huecos, 3), "brillo_huecos": brillo}
+
+
+def material_se_ve(medida):
+    """True/False/None (None = no se puede juzgar). False si el contenido no se ve (ventana vacía) o si en los huecos
+    no hay nada (negro: el material no se dibuja)."""
+    if not medida:
+        return None
+    if medida.get("detalle") is not None and medida["detalle"] < UMBRAL_VACIA:
+        return False
+    if medida.get("huecos", 0) < HUECOS_MINIMOS or medida.get("brillo_huecos") is None:
+        return None
+    return medida["brillo_huecos"] >= BRILLO_MINIMO_HUECOS
+
+
 def capturar_pantalla(rect):
     from PIL import ImageGrab
     l, t, r, b = rect
@@ -195,6 +229,9 @@ def estado_de_la_ventana(app, con_widgets=True):
     # v1.0.48: HDR del monitor de la ventana y si por eso el desenfoque del Glass está apagado solo
     e["hdr"] = bool(liquid.HDR.get("activo"))
     e["hdr_monitor"] = liquid.HDR.get("monitor")
+    e["vidrio_llave"] = bool(liquid.ESTADO.get("llave"))       # v1.0.59
+    e["vidrio_se_ve"] = liquid.ESTADO.get("se_ve")
+    e["hdr_descartados"] = sorted(liquid.HDR.get("descartados") or ())
     from . import i18n
     e["vidrio_auto_apagado"] = bool(e["hdr"] and ACTIVE.get("theme") == "glass" and i18n.VIDRIO
                                     and not ACTIVE.get("liquid"))

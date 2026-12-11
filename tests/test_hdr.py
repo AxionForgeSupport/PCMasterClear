@@ -90,11 +90,14 @@ class TestGlassConHdr(unittest.TestCase):
         self.hdr = HDR_OFF  # lo que «lee» la app: cambia durante la prueba
         self.parche = mock.patch.object(appmod.App, "_leer_hdr", lambda s: self.hdr)
         self.parche.start()
-        # v1.0.56: con HDR ahora se usa el fondo de Windows 11 (ver test_glass_hdr.py). Estas pruebas (de la 1.0.48)
-        # cubren lo que pasa cuando ese fondo NO se puede usar: el vidrio plano mientras haya HDR.
-        self.parche_fondo = mock.patch.object(liquid, "_poner_fondo_sistema", lambda h, t: False)
+        # v1.0.56/59: con HDR ahora se prueban los caminos de liquid.CAMINOS_HDR (ver test_glass_hdr.py). Estas
+        # pruebas (de la 1.0.48) cubren lo que pasa cuando NINGUNO se puede poner: el vidrio plano mientras haya HDR.
+        def falla_todo(win, hwnd=None):
+            liquid.HDR["sistema_fallo"] = True
+            return False
+        self.parche_fondo = mock.patch.object(liquid, "activar_sistema", falla_todo)
         self.parche_fondo.start()
-        liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False)
+        liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False, descartados=set())
         liquid.ESTADO.update(fallo=False, hwnd=None, modo=None)  # sin restos de una ventana anterior
         i18n.VIDRIO = True
 

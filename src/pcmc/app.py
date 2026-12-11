@@ -8,7 +8,7 @@ import customtkinter as ctk
 from . import ayudante, hdr, i18n, icons, instancia, liquid, ui_nav, updates, vigilante
 from .i18n import _
 from .ui_clean import CleanPage
-from .ui_common import (ACCENT, ACTIVE, BG, BORDER, LIQUID, CARD2, MUTED, RECUPERAR, TEXT, YELLOW, Worker,
+from .ui_common import (ACCENT, ACTIVE, BG, BORDER, CARD2, MUTED, RECUPERAR, TEXT, YELLOW, Worker,
                         apply_palette, button, c, flush_resize, font, info, setup_styles, solo_eventos_propios)
 from .ui_manual import ManualPage
 from .ui_pages import AppsPage, DiskPage, DupPage, HistoryPage, RestorePage, StartupPage
@@ -77,12 +77,13 @@ class App(ctk.CTk):
         # vacía: se decide ANTES de elegir los colores y armar la ventana. Lee el estado real (hdr.py).
         self._hdr_info = None
         self._hdr_job = None
+        self._verif_job = None  # v1.0.59: comprobación de que el vidrio con HDR se ve
         self._actualizar_hdr()
         if liquid.HDR["activo"]:
             apply_appearance()
         # v1.0.34: con el Glass líquido, el fondo negro (vidrio) va ANTES de armar la ventana: así todo lo
         # «transparente» (esquinas redondeadas, áreas que se desplazan) toma ese fondo y no un gris pintado.
-        self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
+        self.configure(fg_color=liquid.color_ventana() if ACTIVE.get("liquid") else BG)
         setup_styles(self)
         _set_icon(self)
         self.after(300, lambda: _set_icon(self))
@@ -223,9 +224,11 @@ class App(ctk.CTk):
         try:
             if self._hdr_job is not None:
                 self.after_cancel(self._hdr_job)
+            if getattr(self, "_verif_job", None) is not None:
+                self.after_cancel(self._verif_job)
         except Exception:  # noqa: BLE001
             pass
-        self._hdr_job = None
+        self._hdr_job = self._verif_job = None
         if RECUPERAR.get("hook") == self._al_fallar_el_tamano:
             RECUPERAR["hook"] = None
         if getattr(self, "vigilante", None) is not None:
@@ -271,6 +274,10 @@ class App(ctk.CTk):
         Solo actúa sobre el Glass y respeta el interruptor manual: con el desenfoque apagado a mano nada cambia."""
         if not self._actualizar_hdr():
             return False
+        if liquid.HDR["activo"] and (liquid.HDR["descartados"] or liquid.HDR["sistema_fallo"]):
+            # v1.0.59: otro monitor con HDR (o el HDR se volvió a encender): se vuelve a probar todo, no se queda
+            # trabado lo que falló antes
+            vigilante.anotar("hdr_reintento", motivo=motivo, antes=liquid.reiniciar_hdr())
         glass = i18n.THEME == "glass" and liquid.disponible()
         camino = None
         if glass and liquid.activo(self):
@@ -278,10 +285,11 @@ class App(ctk.CTk):
             liquid.desactivar(self)
             self.update_idletasks()
             if liquid.activar(self):
-                self.configure(fg_color=LIQUID["window"])
+                self.configure(fg_color=liquid.color_ventana())
                 self.update_idletasks()
                 liquid.redibujar()
                 camino = liquid.ESTADO.get("modo")
+                self._programar_verificacion()
         debe = i18n.THEME == "glass" and liquid.disponible()  # si el fondo del sistema falló, ya no
         rearmar = debe != bool(ACTIVE.get("liquid"))
         info = self._hdr_info or {}
@@ -289,7 +297,7 @@ class App(ctk.CTk):
                          soportado=info.get("soportado"), valor=info.get("valor"), tema=i18n.THEME,
                          vidrio_antes=bool(ACTIVE.get("liquid")), vidrio_despues=debe, rearmar=rearmar,
                          camino=camino, sistema_fallo=bool(liquid.HDR.get("sistema_fallo")),
-                         estado=self._estado())
+                         vidrio_hdr=liquid.resumen(), estado=self._estado())
         if rearmar:
             self.apply_theme()  # rearma con la paleta que toque (plana o líquida) y lo anota
         return rearmar
@@ -299,12 +307,105 @@ class App(ctk.CTk):
         try:
             if self.winfo_exists():
                 self._revisar_hdr("revisión periódica")
+                if liquid.toca_reintentar():  # v1.0.59: lo descartado con HDR no queda trabado toda la sesión
+                    self._reintentar_vidrio_hdr("reintento periódico")
         except Exception:  # noqa: BLE001
             pass
         try:
             self._hdr_job = self.after(2000, self._vigilar_hdr)
         except Exception:  # noqa: BLE001  (la ventana ya no existe)
             pass
+
+    # ------------------------------------------------------------ vidrio con HDR (v1.0.59)
+    VERIFICAR_MS = 900  # tiempo para que Windows componga el material antes de mirarlo
+
+    def _programar_verificacion(self):
+        """Con HDR, después de poner un camino: comprobar (con la ventana ya compuesta) que se ve de verdad."""
+        if not liquid.HDR["activo"] or os.environ.get("PCMC_NO_VERIFICAR_VIDRIO"):
+            return
+        try:
+            if self._verif_job is not None:
+                self.after_cancel(self._verif_job)
+            self._verif_job = self.after(self.VERIFICAR_MS, self._verificar_vidrio_hdr)
+        except Exception:  # noqa: BLE001
+            self._verif_job = None
+
+    def _medir_vidrio(self):
+        """Lo que pinta la app frente a lo que se ve en pantalla (vigilante.medir_material), o None."""
+        import ctypes
+        self.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+        r = vigilante._rect(hwnd)
+        w, h = r[2] - r[0], r[3] - r[1]
+        if w < 300 or h < 250 or self.state() == "iconic":
+            return None
+        app_img = vigilante.imprimir_ventana(hwnd, w, h)
+        if app_img is None:
+            return None
+        return vigilante.medir_material(app_img, vigilante.capturar_pantalla(tuple(r)))
+
+    def _verificar_vidrio_hdr(self):
+        """Comprueba que el camino puesto con HDR SE VE (no solo que Windows devolvió 0). Si no se ve, prueba el
+        siguiente. Todo queda en ventana.log (evento vidrio_camino) con los códigos de retorno."""
+        self._verif_job = None
+        try:
+            if not self.winfo_exists() or not liquid.HDR["activo"]:
+                return
+            if not (ACTIVE.get("liquid") and liquid.activo(self)):
+                return
+            modo = liquid.ESTADO.get("modo")
+            medida, se_ve = None, True
+            if modo in liquid.MATERIALES_HDR:
+                try:
+                    medida = self._medir_vidrio()
+                except Exception:  # noqa: BLE001
+                    medida = None
+                se_ve = vigilante.material_se_ve(medida)
+            liquid.ESTADO["se_ve"] = se_ve
+            vigilante.anotar("vidrio_camino", camino=modo, se_ve=se_ve, medida=medida, vidrio_hdr=liquid.resumen(),
+                             estado=self._estado())
+            if se_ve is False:
+                self._siguiente_camino_hdr(modo, "no se ve")
+        except Exception:  # noqa: BLE001
+            registrar_error("Error al comprobar el vidrio con HDR")
+
+    def _siguiente_camino_hdr(self, modo, motivo):
+        """Descarta el camino de ahora y pone el siguiente de liquid.CAMINOS_HDR (al final, el vidrio dibujado)."""
+        liquid.descartar(modo)
+        liquid.desactivar(self)
+        self.update_idletasks()
+        ok = liquid.activar(self)
+        nuevo = liquid.ESTADO.get("modo")
+        vigilante.anotar("vidrio_cambio_de_camino", antes=modo, despues=nuevo if ok else "plano", motivo=motivo,
+                         vidrio_hdr=liquid.resumen())
+        if not ok:
+            self.apply_theme()  # ni el vidrio dibujado: vidrio plano (rearma con la paleta plana)
+            return
+        self.configure(fg_color=liquid.color_ventana())
+        if nuevo == "dibujado":  # los marcos «transparentes» toman el fondo nuevo al rearmarse
+            self.rebuild(self.current or "clean")
+        self.update_idletasks()
+        liquid.redibujar()
+        self._programar_verificacion()
+
+    def _reintentar_vidrio_hdr(self, motivo):
+        """Vuelve a probar con HDR los caminos descartados (desde el primero: Mica)."""
+        vigilante.anotar("hdr_reintento", motivo=motivo, antes=liquid.reiniciar_hdr())
+        if i18n.THEME != "glass" or not i18n.VIDRIO or not liquid.disponible():
+            return
+        if ACTIVE.get("liquid") and liquid.activo(self):
+            antes = liquid.ESTADO.get("modo")
+            liquid.desactivar(self)
+            self.update_idletasks()
+            if liquid.activar(self):
+                self.configure(fg_color=liquid.color_ventana())
+                if antes == "dibujado" and liquid.ESTADO.get("modo") != "dibujado":
+                    self.rebuild(self.current or "clean")
+                self.update_idletasks()
+                liquid.redibujar()
+                self._programar_verificacion()
+        else:
+            self.apply_theme()  # estaba en vidrio plano: rearma con el Glass líquido
 
     def _monitores(self):
         """Lista de monitores (rectángulo, si es el principal y su escala) para el registro de arranque."""
@@ -368,15 +469,16 @@ class App(ctk.CTk):
         4) apagar el vidrio en esta sesión (Glass plano). Cada paso se anota con el estado."""
         self._recuperaciones += 1
         antes = self._estado()
-        if liquid.HDR["activo"] and liquid.ESTADO.get("modo") in ("mica", "acrilico_sistema"):
-            # v1.0.56: con HDR el fondo del sistema también dejó la ventana vacía: vidrio plano mientras haya HDR
-            vigilante.anotar("hdr_fondo_sistema_vacio", nivel=nivel, detalle_en_pantalla=detalle, estado=antes)
-            liquid.HDR["sistema_fallo"] = True
+        modo = liquid.ESTADO.get("modo")
+        if liquid.HDR["activo"] and modo in liquid.MATERIALES_HDR:
+            # v1.0.56/59: con HDR el material de Windows dejó la ventana vacía: se descarta y se prueba el siguiente
+            # camino (al final, el vidrio dibujado por la app). Nunca vidrio plano en silencio.
+            vigilante.anotar("hdr_fondo_sistema_vacio", nivel=nivel, detalle_en_pantalla=detalle, camino=modo,
+                             vidrio_hdr=liquid.resumen(), estado=antes)
             try:
-                liquid.desactivar(self)
-                self.apply_theme()
+                self._siguiente_camino_hdr(modo, "el vigilante vio la ventana vacía")
             except Exception:  # noqa: BLE001
-                registrar_error("Error al volver al vidrio plano con HDR")
+                registrar_error("Error al cambiar de camino del vidrio con HDR")
             vigilante.anotar("recuperacion_hecha", nivel=nivel, estado=self._estado())
             return
         pantalla = None
@@ -401,7 +503,7 @@ class App(ctk.CTk):
                 self.update_idletasks()
                 liquid.ESTADO["fallo"] = False
                 liquid.activar(self)
-                self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
+                self.configure(fg_color=liquid.color_ventana() if ACTIVE.get("liquid") else BG)
                 self.update_idletasks()
                 flush_resize()
                 liquid.redibujar()
@@ -540,7 +642,7 @@ class App(ctk.CTk):
             liquid.desactivar(self)  # se sale del Glass líquido: fuera el desenfoque de Windows
         # v1.0.34: con el Glass líquido, el fondo negro (vidrio) va ANTES de armar la ventana: así todo lo
         # «transparente» (esquinas redondeadas, áreas que se desplazan) toma ese fondo y no un gris pintado.
-        self.configure(fg_color=LIQUID["window"] if ACTIVE.get("liquid") else BG)
+        self.configure(fg_color=liquid.color_ventana() if ACTIVE.get("liquid") else BG)
         setup_styles(self)
         self.rebuild(self.current or "clean")
         self._aplicar_vidrio()
@@ -552,7 +654,8 @@ class App(ctk.CTk):
         if not ACTIVE.get("liquid"):
             return False
         if liquid.activo(self) or liquid.activar(self):
-            self.configure(fg_color=LIQUID["window"])
+            self.configure(fg_color=liquid.color_ventana())
+            self._programar_verificacion()
             return True
         # Falló: liquid.disponible() ya da False, así que esto carga el Glass plano y rearma la ventana
         apply_appearance()

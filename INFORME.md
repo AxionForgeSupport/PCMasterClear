@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.58: qué hace y cómo se usa
+# PC Master Clear 1.0.59: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,17 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Glass con el HDR encendido: ahora se ve (v1.0.59)
+
+Con el HDR encendido (en esta PC, el monitor principal DISPLAY2) el Glass quedaba vacío o negro aunque Windows dijera que el Mica estaba puesto. **La causa:** el programa (Tk) dibuja con GDI, que deja el canal alfa de cada píxel en 0. Sin HDR, Windows suma esos píxeles al vidrio y el contenido se ve; con HDR los compone de otra forma y quedan transparentes: solo se ve el material (o negro). Además, la captura de pantalla que usa el vigilante pasa por el camino viejo y sí «veía» el contenido, por eso la app creía que todo estaba bien.
+- **El arreglo:** con HDR la ventana usa una **llave de color** (`-transparentcolor` de Tk): el negro puro del fondo queda transparente (ahí se ve el material) y todo lo demás (texto, tarjetas, botones) queda opaco, así que el contenido se ve siempre.
+- **Caminos, en orden:** Mica → acrílico del sistema → acento acrílico → **vidrio dibujado** por la app (los tintes del Glass sobre un azul noche). Cada camino se comprueba ~1 s después de ponerlo (lo que pinta la app frente a lo que hay en pantalla en los huecos): si no se ve, se pasa al siguiente. Nunca queda plano en silencio.
+- **Sin trabas:** lo que se descartó se vuelve a probar al cambiar de monitor y cada 10 minutos. Solo si no se puede poner ni el vidrio dibujado queda el Glass plano mientras haya HDR.
+- **Sin cambios:** sin HDR (DISPLAY1) sigue el acento acrílico de siempre, sin llave. El vigilante y sus recuperaciones siguen (con HDR, si ve la ventana vacía, pasa al siguiente camino). El interruptor manual de Vidrio sigue mandando: el automático nunca enciende lo que el usuario apagó.
+- **Límite conocido:** con la llave de color, un clic justo en un hueco del fondo (negro puro) pasa a la ventana de atrás. Solo con HDR y solo en los huecos.
+- **Diagnóstico en `ventana.log`:** `vidrio_camino` (camino, si se ve, la medida y los códigos de retorno de DwmSetWindowAttribute, DwmExtendFrameIntoClientArea, SetWindowCompositionAttribute y SetWindowPos), `vidrio_cambio_de_camino`, `hdr_reintento`, y `vidrio_hdr` dentro de cada evento `hdr`.
+- **Pruebas:** `tests/test_glass_hdr.py` (orden de los caminos, llave de color, códigos de retorno, descartes y reintentos, medida «se ve / no se ve» con imágenes sintéticas, ventana real con HDR simulado) y `tests/test_hdr.py`.
 
 ## Interruptores animados en Configuración (v1.0.58)
 

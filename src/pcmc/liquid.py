@@ -21,17 +21,39 @@ el fondo oficial de Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE, Mica; si no, acrílic
 a toda la ventana. El gris sólido de la 1.0.33 cuando la ventana pierde el foco es el material «de ventana inactiva»
 de Windows: se evita contestando «activa» a WM_NCACTIVATE (ver _mantener_activa).
 
+v1.0.59: con HDR el Mica «se aplicaba» (la API devolvía 0) pero la ventana se veía VACÍA o negra. La causa: Tk pinta con
+GDI, que deja el canal alfa de cada píxel en 0. Sin HDR, Windows compone esos píxeles sumándolos al vidrio (por eso el
+contenido se ve); con HDR, Windows compone en otro espacio de color y esos píxeles con alfa 0 quedan TRANSPARENTES: se
+ve solo el material (o negro) y nada del contenido. Además, la captura de pantalla clásica (la del vigilante) pasa por
+el camino viejo y sí «ve» el contenido: por eso la app creía que todo estaba bien (detalle 13,38 con la ventana negra).
+Arreglo: con HDR la ventana usa una «llave de color» (-transparentcolor de Tk, ventana en capas): el negro puro del
+fondo queda transparente (ahí se ve el material) y TODO lo demás queda opaco con alfa 255, así que el contenido se ve
+siempre. Se prueban, en orden, los caminos de CAMINOS_HDR: Mica, acrílico del sistema, acento acrílico y, si ninguno
+se ve, el vidrio DIBUJADO por la app (tintes de la paleta líquida sobre un azul noche): nunca plano en silencio.
+Cada camino se comprueba (App._verificar_vidrio_hdr): si no se ve, se descarta y se prueba el siguiente. Los
+descartes se reintentan al cambiar de monitor y cada REINTENTO_S segundos (ver App._vigilar_hdr).
+
 Si Windows no lo permite o la llamada falla, activar() devuelve False y la app usa el Glass plano de la 1.0.32.
 Nunca lanza errores. PCMC_NO_LIQUID=1 lo apaga (lo usan las pruebas).
 """
 import os
 import sys
 
-ESTADO = {"fallo": False, "hwnd": None, "modo": None, "mantener_activa": False}
+ESTADO = {"fallo": False, "hwnd": None, "modo": None, "mantener_activa": False,
+          # v1.0.59: llave de color puesta (con HDR), ventana que la tiene, códigos de retorno de las llamadas a
+          # Windows del último camino y si se comprobó que se ve (True/False/None = no se pudo medir)
+          "llave": False, "win": None, "codigos": {}, "se_ve": None}
 # v1.0.48: con el HDR encendido en el monitor donde está la ventana, el desenfoque deja la ventana VACÍA: mientras
 # eso pase (lo pone App._revisar_hdr, leyendo el estado real con hdr.py) el Glass usa el vidrio plano. No toca el
 # interruptor manual de Configuración (i18n.VIDRIO): el automático solo APAGA, nunca enciende lo que el usuario apagó.
-HDR = {"activo": False, "monitor": None, "sistema_fallo": False}
+HDR = {"activo": False, "monitor": None, "sistema_fallo": False, "descartados": set(), "reintento_t": 0.0}
+# v1.0.59: caminos del Glass con HDR, en orden. Los tres primeros son materiales de Windows (con la llave de color);
+# «dibujado» es el vidrio pintado por la app (sin material de Windows), que siempre se ve.
+CAMINOS_HDR = ("mica", "acrilico_sistema", "acrilico", "dibujado")
+MATERIALES_HDR = CAMINOS_HDR[:-1]
+LLAVE = "#000000"            # color de la llave: el fondo de la ventana con el Glass líquido (LIQUID["window"])
+COLOR_DIBUJADO = "#0e1c3a"   # fondo de la ventana con el vidrio dibujado (azul noche: los tintes se ven encima)
+REINTENTO_S = 600            # s entre reintentos de los caminos descartados mientras haya HDR
 # v1.0.56: con el HDR encendido ya no se deja el vidrio plano: se usa el fondo oficial de Windows 11 (Mica) en vez del
 # acento acrílico (el que deja la ventana vacía con HDR). Solo si ese fondo falla (o Windows es anterior a la 22621, o
 # el vigilante ve la ventana vacía) se vuelve al vidrio plano, y solo mientras haya HDR.
@@ -66,8 +88,8 @@ def disponible():
     from . import i18n
     if not i18n.VIDRIO:  # v1.0.42: apagado en Configuración
         return False
-    if HDR["activo"] and (HDR["sistema_fallo"] or _build() < BUILD_FONDO_SISTEMA):
-        return False  # HDR encendido y el fondo del sistema no se puede usar: vidrio plano (v1.0.48)
+    if HDR["activo"] and HDR["sistema_fallo"]:
+        return False  # HDR encendido y ni siquiera el vidrio dibujado se pudo poner: vidrio plano (v1.0.48)
     return sys.platform == "win32" and not ESTADO["fallo"] and _build() >= 17763
 
 
@@ -152,32 +174,134 @@ def _mantener_activa(hwnd):
         return False
 
 
+def _marco_cambiado(hwnd):
+    """v1.0.59: SetWindowPos con SWP_FRAMECHANGED: Windows recalcula el marco y aplica ya el fondo nuevo."""
+    import ctypes
+    # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    return int(ctypes.windll.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20))
+
+
 def _poner_fondo_sistema(hwnd, tipo):
     """Fondo del sistema (DWMWA_SYSTEMBACKDROP_TYPE) con el marco extendido a toda la ventana, que es lo que deja
-    ver el material donde la ventana pinta negro puro. True si Windows lo aceptó."""
+    ver el material donde la ventana es transparente. True si Windows lo aceptó. v1.0.59: guarda los códigos de
+    retorno en ESTADO['codigos'] (van a ventana.log) y avisa del cambio de marco (SWP_FRAMECHANGED)."""
     import ctypes
-    _accent(hwnd, ACCENT_DISABLED)  # sin el acento acrílico (el que falla con HDR)
-    _dwm_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1)
-    if ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(-1, -1, -1, -1))) != 0:
-        return False
-    return _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, tipo) == 0
+    cod = {"tipo": tipo}
+    ESTADO["codigos"] = cod
+    cod["accent_apagado"] = int(_accent(hwnd, ACCENT_DISABLED))  # sin el acento acrílico
+    cod["modo_oscuro"] = int(_dwm_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1))
+    cod["extender_marco"] = int(ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(
+        hwnd, ctypes.byref(_margins(-1, -1, -1, -1))))
+    cod["fondo_sistema"] = int(_dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, tipo))
+    try:
+        cod["marco_cambiado"] = _marco_cambiado(hwnd)
+    except Exception:  # noqa: BLE001
+        cod["marco_cambiado"] = None
+    return cod["extender_marco"] == 0 and cod["fondo_sistema"] == 0
+
+
+def _poner_llave(win):
+    """v1.0.59: llave de color (ventana en capas): el negro puro del fondo es transparente y lo demás, opaco. Con HDR
+    es lo que hace que el contenido se vea (ver la nota de arriba)."""
+    win.attributes("-transparentcolor", LLAVE)
+    ESTADO["llave"], ESTADO["win"] = True, win
+
+
+def _quitar_llave(win=None, hwnd=None):
+    """Quita la llave de color. Tk deja la ventana «en capas» (WS_EX_LAYERED) aunque se quite la llave: sin HDR eso
+    taparía el acento acrílico (la ventana se compondría opaca), así que se quita también ese estilo. Nunca lanza
+    errores."""
+    if not ESTADO.get("llave"):
+        return
+    win = win if win is not None else ESTADO.get("win")
+    try:
+        if win is not None:
+            win.attributes("-transparentcolor", "")
+            alfa = float(win.attributes("-alpha"))
+            if alfa >= 1.0 and hwnd:
+                import ctypes
+                u = ctypes.windll.user32
+                ex = u.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+                if ex & 0x80000:  # WS_EX_LAYERED
+                    u.SetWindowLongW(hwnd, -20, ex & ~0x80000)
+    except Exception:  # noqa: BLE001
+        pass
+    ESTADO["llave"], ESTADO["win"] = False, None
+
+
+def _poner_camino(win, hwnd, camino):
+    """Pone un camino del Glass con HDR (ver CAMINOS_HDR). True si Windows lo aceptó."""
+    if camino in ("mica", "acrilico_sistema"):
+        if _build() < BUILD_FONDO_SISTEMA:
+            ESTADO["codigos"] = {"build": _build(), "motivo": "Windows anterior a la 22621"}
+            return False
+        _poner_llave(win)
+        return _poner_fondo_sistema(hwnd, DWMSBT_MAINWINDOW if camino == "mica" else DWMSBT_TRANSIENTWINDOW)
+    if camino == "acrilico":
+        _poner_llave(win)
+        r = int(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
+        ESTADO["codigos"] = {"accent_acrilico": r}
+        return bool(r)
+    # «dibujado»: ningún material de Windows; la app pinta el vidrio (tintes sobre COLOR_DIBUJADO)
+    _quitar_llave(win, hwnd)
+    ESTADO["codigos"] = {"accent_apagado": int(_accent(hwnd, ACCENT_DISABLED))}
+    return True
+
+
+def descartar(camino):
+    """v1.0.59: ese camino no se ve (o falló) con el HDR de ahora: no se vuelve a probar hasta el próximo reintento."""
+    if camino in MATERIALES_HDR:
+        HDR["descartados"].add(camino)
+
+
+def reiniciar_hdr():
+    """v1.0.59: vuelve a probar todos los caminos con HDR (al cambiar de monitor y cada REINTENTO_S). Devuelve lo que
+    estaba descartado (para el registro)."""
+    import time
+    antes = {"descartados": sorted(HDR["descartados"]), "sistema_fallo": bool(HDR["sistema_fallo"])}
+    HDR["descartados"].clear()
+    HDR["sistema_fallo"] = False
+    HDR["reintento_t"] = time.monotonic()
+    return antes
+
+
+def toca_reintentar(ahora=None):
+    """True si, con HDR, hay caminos descartados (o fallo) y ya pasó REINTENTO_S desde el último reintento."""
+    import time
+    ahora = time.monotonic() if ahora is None else ahora
+    hay = bool(HDR["descartados"]) or bool(HDR["sistema_fallo"])
+    return bool(HDR["activo"]) and hay and ahora - HDR.get("reintento_t", 0.0) >= REINTENTO_S
+
+
+def color_ventana():
+    """Fondo de la ventana principal con el Glass líquido: negro puro (= vidrio) o el azul del vidrio dibujado."""
+    return COLOR_DIBUJADO if ESTADO.get("modo") == "dibujado" else LLAVE
+
+
+def resumen():
+    """Estado del vidrio para ventana.log (v1.0.59)."""
+    return {"camino": ESTADO.get("modo"), "llave": bool(ESTADO.get("llave")), "se_ve": ESTADO.get("se_ve"),
+            "codigos": dict(ESTADO.get("codigos") or {}), "descartados": sorted(HDR["descartados"]),
+            "sistema_fallo": bool(HDR["sistema_fallo"])}
 
 
 def activar_sistema(win, hwnd=None):
-    """Con el HDR encendido: pone el fondo oficial de Windows 11 (Mica; si no, el acrílico del sistema). True si quedó
-    puesto; False (sin errores) si no: entonces App vuelve al vidrio plano solo mientras haya HDR."""
+    """Con el HDR encendido: pone el primer camino de CAMINOS_HDR que no esté descartado y que Windows acepte (el
+    vidrio dibujado siempre se puede). True si quedó puesto; False (sin errores) si ni eso: vidrio plano."""
     try:
         hwnd = hwnd or _hwnd(win)
-        if _build() < BUILD_FONDO_SISTEMA:
-            HDR["sistema_fallo"] = True
-            return False
-        for tipo in TIPOS_SISTEMA:
-            if _poner_fondo_sistema(hwnd, tipo):
-                ESTADO["hwnd"], ESTADO["modo"] = hwnd, "mica" if tipo == DWMSBT_MAINWINDOW else "acrilico_sistema"
-                ESTADO["mantener_activa"] = True
-                _mantener_activa(hwnd)
+        for camino in CAMINOS_HDR:
+            if camino in HDR["descartados"]:
+                continue
+            if _poner_camino(win, hwnd, camino):
+                ESTADO["hwnd"], ESTADO["modo"], ESTADO["se_ve"] = hwnd, camino, None
+                ESTADO["mantener_activa"] = camino in ("mica", "acrilico_sistema")
+                if ESTADO["mantener_activa"]:
+                    _mantener_activa(hwnd)
                 redibujar(hwnd)
                 return True
+            descartar(camino)  # Windows lo rechazó
+            _quitar_llave(win, hwnd)
         desactivar(win, hwnd)
     except Exception:  # noqa: BLE001
         pass
@@ -195,14 +319,17 @@ def activar(win):
     try:
         import ctypes
         hwnd = _hwnd(win)
+        _quitar_llave(win, hwnd)  # v1.0.59: sin HDR no va la llave de color (por si quedó de un monitor con HDR)
         # v1.0.34: acento acrílico (SetWindowCompositionAttribute) en todas las versiones. El fondo de sistema de
         # Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE, el de la 1.0.33) se vuelve gris sólido cuando la ventana no
         # tiene el foco; este acento mantiene el vidrio también con la ventana inactiva (probado en esta PC).
-        ok = bool(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
-        modo = "acrilico"
+        r = int(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
+        ESTADO["codigos"] = {"accent_acrilico": r}
+        ok, modo = bool(r), "acrilico"
         if not ok:  # versiones que no tienen el acrílico: desenfoque simple
-            ok = bool(_accent(hwnd, ACCENT_ENABLE_BLURBEHIND))
-            modo = "desenfoque"
+            r = int(_accent(hwnd, ACCENT_ENABLE_BLURBEHIND))
+            ESTADO["codigos"]["accent_desenfoque"] = r
+            ok, modo = bool(r), "desenfoque"
         if not ok:
             desactivar(win, hwnd)
             ESTADO["fallo"] = True
@@ -236,9 +363,12 @@ def reaplicar(win):
         return False
     try:
         hwnd = _hwnd(win)
-        if ESTADO.get("modo") in ("mica", "acrilico_sistema"):  # v1.0.56: el fondo del sistema, no el acento
-            tipo = DWMSBT_MAINWINDOW if ESTADO["modo"] == "mica" else DWMSBT_TRANSIENTWINDOW
-            ok = _poner_fondo_sistema(hwnd, tipo)
+        if ESTADO.get("modo") == "dibujado":  # v1.0.59: el vidrio dibujado no depende de Windows
+            ESTADO["hwnd"] = hwnd
+            redibujar(hwnd)
+            return True
+        if ESTADO.get("llave") or ESTADO.get("modo") in ("mica", "acrilico_sistema"):  # v1.0.56/59: camino HDR
+            ok = _poner_camino(win, hwnd, ESTADO["modo"])
             if ok:
                 ESTADO["hwnd"] = hwnd
                 redibujar(hwnd)
@@ -260,13 +390,14 @@ def desactivar(win=None, hwnd=None):
         if not hwnd:
             return
         ESTADO["mantener_activa"] = False  # la barra de título vuelve a su comportamiento normal
+        _quitar_llave(win, hwnd)  # v1.0.59
         _accent(hwnd, ACCENT_DISABLED)
         if _build() >= 22621:  # por si quedó puesto el fondo de sistema (de la 1.0.33 o de la 1.0.56)
             ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_margins(0, 0, 0, 0)))
             _dwm_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE)
     except Exception:  # noqa: BLE001
         pass
-    ESTADO["hwnd"], ESTADO["modo"] = None, None
+    ESTADO["hwnd"], ESTADO["modo"], ESTADO["se_ve"] = None, None, None
 
 
 def activo(win=None):
