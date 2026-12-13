@@ -177,8 +177,9 @@ def _text_button(app, parent, key, icon, label, height=42, size=20, fsize=14, co
     return b
 
 
-def _icon_button(app, parent, key, icon, label, size=20, box=42, tip="right", command=None):
-    b = ctk.CTkButton(parent, text="", width=box, height=box, corner_radius=12, fg_color="transparent",
+def _icon_button(app, parent, key, icon, label, size=20, box=42, tip="right", command=None, radius=12):
+    # Ojo: CTkButton nunca mide menos de 2 × radio + icono + 4 de ancho (radio 12 e icono 20: 48 aunque se pida 40)
+    b = ctk.CTkButton(parent, text="", width=box, height=box, corner_radius=radius, fg_color="transparent",
                       hover_color=CARD2, text_color=TEXT, image=icons.icon(icon, size, "text"),
                       command=command or (lambda k=key: app.show(k)))
     b._pcmc_icon, b._pcmc_size, b._pcmc_label = icon, size, label
@@ -186,8 +187,8 @@ def _icon_button(app, parent, key, icon, label, size=20, box=42, tip="right", co
     return b
 
 
-def _notice_icon(app, parent, icon, color, text, tip="right"):
-    lbl = ctk.CTkLabel(parent, text="", image=icons.icon(icon, 18, color), width=36, height=30)
+def _notice_icon(app, parent, icon, color, text, tip="right", size=18, box=None):
+    lbl = ctk.CTkLabel(parent, text="", image=icons.icon(icon, size, color), width=box or 36, height=box or 30)
     Tip(lbl, _(text).replace("\n", " "), tip)
     app.notices.append((lbl, _(text)))
     return lbl
@@ -376,8 +377,12 @@ class GlassNav(ctk.CTkFrame):
     puntito rojo si esa pantalla tiene algo que avisar). Expandida: logo y nombre, buscador de pantallas,
     secciones y Configuración abajo. «>» la expande y «<» la pliega."""
 
-    W_COLLAPSED = 66
+    # v1.0.61: plegada, todo va en una sola columna centrada: cada elemento ocupa una casilla de SLOT × SLOT con el
+    # icono de ICON px (logo, flecha, buscar, pantallas, avisos, corazón y Configuración), con el mismo espacio
+    # entre casillas. La píldora mide lo que su contenido (no se estira de arriba abajo) y nunca más que la ventana.
+    W_COLLAPSED = 64
     W_EXPANDED = 218  # + 12 de margen = 230, lo mismo que la barra lateral de Oscuro
+    SLOT, ICON, GAP = 40, 20, 2
 
     def __init__(self, app, pages, settings):
         super().__init__(app, fg_color="transparent", corner_radius=0)
@@ -385,7 +390,43 @@ class GlassNav(ctk.CTkFrame):
         self.query = ""
         self.pill = None
         self._rows = []  # (clave o None para títulos, widget) en orden, para el buscador
+        self._fit_soon = Coalescer(self, self._fit)
+        self.bind("<Configure>", self._fit_soon, "+")
         self.build()
+
+    def _need(self):
+        """Alto que necesita el contenido de la píldora (con todas sus pantallas, sin desplazamiento)."""
+        pill = self.pill
+        total = 2 * int(pill.cget("border_width") or 0) + 4
+        for w in pill.pack_slaves():
+            v = w.pack_info().get("pady", 0)
+            partes = [int(float(str(p))) for p in (v if isinstance(v, (tuple, list)) else str(v).split())] or [0]
+            pady = sum(partes) if len(partes) == 2 else 2 * partes[0]
+            alto = self.box.inner.winfo_reqheight() if w is self.box else w.winfo_reqheight()
+            total += alto + pady
+        return total
+
+    def _fit(self, _e=None):
+        """La píldora mide lo que su contenido; si la ventana es más baja, lo que quepa (las pantallas se
+        desplazan). Así plegada no queda una cápsula larga y vacía de arriba abajo."""
+        pill = self.pill
+        if pill is None or not pill.winfo_exists():
+            return
+        try:
+            self.update_idletasks()
+            disponible = self.winfo_height()
+            if disponible <= 1:
+                disponible = max(self.app.winfo_height() - 24, 300)
+            alto = min(self._need(), disponible)
+            alto = pill._reverse_widget_scaling(alto)
+            if abs(float(pill.cget("height")) - alto) >= 1:
+                pill.configure(height=alto)
+                self.update_idletasks()
+            # Las pantallas se centran ya (sin esperar a que el menú se acomode solo): al plegar o expandir no
+            # se ven un instante corridas a la izquierda
+            self.box._sync()
+        except tk.TclError:
+            pass
 
     @property
     def expanded(self):
@@ -424,7 +465,7 @@ class GlassNav(ctk.CTkFrame):
             # adentro asomaban como cuadritos fuera de la curva). La luz va encima, solo en los tramos rectos.
             pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=2,
                                             border_color=LIQUID["rim_soft"], width=width)
-            pill.pack(fill="y", expand=True)
+            pill.pack(side="top", anchor="n")
             self.shell = pill
             # Borde izquierdo brillante (la luz le da desde arriba a la izquierda)
             tk.Frame(pill, bg=LIQUID["rim"], bd=0, highlightthickness=0).place(x=0, y=30, relheight=1.0,
@@ -435,18 +476,22 @@ class GlassNav(ctk.CTkFrame):
         else:
             pill = self.pill = ctk.CTkFrame(self, fg_color=SIDEBAR, corner_radius=26, border_width=1,
                                             border_color=BORDER, width=width)
-            pill.pack(fill="y", expand=True)
+            pill.pack(side="top", anchor="n")
         pill.pack_propagate(False)
 
         # Cabecera: logo (y nombre, si está expandida) y la flecha
+        # v1.0.61: el logo va en la misma columna que los iconos, plegada y expandida (no salta al cambiar)
+        S, I, G = self.SLOT, self.ICON, self.GAP
+        R = (S - I - 4) // 2  # radio de las casillas: con más, CTkButton las ensancha (2 × radio + icono + 4)
+        lado = (self.W_COLLAPSED - S) // 2  # margen a cada lado de la columna
         head = ctk.CTkFrame(pill, fg_color="transparent")
-        head.pack(fill="x", padx=10, pady=(14, 6))
-        arrow = ctk.CTkButton(head, text="<" if exp else ">", width=24, height=24, corner_radius=12,
+        head.pack(fill="x", padx=(lado, 10 if exp else lado), pady=(12, 4))
+        arrow = ctk.CTkButton(head, text="<" if exp else ">", width=28, height=28, corner_radius=10,
                               font=font(12, "bold"), fg_color=c(NAV_ACTIVE), hover_color=CARD2, text_color=TEXT,
                               border_width=1, border_color=BORDER, command=self.toggle)
         Tip(arrow, _("Plegar menú") if exp else _("Expandir menú"))
         self.arrow = arrow
-        logo = _logo(head, 30 if exp else 28)
+        logo = ctk.CTkLabel(head, text="", width=S, height=S, image=icons.icon("sparkles", 26, "accent"))
         app.version_label = logo
         if exp:
             logo.pack(side="left")
@@ -459,7 +504,8 @@ class GlassNav(ctk.CTkFrame):
             arrow.pack(side="right")
         else:
             logo.pack()
-            arrow.pack(pady=(6, 0))
+            arrow.pack(pady=((S - 28) // 2 + G, (S - 28) // 2 + G))  # la flecha ocupa una casilla, como los iconos
+            Tip(logo, "PC Master Clear · " + _("versión {v}", v=APP_VERSION))
 
         # Buscador
         if exp:
@@ -468,14 +514,17 @@ class GlassNav(ctk.CTkFrame):
             self.search.pack(fill="x", padx=12, pady=(6, 6))
             self.search.bind("<KeyRelease>", self._filter)
         else:
-            b = _icon_button(app, pill, "search", "search_file", "Buscar pantallas", size=18, box=40,
+            b = _icon_button(app, pill, "search", "search_file", "Buscar pantallas", size=I, box=S, radius=R,
                              command=self.open_search)
-            b.pack(pady=(4, 2))
-        ctk.CTkFrame(pill, height=1, fg_color=SEPARATOR).pack(fill="x", padx=16, pady=(4, 2))
+            b.pack(pady=G)
+        if exp:
+            ctk.CTkFrame(pill, height=1, fg_color=SEPARATOR).pack(fill="x", padx=16, pady=(4, 2))
+        else:
+            ctk.CTkFrame(pill, height=1, width=S - 12, fg_color=SEPARATOR).pack(pady=4)
 
         # Abajo (siempre visible): avisos, Donar y Configuración como «tarjeta del usuario»
         foot = ctk.CTkFrame(pill, fg_color="transparent")
-        foot.pack(side="bottom", fill="x", padx=8, pady=(2, 12))
+        foot.pack(side="bottom", fill="x", padx=8 if exp else lado, pady=(2, 12))
         key, icon, label, _cls = self.settings
         if exp:
             card = _text_button(app, foot, key, icon, label, height=44, size=20, fsize=13)
@@ -493,23 +542,22 @@ class GlassNav(ctk.CTkFrame):
                 warn.pack(side="bottom", pady=2)
                 app.notices.append((warn, _(ADMIN_TEXT)))
         else:
-            card = _icon_button(app, foot, key, icon, label, box=42)
-            # v1.0.35: radio 16 (con 21 el botón quedaba más ancho que la píldora plegada y la tuerca salía recortada)
-            card.configure(corner_radius=16)
-            card.pack(side="bottom", pady=(4, 0))
-            app.donate_btn = _icon_button(app, foot, "donate", "heart", DONATE_TEXT, size=18, box=40,
+            # v1.0.61: Configuración, el corazón y los avisos en casillas iguales a las de las pantallas
+            card = _icon_button(app, foot, key, icon, label, size=I, box=S, radius=R)
+            card.pack(side="bottom", pady=G)
+            app.donate_btn = _icon_button(app, foot, "donate", "heart", DONATE_TEXT, size=I, box=S, radius=R,
                                           command=lambda: _donate(app))
-            app.donate_btn.pack(side="bottom", pady=2)
-            ctk.CTkFrame(foot, height=1, width=30, fg_color=SEPARATOR).pack(side="bottom", pady=4)
-            _notice_icon(app, foot, "shield", "muted", LOCAL_TEXT).pack(side="bottom")
+            app.donate_btn.pack(side="bottom", pady=G)
+            ctk.CTkFrame(foot, height=1, width=S - 12, fg_color=SEPARATOR).pack(side="bottom", pady=4)
+            _notice_icon(app, foot, "shield", "muted", LOCAL_TEXT, size=I, box=S).pack(side="bottom", pady=G)
             if not app.admin:
-                _notice_icon(app, foot, "warning", "warn", ADMIN_TEXT).pack(side="bottom")
+                _notice_icon(app, foot, "warning", "warn", ADMIN_TEXT, size=I, box=S).pack(side="bottom", pady=G)
         app.nav[key] = card
         self._dot(card, bool(app.update_info))
 
         # Pantallas (con desplazamiento si no caben)
         box = self.box = ScrollNav(pill, bg=SIDEBAR)
-        box.pack(side="top", fill="both", expand=True, padx=(6, 4), pady=2)
+        box.pack(side="top", fill="both", expand=True, padx=(6, 4) if exp else lado - 2, pady=2)
         app.navbox = box
         names = {k: (i, l) for k, i, l, _c in self.pages}
         if exp:
@@ -528,8 +576,8 @@ class GlassNav(ctk.CTkFrame):
             self._repack()
         else:
             for k, i, l, _c in self.pages:
-                b = _icon_button(app, box.inner, k, i, l, box=42)
-                b.pack(pady=2)
+                b = _icon_button(app, box.inner, k, i, l, size=I, box=S, radius=R)
+                b.pack(pady=G)
                 app.nav[k] = b
                 box.add_wheel(b)
 
@@ -539,17 +587,20 @@ class GlassNav(ctk.CTkFrame):
                            icon="refresh")
                 b.pack(after=app.nav["manual"], fill="x", padx=6, pady=(6, 3))
             else:
-                b = button(box.inner, "", app.start_update, "green", width=42, height=42, icon="refresh")
+                b = button(box.inner, "", app.start_update, "green", width=self.SLOT, height=self.SLOT,
+                           icon="refresh")
                 b._pcmc_compact = True
                 Tip(b, app.update_text())
-                b.pack(after=app.nav["manual"], pady=(6, 3))
+                b.pack(after=app.nav["manual"], pady=self.GAP)
             box.add_wheel(b)
             self._dot(app.nav[self.settings[0]], True)
+            self.after_idle(self._fit)
             return b
         app._place_update = place_update
         app._nav_dots = lambda on: self._dot(app.nav.get(self.settings[0]), on)
         if app.update_info:
             app._show_update_button()
+        self._fit()
 
     def _dot(self, widget, on):
         """Puntito rojo de aviso sobre un botón (Configuración, cuando hay una versión nueva)."""
@@ -1444,8 +1495,8 @@ class DarkRail(ctk.CTkFrame):
             [0, 0, 9 * s - 1, 9 * s - 1], fill=self.P["active"])))
 
     def _arrow_disc(self):
-        return self._photo(("arrow",), lambda: _rail_img((24, 24), lambda d, s, _i: d.ellipse(
-            [s, s, 23 * s, 23 * s], fill=self.P["hover"], outline=self.P["edge"], width=s)))
+        return self._photo(("arrow",), lambda: _rail_img((28, 28), lambda d, s, _i: d.ellipse(
+            [s, s, 27 * s, 27 * s], fill=self.P["hover"], outline=self.P["edge"], width=s)))
 
     def _shape_img(self, w, h):
         """Forma del riel (píldora negra con borde fino), suavizada."""
@@ -1534,9 +1585,10 @@ class DarkRail(ctk.CTkFrame):
             # Donar y Configuración
             self._pill_y, self._pill_h = 0, h
             abajo = fuera + pie
-            disponible = h - 84 - 18 - 16  # logo y flecha arriba, margen abajo y separación entre los dos grupos
+            ay = 70  # v1.0.61: la flecha va debajo del logo, en la misma columna que los iconos
+            disponible = h - (ay + 18) - 18 - 16  # logo y flecha arriba, margen abajo y separación entre grupos
             paso = max(30, min(46, disponible // max(len(arriba) + len(abajo), 1)))
-            y = 84 + paso // 2
+            y = ay + 18 + paso // 2
             for it in arriba:
                 it.y, it.paso = y, paso
                 y += paso
@@ -1544,7 +1596,6 @@ class DarkRail(ctk.CTkFrame):
             for it in reversed(abajo):
                 it.y, it.paso = y, paso
                 y -= paso
-            ay = 62
         else:
             # Óvalo flotante (tema Claro, como el video): dentro van las pantallas y, abajo, Donar y Configuración;
             # el logo va arriba, fuera del óvalo, y los avisos abajo, también fuera
@@ -1552,9 +1603,10 @@ class DarkRail(ctk.CTkFrame):
             self._pill_y = 64
             fondo = h - len(fuera) * paso_f - 22
             self._pill_h = max(fondo - self._pill_y, 220)
-            disponible = self._pill_h - 40
+            ay = self._pill_y + 26  # v1.0.61: la flecha, arriba dentro del óvalo y en la columna de los iconos
+            disponible = self._pill_h - 62
             paso = max(30, min(46, disponible // max(len(arriba) + len(pie), 1)))
-            y = self._pill_y + 28 + paso // 2
+            y = ay + 18 + paso // 2
             for it in arriba:
                 it.y, it.paso = y, paso
                 y += paso
@@ -1566,7 +1618,6 @@ class DarkRail(ctk.CTkFrame):
             for it in reversed(fuera):
                 it.y, it.paso = y, paso_f
                 y -= paso_f
-            ay = self._pill_y + 12
         from PIL import ImageTk
         self._shape = ImageTk.PhotoImage(self._shape_img(w, self._pill_h), master=cv)
         cv.create_image(x0, self._pill_y, image=self._shape, anchor="nw", tags=("rail",))
@@ -1580,8 +1631,8 @@ class DarkRail(ctk.CTkFrame):
             cv.tag_bind("logo", "<Enter>", lambda _e: self._logo_tip.show())
             cv.tag_bind("logo", "<Leave>", lambda _e: self._logo_tip.hide())
         self.app.version_label = self
-        # Flecha para expandir / plegar (v1.0.40): un circulito en el borde derecho
-        ax = x0 + w - 2
+        # Flecha para expandir / plegar (v1.0.40). v1.0.61: en la columna de los iconos (antes asomaba por el borde)
+        ax = cx
         cv.create_image(ax, ay, image=self._arrow_disc(), tags=("arrow",))
         cv.create_text(ax, ay - 1, text="‹" if exp else "›", fill=self.P["icon_on"] if self.CON_BRILLO
                        else self.P["icon"], font=("Segoe UI", 12, "bold"), tags=("arrow",))

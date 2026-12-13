@@ -213,6 +213,62 @@ class TestNavegaciones(unittest.TestCase):
         self.assertFalse(g.expanded)
         self.assertEqual(set(app.nav), PANTALLAS)
 
+    def test_glass_plegada_en_una_columna_pareja(self):
+        """v1.0.61: plegada, el logo, la flecha, buscar, las pantallas, los avisos, el corazón y Configuración van
+        en una sola columna centrada, en casillas del mismo tamaño y con el mismo espacio; la píldora mide lo que su
+        contenido (no se estira de arriba abajo) y nunca más que la ventana; al expandir, el logo no se mueve."""
+        app = self.app = nueva_app(admin=False, theme="glass", geometry="1100x1000+0+0")
+        g = app.glass
+        app._glass_expanded = False
+        g.build()
+        app.update()
+        g._fit()
+        app.update()
+        pill = g.pill
+        centro = pill.winfo_rootx() + pill.winfo_width() / 2
+
+        def cx(w):
+            return w.winfo_rootx() + w.winfo_width() / 2
+        columna = [app.version_label, g.arrow, app.donate_btn] + [app.nav[k] for k in PANTALLAS]
+        columna += [w for w, _t in app.notices]
+        for w in columna:
+            self.assertLessEqual(abs(cx(w) - centro), 1.5, f"{w} fuera de la columna")
+        casillas = [app.nav[k] for k in PANTALLAS] + [app.donate_btn] + [w for w, _t in app.notices]
+        self.assertEqual({(w.winfo_width(), w.winfo_height()) for w in casillas}, {(g.SLOT, g.SLOT)})
+        ys = sorted(app.nav[k].winfo_rooty() for k, _i, _l, _c in g.pages)
+        self.assertEqual(len({b - a for a, b in zip(ys, ys[1:])}), 1, "mismo espacio entre las pantallas")
+        self.assertEqual(pill.winfo_width(), g.W_COLLAPSED)
+        self.assertLess(pill.winfo_height(), g.winfo_height() - 40, "la píldora no se estira de arriba abajo")
+        logo_x = cx(app.version_label)
+        g.toggle()
+        app.update()
+        self.assertLessEqual(abs(cx(app.version_label) - logo_x), 1.5, "el logo no salta al expandir")
+        g.toggle()
+        app.update()
+        cerrar(app)
+        # En una ventana baja la píldora no pasa del alto disponible (las pantallas se desplazan)
+        app = self.app = nueva_app(admin=False, theme="glass", geometry="1100x560+0+0")
+        app.update()
+        app.glass._fit()
+        app.update()
+        self.assertLessEqual(app.glass.pill.winfo_height(), app.glass.winfo_height())
+
+    def test_flecha_del_riel_en_la_columna_de_los_iconos(self):
+        """v1.0.61: en Oscuro y Claro la flecha de expandir va en la misma columna que el logo y los iconos."""
+        for tema in ("dark", "light"):
+            app = self._abrir(tema)
+            r = app.rail
+            app.update()
+            for exp in (False, True):
+                app._rail_expanded = exp
+                r._layout(force=True)
+                ax = r.canvas.coords(r.canvas.find_withtag("arrow")[0])[0]
+                lx = r.canvas.coords(r.canvas.find_withtag("logo")[0])[0]
+                ix = {r.canvas.coords(it.img)[0] for it in r.items}
+                self.assertEqual({ax, lx} | ix, {ax}, f"{tema} {'expandido' if exp else 'plegado'}")
+            app._rail_expanded = False
+            cerrar(app)
+
     def test_barra_de_cuero_de_atardecer(self):
         """v1.0.36: como el video «Menu atardecer»: moneda con el logo, secciones en versalitas, ítem activo como
         pastilla crema, burbuja roja en Configuración si hay versión nueva, tarjeta del disco y «Plegar menú»."""

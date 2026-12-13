@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.60: qué hace y cómo se usa
+# PC Master Clear 1.0.61: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,13 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Menú plegado parejo (v1.0.61)
+
+Con el menú plegado (solo iconos), la píldora de **Glass** quedaba estirada de arriba abajo y los iconos se veían apretados y de tamaños distintos.
+- **Glass:** la píldora plegada mide 64 px de ancho y lo que mide su contenido (ya no se estira hasta abajo en ventanas altas; en ventanas bajas no pasa del alto disponible y las pantallas se desplazan). El logo, la flecha, Buscar, las pantallas, los avisos, el corazón y Configuración van en **una sola columna centrada**, en casillas iguales de 40 × 40 con iconos de 20 px y el mismo espacio entre ellas. El logo queda en la misma columna plegado y expandido, así que no salta al cambiar.
+- **Oscuro y Claro:** la flecha de expandir ya no asoma por el borde: va debajo del logo (en Claro, arriba dentro del óvalo), en la misma columna que los iconos.
+- El arreglo del Glass con HDR (v1.0.59–1.0.60) no cambia.
 
 ## Glass con HDR: si no se puede comprobar, cuenta como «no se ve» (v1.0.60)
 
