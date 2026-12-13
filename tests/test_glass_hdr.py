@@ -61,6 +61,27 @@ def tearDownModule():
     shutil.rmtree(_ENTORNO["tmp"], ignore_errors=True)
 
 
+ORDEN_ANTERIOR = ("mica", "acrilico_sistema", "acrilico", "dibujado")  # v1.0.59-1.0.62, para la lógica de descartes
+
+
+def _orden_anterior(testcase):
+    """v1.0.63: estas pruebas describen cómo se descarta un camino; se hacen con el orden de antes (Mica primero).
+    El orden real (acento acrílico primero) lo prueba TestOrdenDeCaminos."""
+    for p in (mock.patch.object(liquid, "CAMINOS_HDR", ORDEN_ANTERIOR),
+              mock.patch.object(liquid, "MATERIALES_HDR", ORDEN_ANTERIOR[:-1])):
+        p.start()
+        testcase.addCleanup(p.stop)
+
+
+def _sin_acrilico(testcase):
+    """v1.0.64: con HDR el acento acrílico no se verifica (se pone directo). Para probar el descarte en cadena se usa
+    la cadena sin él: Mica, acrílico del sistema y vidrio dibujado."""
+    orden = ("mica", "acrilico_sistema", "dibujado")
+    for p in (mock.patch.object(liquid, "CAMINOS_HDR", orden), mock.patch.object(liquid, "MATERIALES_HDR", orden[:-1])):
+        p.start()
+        testcase.addCleanup(p.stop)
+
+
 def _limpiar():
     liquid.ESTADO.update(fallo=False, hwnd=None, modo=None, mantener_activa=False, llave=False, win=None,
                          codigos={}, se_ve=None)
@@ -81,6 +102,7 @@ class TestSeleccionDelCamino(unittest.TestCase):
     """Sin pantalla: qué camino elige liquid, con las llamadas a Windows simuladas."""
 
     def setUp(self):
+        _orden_anterior(self)
         _limpiar()
         self.win = object()
         self.llamadas = []
@@ -128,7 +150,7 @@ class TestSeleccionDelCamino(unittest.TestCase):
             self.assertTrue(liquid.activar(self.win))
         self.assertIn(("accent", liquid.ACCENT_ENABLE_ACRYLICBLURBEHIND), self.llamadas)
         self.assertFalse(self._fondos(), "con HDR apagado no se toca el fondo del sistema")
-        self.assertNotIn(("llave", True), self.llamadas, "sin HDR no va la llave de color (DISPLAY1 queda igual)")
+        self.assertIn(("llave", True), self.llamadas, "v1.0.64: también sin HDR el acento acrílico va con la llave")
         self.assertEqual(liquid.ESTADO["modo"], "acrilico")
         self.assertEqual(liquid.ESTADO["codigos"], {"accent_acrilico": 1})
         self.assertFalse(liquid.ESTADO["mantener_activa"])
@@ -296,21 +318,29 @@ class TestMedidaDelMaterial(unittest.TestCase):
             d.line((80, y, 500, y), fill=(255, 255, 255))
         return img
 
-    def _pantalla(self, hueco, contenido=True):
+    def _pantalla(self, hueco, contenido=True, varia=False):
         img = self._app() if contenido else Image.new("RGB", (600, 400), (0, 0, 0))
         px = img.load()
         base = self._app().load()
         for x in range(600):
             for y in range(400):
                 if base[x, y] == (0, 0, 0):
-                    px[x, y] = hueco
+                    # varia=True: el fondo de detrás cambia de un punto a otro (como un desenfoque real)
+                    px[x, y] = (hueco[0] + (x * 7) % 60, hueco[1] + (x * 3) % 30, hueco[2]) if varia else hueco
         return img
 
     def test_material_visible(self):
-        m = vigilante.medir_material(self._app(), self._pantalla((40, 48, 70)))
+        m = vigilante.medir_material(self._app(), self._pantalla((40, 48, 70), varia=True))
         self.assertGreater(m["huecos"], 0.3)
         self.assertGreaterEqual(m["detalle"], vigilante.UMBRAL_VACIA)
+        self.assertGreater(m["desv_huecos"], vigilante.DESV_MINIMA_HUECOS)
         self.assertTrue(vigilante.material_se_ve(m))
+
+    def test_relleno_plano_no_cuenta_como_vidrio(self):
+        # v1.0.63: Mica con la llave da un color fijo en todos los huecos (desviación 0): no es desenfoque
+        m = vigilante.medir_material(self._app(), self._pantalla((32, 32, 32)))
+        self.assertEqual(m["desv_huecos"], 0.0)
+        self.assertFalse(vigilante.material_se_ve(m))
 
     def test_huecos_negros_el_material_no_se_ve(self):
         m = vigilante.medir_material(self._app(), self._pantalla((0, 0, 0)))
@@ -383,6 +413,7 @@ class TestInconclusos(unittest.TestCase):
     """Sin pantalla (v1.0.60): con HDR, un «no se puede juzgar» repetido cuenta como «no se ve»."""
 
     def setUp(self):
+        _orden_anterior(self)
         _limpiar()
         liquid.HDR["activo"] = True
         liquid.ESTADO.update(modo="mica", hwnd=777, llave=True)
@@ -444,6 +475,7 @@ class TestInconclusos(unittest.TestCase):
         self.assertEqual(_eventos("vidrio_cambio_de_camino")[-1]["motivo"], "no se ve")
 
     def test_si_nunca_se_puede_juzgar_termina_en_el_vidrio_dibujado_sin_bucles(self):
+        _sin_acrilico(self)
         app = _FalsaApp([None] * 50)  # sin medida nunca (PrintWindow falla)
         self._medir(app, 3 * liquid.INCONCLUSOS_MAX)
         self.assertEqual(liquid.ESTADO["modo"], "dibujado")
@@ -454,9 +486,8 @@ class TestInconclusos(unittest.TestCase):
         self.assertEqual(liquid.ESTADO["modo"], "dibujado")
         self.assertTrue(liquid.ESTADO["se_ve"])
         self.assertEqual(len(_eventos("vidrio_cambio_de_camino")), antes)
-        caminos = [(e["antes"], e["despues"]) for e in _eventos("vidrio_cambio_de_camino")][-3:]
-        self.assertEqual(caminos, [("mica", "acrilico_sistema"), ("acrilico_sistema", "acrilico"),
-                                   ("acrilico", "dibujado")])
+        caminos = [(e["antes"], e["despues"]) for e in _eventos("vidrio_cambio_de_camino")][-2:]
+        self.assertEqual(caminos, [("mica", "acrilico_sistema"), ("acrilico_sistema", "dibujado")])
 
     def test_con_otra_ventana_encima_no_se_mide_ni_se_cuenta(self):
         app = _FalsaApp([{"tapada": True}] * 4)
@@ -573,6 +604,7 @@ class TestGanchoDeActivacion(unittest.TestCase):
 
 class TestVentanaConHdr(unittest.TestCase):
     def setUp(self):
+        _orden_anterior(self)
         saltar_sin_pantalla()
         _limpiar()
         self.app = None
@@ -613,6 +645,7 @@ class TestVentanaConHdr(unittest.TestCase):
         self.assertTrue(ev["vidrio_hdr"]["llave"])
 
     def test_si_el_material_no_se_ve_se_prueba_el_siguiente_hasta_el_vidrio_dibujado(self):
+        _sin_acrilico(self)
         self.hdr = HDR_ON
         self._abrir()
         self.medida = NO_SE_VE
@@ -620,18 +653,18 @@ class TestVentanaConHdr(unittest.TestCase):
         for _ in range(3):
             self.app._verificar_vidrio_hdr()
             vistos.append(liquid.ESTADO["modo"])
-        self.assertEqual(vistos, ["acrilico_sistema", "acrilico", "dibujado"])
+        self.assertEqual(vistos, ["acrilico_sistema", "dibujado", "dibujado"])
         self.assertTrue(ui_common.ACTIVE["liquid"], "nunca plano en silencio")
         self.assertEqual(self._llave(), "", "el vidrio dibujado no usa la llave")
         self.assertEqual(str(self.app.cget("fg_color")).lower(), liquid.COLOR_DIBUJADO)
         self.assertTrue(self.app._esta_armada())
         self.app._verificar_vidrio_hdr()  # el dibujado siempre se ve
         self.assertTrue(liquid.ESTADO["se_ve"])
-        cambios = [(e["antes"], e["despues"]) for e in _eventos("vidrio_cambio_de_camino")][-3:]
-        self.assertEqual(cambios, [("mica", "acrilico_sistema"), ("acrilico_sistema", "acrilico"),
-                                   ("acrilico", "dibujado")])
+        cambios = [(e["antes"], e["despues"]) for e in _eventos("vidrio_cambio_de_camino")][-2:]
+        self.assertEqual(cambios, [("mica", "acrilico_sistema"), ("acrilico_sistema", "dibujado")])
 
     def test_reintento_vuelve_a_probar_mica_y_deja_de_estar_trabado(self):
+        _sin_acrilico(self)
         self.hdr = HDR_ON
         self._abrir()
         self.medida = NO_SE_VE
@@ -653,7 +686,7 @@ class TestVentanaConHdr(unittest.TestCase):
         self.hdr = HDR_OFF
         self._abrir()
         self.assertEqual(liquid.ESTADO["modo"], "acrilico")
-        self.assertEqual(self._llave(), "", "DISPLAY1 sin HDR: el acrílico de siempre, sin llave")
+        self.assertEqual(self._llave(), liquid.LLAVE, "v1.0.64: DISPLAY1 sin HDR también con la llave (acento acrílico)")
         self.hdr = HDR_ON
         self.app._revisar_hdr("prueba: se enciende el HDR")
         self.assertEqual(liquid.ESTADO["modo"], "mica")
@@ -662,7 +695,7 @@ class TestVentanaConHdr(unittest.TestCase):
         self.hdr = HDR_OFF  # la ventana pasa a un monitor sin HDR: vuelve el acrílico normal, sin llave
         self.app._revisar_hdr("prueba: monitor sin HDR")
         self.assertEqual(liquid.ESTADO["modo"], "acrilico")
-        self.assertEqual(self._llave(), "")
+        self.assertEqual(self._llave(), liquid.LLAVE)
         self.assertFalse(liquid.ESTADO["mantener_activa"])
         self.hdr = HDR_ON  # y de vuelta al de HDR: lo descartado se vuelve a probar
         self.app._revisar_hdr("prueba: vuelve al monitor con HDR")
@@ -724,3 +757,12 @@ class TestVentanaConHdr(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOrdenDeCaminos(unittest.TestCase):
+    """v1.0.64: con HDR solo el acento acrílico con llave y, si se cae, el vidrio dibujado (Mica queda fuera: relleno plano)."""
+
+    def test_con_hdr_solo_el_vidrio_dibujado(self):
+        # v1.0.66: el acrílico con llave deja la ventana vacía con HDR (en la pantalla HDR), así que ya no está en la cadena
+        self.assertEqual(liquid.CAMINOS_HDR, ("dibujado",))
+        self.assertEqual(liquid.MATERIALES_HDR, ())

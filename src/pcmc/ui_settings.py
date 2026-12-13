@@ -70,26 +70,30 @@ def _segmented(parent, values, current, command):
     return seg
 
 
-class _Rejilla(ctk.CTkFrame):
-    """v1.0.51: selector de una opción entre varias, en rejilla (por filas de `columnas`) con botones del mismo tamaño.
-    Se usa igual que el CTkSegmentedButton de antes: set(valor), get() y command(valor) al tocar un botón; el
-    seleccionado lleva el mismo color de selección."""
+def _texto_sobre(color):
+    """Color de texto legible sobre `color` (#rrggbb): blanco, o casi negro si el fondo es muy claro."""
+    def luz(h):
+        canales = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        canales = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in canales]
+        return 0.2126 * canales[0] + 0.7152 * canales[1] + 0.0722 * canales[2]
+    return "#ffffff" if 1.05 / (luz(color) + 0.05) >= 3.5 else "#111318"
 
-    def __init__(self, parent, values, current, command, columnas=3, compacta=False):
-        """compacta (v1.0.54): cada botón del tamaño de su texto y pegado a la izquierda, en vez de repartir el ancho."""
-        super().__init__(parent, fg_color="transparent")
+
+class _Barra(ctk.CTkFrame):
+    """v1.0.59: selector de opciones en UNA barra: los botones uno al lado del otro, dentro de una cápsula. La
+    opción elegida se marca con el color de acento del tema. Se usa como antes: set(valor), get() y command(valor)."""
+
+    def __init__(self, parent, values, current, command):
+        super().__init__(parent, fg_color=CARD2, corner_radius=10)
         self._command = command
         self._valor = current
         self._botones = {}
-        if not compacta:
-            for c in range(columnas):
-                self.grid_columnconfigure(c, weight=1, uniform="rejilla")
         for i, v in enumerate(values):
-            fuente = font(14, "bold")
-            ancho = (fuente.measure(v) + 36) if compacta else 140
-            b = ctk.CTkButton(self, text=v, height=38, width=ancho, font=fuente, corner_radius=8, text_color=TEXT,
-                              fg_color=CARD2, hover_color=BORDER, command=lambda v=v: self._tocar(v))
-            b.grid(row=i // columnas, column=i % columnas, sticky="w" if compacta else "ew", padx=3, pady=3)
+            self.grid_columnconfigure(i, weight=1, uniform="barra")
+            b = ctk.CTkButton(self, text=v, height=38, width=150, font=font(14, "bold"), corner_radius=8,
+                              text_color=TEXT, fg_color=CARD2, hover_color=BORDER,
+                              command=lambda v=v: self._tocar(v))
+            b.grid(row=0, column=i, sticky="ew", padx=4, pady=4)
             self._botones[v] = b
         self.set(current)
 
@@ -101,9 +105,82 @@ class _Rejilla(ctk.CTkFrame):
     def set(self, valor):
         self._valor = valor
         for v, b in self._botones.items():
-            sel = v == valor
-            b.configure(fg_color=TAB_SELECTED if sel else CARD2,
-                        hover_color=TAB_SELECTED_HOVER if sel else BORDER)
+            if v == valor:
+                b.configure(fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                            text_color=[_texto_sobre(ACCENT[0]), _texto_sobre(ACCENT[1])])
+            else:
+                b.configure(fg_color=CARD2, hover_color=BORDER, text_color=TEXT)
+
+    def get(self):
+        return self._valor
+
+
+# Muestra de cada tema (fondo, tarjeta y acento): los mismos colores de ui_common.PALETTES (y los de modo oscuro y
+# claro). Solo sirven para dibujar la tarjetita; el tema real lo pone ui_common.apply_palette.
+MUESTRAS = {
+    "dark": ("#121318", "#1e2029", "#7c5cff"),
+    "light": ("#f3f4f8", "#ffffff", "#6246ea"),
+    "glass": ("#e4ecf6", "#fbfdff", "#2f7cf6"),
+    "medianoche": ("#0b1224", "#14213d", "#4c8dff"),
+    "atardecer": ("#1f1612", "#2f221b", "#e8803f"),
+}
+
+
+class _Temas(ctk.CTkFrame):
+    """v1.0.59: los temas como tarjetitas en cuadrícula: arriba una muestra del color del tema y abajo su nombre.
+    La tarjeta elegida lleva borde del color de acento. Se acomoda al ancho: cuantas quepan por fila. Se usa como
+    antes: set(valor), get() y command(valor) al tocar una tarjeta (valor = nombre del tema)."""
+    ANCHO = 150
+    ESPACIO = 8
+
+    def __init__(self, parent, nombres, actual, command):
+        """nombres: {clave del tema: nombre mostrado}, en el orden en que se ven."""
+        super().__init__(parent, fg_color="transparent")
+        self._command = command
+        self._valor = actual
+        self._botones = {}
+        self._tarjetas = []
+        self._cols = 0
+        for clave, nombre in nombres.items():
+            fondo, tarjeta, acento = MUESTRAS[clave]
+            t = ctk.CTkFrame(self, width=self.ANCHO, corner_radius=12, fg_color=CARD2, border_width=1,
+                             border_color=BORDER)
+            muestra = ctk.CTkFrame(t, width=self.ANCHO - 16, height=52, corner_radius=8, fg_color=fondo)
+            muestra.pack(fill="x", padx=8, pady=(8, 0))
+            muestra.pack_propagate(False)
+            bloque = ctk.CTkFrame(muestra, fg_color=tarjeta, corner_radius=5)
+            bloque.place(relx=0.12, rely=0.2, relwidth=0.5, relheight=0.6)
+            punto = ctk.CTkFrame(muestra, fg_color=acento, corner_radius=5)
+            punto.place(relx=0.68, rely=0.2, relwidth=0.2, relheight=0.6)
+            etiqueta = ctk.CTkLabel(t, text=nombre, font=font(13, "bold"), text_color=TEXT)
+            etiqueta.pack(pady=(6, 9))
+            for w in (t, muestra, bloque, punto, etiqueta):
+                w.bind("<Button-1>", lambda _e, v=nombre: self._tocar(v), add="+")
+            self._botones[nombre] = t
+            self._tarjetas.append(t)
+        self.bind("<Configure>", self._reacomodar, add="+")
+        self._reacomodar()
+        self.set(actual)
+
+    def _reacomodar(self, _e=None):
+        """Cuántas tarjetas caben por fila según el ancho disponible."""
+        cols = max(1, (self.winfo_width() + self.ESPACIO) // (self.ANCHO + self.ESPACIO))
+        if cols == self._cols:
+            return
+        self._cols = cols
+        for i, t in enumerate(self._tarjetas):
+            t.grid(row=i // cols, column=i % cols, padx=4, pady=4, sticky="w")
+
+    def _tocar(self, valor):
+        self.set(valor)
+        if self._command:
+            self._command(valor)
+
+    def set(self, valor):
+        self._valor = valor
+        for nombre, t in self._botones.items():
+            sel = nombre == valor
+            t.configure(border_color=ACCENT if sel else BORDER, border_width=2 if sel else 1)
 
     def get(self):
         return self._valor
@@ -139,17 +216,14 @@ class SettingsPage(ctk.CTkFrame):
         self.paneles = {k: ctk.CTkFrame(self.body, fg_color="transparent") for k, _n in PESTANAS}
         self._mostrar_pestana(actual)
 
-        # --- Idioma y Tema (pestaña Apariencia: se arman ya, es lo que se ve primero). v1.0.52: una tarjeta encima de
-        # la otra, a lo ancho, cada una del alto de su contenido (la 1.0.51 las puso lado a lado y estiraba la de
-        # Idioma hasta la altura de la de Tema, dejando un hueco vacío).
+        # --- Idioma y Tema (pestaña Apariencia: se arman ya, es lo que se ve primero). Una tarjeta encima de la otra,
+        # a lo ancho, cada una del alto de su contenido.
+        # v1.0.59: Español e English en UNA barra, uno al lado del otro; la elegida con el color de acento.
         self.lang_names = {"es": "Español", "en": "English"}
         card = self._card(_("Idioma"), _("Idioma de todos los textos del programa."), "globe", "apariencia")
         self.card_idioma = card
-        # v1.0.53: Español arriba y English debajo (la rejilla de una columna). v1.0.54: botones pequeños, del tamaño
-        # de su texto y pegados a la izquierda, no a lo ancho de la tarjeta.
-        self.lang_seg = _Rejilla(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang,
-                                 columnas=1, compacta=True)
-        self.lang_seg.pack(anchor="w", padx=17, pady=(4, 15))
+        self.lang_seg = _Barra(card, list(self.lang_names.values()), self.lang_names[i18n.LANG], self.on_lang)
+        self.lang_seg.pack(anchor="w", padx=20, pady=(4, 16))
 
         # --- Tema
         # v1.0.32: cinco temas, cada uno con sus colores y su propio menú
@@ -158,22 +232,31 @@ class SettingsPage(ctk.CTkFrame):
         card = self._card(_("Tema"), _("Colores y menú de la ventana: cada tema navega distinto."), "palette",
                           "apariencia")
         self.card_tema = card
-        # v1.0.51: los 5 temas en rejilla. v1.0.55: como los botones de Idioma, cada tema en su propia tarjetita, chica
-        # (del tamaño de su texto), pegada a la izquierda y una encima de la otra.
-        self.theme_seg = _Rejilla(card, list(self.theme_names.values()),
-                                  self.theme_names.get(i18n.THEME, self.theme_names["dark"]), self.on_theme,
-                                  columnas=1, compacta=True)
-        self.theme_seg.pack(anchor="w", padx=17, pady=(4, 14))
-        # v1.0.51: el interruptor del desenfoque va aparte, bajo una rayita divisoria, como su propia opción
+        # v1.0.59: los 5 temas como tarjetitas en cuadrícula (muestra de color arriba, nombre abajo)
+        self.theme_seg = _Temas(card, self.theme_names, self.theme_names.get(i18n.THEME, self.theme_names["dark"]),
+                                self.on_theme)
+        self.theme_seg.pack(fill="x", padx=20, pady=(4, 14))
+        # El interruptor del desenfoque va en su propia fila, al final de Tema, bajo una línea fina
         ctk.CTkFrame(card, height=1, fg_color=LIQUID["rim_soft"] if ACTIVE.get("liquid") else SEPARATOR).pack(
             fill="x", padx=20)  # sobre el vidrio del Glass, la línea clara de los bordes de luz
         # v1.0.42: el desenfoque real de Windows del tema Glass se puede apagar (en algunas pantallas puede fallar)
-        # v1.0.58: los 3 interruptores de Configuración son InterruptorAnimado (la bolita se desliza al cambiar)
+        # v1.0.58: los interruptores de Configuración son InterruptorAnimado (la bolita se desliza al cambiar)
+        fila = ctk.CTkFrame(card, fg_color="transparent")
+        fila.pack(fill="x", padx=20, pady=(12, 18))
+        textos = ctk.CTkFrame(fila, fg_color="transparent")
+        textos.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(textos, text=_("Desenfoque de Windows"), font=font(14, "bold"), text_color=TEXT,
+                     anchor="w").pack(anchor="w")
+        explica = ctk.CTkLabel(textos, text=_("Solo en el tema Glass: pone el desenfoque real de Windows detrás de "
+                                             "la ventana. Apágalo si en tu pantalla la ventana se ve vacía."),
+                               font=font(12), text_color=MUTED, justify="left", anchor="w")
+        explica.pack(anchor="w", fill="x", pady=(2, 0))
+        fit_wrap(explica, fila, pad=160, maxw=640)
         self.vidrio_var = ctk.BooleanVar(value=i18n.VIDRIO)
-        self.vidrio_switch = InterruptorAnimado(card, text=self._vidrio_text(), variable=self.vidrio_var,
+        self.vidrio_switch = InterruptorAnimado(fila, text=self._vidrio_text(), variable=self.vidrio_var,
                                                 command=self.on_vidrio, font=font(13, "bold"), text_color=TEXT,
                                                 progress_color=ACCENT, switch_width=46, switch_height=24)
-        self.vidrio_switch.pack(anchor="w", padx=20, pady=(14, 18))
+        self.vidrio_switch.pack(side="right", padx=(16, 0))
 
         # v1.0.49: lo demás se arma por trozos (la pantalla aparece al instante; ver construir_por_trozos).
         # v1.0.50: se arma primero lo de la pestaña que está abierta y luego lo de las otras, en su orden.
@@ -328,8 +411,7 @@ class SettingsPage(ctk.CTkFrame):
         return card
 
     def _vidrio_text(self):
-        return (_("Glass: desenfoque de Windows encendido") if i18n.VIDRIO
-                else _("Glass: desenfoque de Windows apagado (vidrio plano)"))
+        return _("Encendido") if i18n.VIDRIO else _("Apagado")
 
     def on_vidrio(self):
         if self._blocked():

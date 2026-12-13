@@ -51,7 +51,10 @@ HDR = {"activo": False, "monitor": None, "sistema_fallo": False, "descartados": 
        "inconclusos": 0}
 # v1.0.59: caminos del Glass con HDR, en orden. Los tres primeros son materiales de Windows (con la llave de color);
 # «dibujado» es el vidrio pintado por la app (sin material de Windows), que siempre se ve.
-CAMINOS_HDR = ("mica", "acrilico_sistema", "acrilico", "dibujado")
+# v1.0.64: con HDR solo el acento acrílico con llave (desenfoca lo que hay detrás y deja el texto legible) y, si se
+# cae, el vidrio dibujado por la app. Mica y el acrílico del sistema con llave dan un relleno plano (medido en esta PC:
+# color fijo, sin desenfoque ni transparencia), así que ya no están en la cadena (sus funciones siguen en el código).
+CAMINOS_HDR = ("dibujado",)  # v1.0.66: con HDR solo el vidrio dibujado (el acrílico con llave deja la ventana vacía)
 MATERIALES_HDR = CAMINOS_HDR[:-1]
 LLAVE = "#000000"            # color de la llave: el fondo de la ventana con el Glass líquido (LIQUID["window"])
 COLOR_DIBUJADO = "#0e1c3a"   # fondo de la ventana con el vidrio dibujado (azul noche: los tintes se ven encima)
@@ -326,14 +329,19 @@ def activar(win):
     try:
         import ctypes
         hwnd = _hwnd(win)
-        _quitar_llave(win, hwnd)  # v1.0.59: sin HDR no va la llave de color (por si quedó de un monitor con HDR)
+        _quitar_llave(win, hwnd)
         # v1.0.34: acento acrílico (SetWindowCompositionAttribute) en todas las versiones. El fondo de sistema de
         # Windows 11 (DWMWA_SYSTEMBACKDROP_TYPE, el de la 1.0.33) se vuelve gris sólido cuando la ventana no
         # tiene el foco; este acento mantiene el vidrio también con la ventana inactiva (probado en esta PC).
+        # v1.0.64: el acento acrílico va CON la llave de color también sin HDR (igual que con HDR). Sin la llave, en la
+        # pantalla sin HDR el fondo casi no se desenfocaba (franja negro/blanco: 30/35); con la llave, igual que con
+        # HDR (19/65). El texto se lee bien y el arrastre no cambia (≈4 ms por paso en las dos pantallas).
+        _poner_llave(win)
         r = int(_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, TINTE))
         ESTADO["codigos"] = {"accent_acrilico": r}
         ok, modo = bool(r), "acrilico"
-        if not ok:  # versiones que no tienen el acrílico: desenfoque simple
+        if not ok:  # versiones que no tienen el acrílico: desenfoque simple (sin llave, como antes)
+            _quitar_llave(win, hwnd)
             r = int(_accent(hwnd, ACCENT_ENABLE_BLURBEHIND))
             ESTADO["codigos"]["accent_desenfoque"] = r
             ok, modo = bool(r), "desenfoque"

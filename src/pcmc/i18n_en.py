@@ -464,8 +464,9 @@ EN = {
     "ADMIN": "ADMIN",
     "SOLO VER": "VIEW ONLY",
     "Solo ver": "View only",
-    "Glass: desenfoque de Windows encendido": "Glass: Windows blur on",
-    "Glass: desenfoque de Windows apagado (vidrio plano)": "Glass: Windows blur off (flat glass)",
+    "Desenfoque de Windows": "Windows blur",
+    "Solo en el tema Glass: pone el desenfoque real de Windows detrás de la ventana. Apágalo si en tu pantalla la ventana se ve vacía.":
+        "Only in the Glass theme: applies Windows' real blur behind the window. Turn it off if the window looks empty on your screen.",
     "100% local": "100% local",
     "Menú": "Menu",
     "Programas": "Programs",

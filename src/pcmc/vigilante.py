@@ -124,6 +124,7 @@ def recortar_cliente(imagen):
 # v1.0.59: comprobación de que el material de Windows SE VE con HDR (ver liquid.py y App._verificar_vidrio_hdr)
 BRILLO_MINIMO_HUECOS = 3.0    # brillo medio (0-255) en los huecos por debajo del cual el material no se ve (negro)
 HUECOS_MINIMOS = 0.02         # fracción mínima de huecos (negro puro en lo que pinta la app) para poder juzgar
+DESV_MINIMA_HUECOS = 1.0      # v1.0.63: desviación (0-255) mínima del brillo en los huecos para que cuente como material
 
 
 def medir_material(app_img, pantalla_img):
@@ -137,10 +138,13 @@ def medir_material(app_img, pantalla_img):
         p = p.resize(a.size)
     mascara = a.convert("L").point(lambda v: 255 if v == 0 else 0)
     huecos = ImageStat.Stat(mascara).mean[0] / 255.0
-    brillo = None
+    brillo = desv = None
     if huecos > 0:
-        brillo = round(float(ImageStat.Stat(p.convert("L"), mascara).mean[0]), 2)
-    return {"detalle": round(detalle_de(p), 2), "huecos": round(huecos, 3), "brillo_huecos": brillo}
+        st = ImageStat.Stat(p.convert("L"), mascara)
+        brillo = round(float(st.mean[0]), 2)
+        desv = round(float(st.stddev[0]), 2)  # v1.0.63: un relleno plano tiene desviación 0
+    return {"detalle": round(detalle_de(p), 2), "huecos": round(huecos, 3), "brillo_huecos": brillo,
+            "desv_huecos": desv}
 
 
 def motivo_inconcluso(medida):
@@ -157,19 +161,36 @@ def motivo_inconcluso(medida):
 def ventana_tapada(hwnd, rect):
     """v1.0.60: True si otra ventana (un juego, por ejemplo) tapa la nuestra en el centro o en las esquinas del área
     de contenido: la captura de pantalla mediría esa otra ventana, no la nuestra. None si no se pudo saber."""
+    # v1.0.64: ya no se pregunta qué ventana hay en 5 puntos (WindowFromPoint): con el vidrio de llave de color los
+    # huecos son transparentes para el ratón y Windows devolvía la ventana de DEBAJO, así que el vigilante nunca
+    # medía una ventana vacía. Ahora se miran las ventanas visibles que quedan ENCIMA en el orden de apilado y que
+    # cubren más del 5 % del área de contenido.
     try:
         from ctypes import wintypes
         u = ctypes.windll.user32
-        u.WindowFromPoint.argtypes = [wintypes.POINT]
-        u.WindowFromPoint.restype = ctypes.c_void_p
-        u.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-        u.GetAncestor.restype = ctypes.c_void_p
+        u.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        u.GetWindow.restype = ctypes.c_void_p
+        u.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
         l, t, r, b = rect
-        puntos = [((l + r) // 2, (t + b) // 2), (l + 40, t + 80), (r - 40, t + 80), (l + 40, b - 40), (r - 40, b - 40)]
-        for x, y in puntos:
-            h = u.WindowFromPoint(wintypes.POINT(x, y))
-            if not h or (u.GetAncestor(h, 2) or h) != hwnd:  # GA_ROOT
-                return True
+        area = max(1, (r - l) * (b - t))
+        GW_HWNDPREV = 3  # la ventana inmediatamente encima en el orden de apilado
+        h = u.GetWindow(hwnd, GW_HWNDPREV)
+        veces = 0
+        while h and veces < 500:
+            veces += 1
+            clase = ctypes.create_unicode_buffer(64)
+            u.GetClassNameW(h, clase, 64)
+            if clase.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):  # la barra de tareas no tapa la ventana
+                h = u.GetWindow(h, GW_HWNDPREV)
+                continue
+            if u.IsWindowVisible(h) and not u.IsIconic(h):
+                rr = wintypes.RECT()
+                if u.GetWindowRect(h, ctypes.byref(rr)):
+                    il, it = max(l, rr.left), max(t, rr.top)
+                    ir, ib = min(r, rr.right), min(b, rr.bottom)
+                    if ir > il and ib > it and (ir - il) * (ib - it) > 0.05 * area:
+                        return True
+            h = u.GetWindow(h, GW_HWNDPREV)
         return False
     except Exception:  # noqa: BLE001
         return None
@@ -184,6 +205,11 @@ def material_se_ve(medida):
         return False
     if medida.get("huecos", 0) < HUECOS_MINIMOS or medida.get("brillo_huecos") is None:
         return None
+    # v1.0.63: un relleno plano (Mica con la llave: 32,0 de desviación en todas las pruebas) no es desenfoque ni
+    # transparencia: el fondo de detrás no se refleja. Un material de verdad varía con lo que hay detrás.
+    desv = medida.get("desv_huecos")
+    if desv is not None and desv < DESV_MINIMA_HUECOS:
+        return False
     return medida["brillo_huecos"] >= BRILLO_MINIMO_HUECOS
 
 

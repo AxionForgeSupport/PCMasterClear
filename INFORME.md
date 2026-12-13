@@ -1,4 +1,4 @@
-# PC Master Clear 1.0.61: qué hace y cómo se usa
+# PC Master Clear 1.0.66: qué hace y cómo se usa
 
 **Programa:** se instala con `PC Master Clear Setup <versión>.exe` en `C:\Program Files (x86)\PC Master Clear\` (el programa es `PC Master Clear.exe` más la carpeta `_internal`). Desde la v1.0.31 ya no es un solo archivo: al compilar queda la carpeta `dist\PC Master Clear <versión>\`, que también se puede abrir sin instalar si se copia completa.
 Funciona 100% en local, sin anuncios y sin telemetría. Lo único que usa internet es la búsqueda de actualizaciones en GitHub (ver «Actualizaciones»), que no envía ningún dato personal.
@@ -89,6 +89,24 @@ En **⚙ Configuración**, en la tarjeta «Privacidad», está el botón **Ver p
 
 ## Si la Protección del sistema está apagada
 Si la Protección del sistema está apagada en C:, Windows no puede crear el punto de restauración. En ese caso el programa te muestra un aviso claro con dos botones: **Activar la Protección del sistema** (la activa, crea el punto y sigue con la limpieza) o **Cancelar** (no se borra nada). Si prefieres no activarla, hay una opción para limpiar sin punto de restauración. Para usarla tienes que marcar una casilla y presionar "Entiendo los riesgos, limpiar sin punto de restauración". Si el punto falla por otro motivo, el programa lo explica en palabras simples.
+
+## Repintado tras cambiar de pantalla (v1.0.65)
+
+- Con el Glass, al pasar la ventana a otra pantalla la app vuelve a armar el contenido y repinta toda la ventana (el vidrio no cambia). Así no queda la ventana sin contenido aunque el vidrio se vea.
+
+## Glass con HDR y con dos pantallas (v1.0.64)
+
+- **Acento acrílico en las dos pantallas.** Mica quedó fuera: sobre el vidrio de la llave de color da un relleno plano, sin desenfoque. Con HDR el acrílico se pone directo, sin la verificación temprana que lo descartaba por error. Si Windows no lo acepta, queda el vidrio dibujado por la app.
+- **Sin HDR también con llave de color.** Sin la llave, el desenfoque casi no se notaba en la pantalla sin HDR. Con la llave se ve igual que con HDR.
+- **Fundido suave** de 0,3 s al abrir y al pasar la ventana a otra pantalla, para que no se vea el momento oscuro mientras Windows prepara el material. Al abrir, el vidrio se repasa a los 0,6 y 1,5 s.
+- **Vigilante:** la llave de color hacía que el vigilante creyera que otra ventana tapaba la nuestra y no midiera las ventanas vacías. Ahora mira las ventanas que quedan encima, no los puntos de la pantalla.
+
+## Idioma y tema más claros en Configuración (v1.0.62)
+
+En la pestaña **Apariencia** de Configuración, el idioma y el tema ya no son botones sueltos con mucho espacio vacío.
+- **Idioma:** Español y English van en una sola barra, uno al lado del otro. La opción activa se marca con el color de acento del tema.
+- **Tema:** los cinco temas son tarjetitas en cuadrícula, con una muestra del color del tema arriba y el nombre abajo. La tarjeta activa lleva borde del color de acento. Al tocar una tarjeta el tema cambia igual que antes.
+- **Desenfoque de Windows:** el interruptor del Glass va en su propia fila al final de Tema, bajo una línea fina, con una línea que explica qué hace. Funciona igual que antes.
 
 ## Menú plegado parejo (v1.0.61)
 

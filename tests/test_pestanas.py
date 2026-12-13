@@ -24,7 +24,7 @@ from ventana import cerrar, nueva_app, saltar_sin_pantalla  # noqa: E402
 CLAVES = ["apariencia", "limpieza", "actualizaciones", "privacidad", "apoyo"]
 # lo que hay en cada pestaña (textos que ya existían: no se cambió ninguno)
 CONTENIDO = {
-    "apariencia": ["Idioma", "Tema", "Glass: desenfoque de Windows"],
+    "apariencia": ["Idioma", "Tema", "Desenfoque de Windows"],
     "limpieza": ["Limpieza programada", "Categorías que se limpian solas", "Guardar"],
     "actualizaciones": ["Actualizaciones", "Buscar actualizaciones"],
     "privacidad": ["Los ajustes se guardan en", "Privacidad", "Ver política de privacidad",

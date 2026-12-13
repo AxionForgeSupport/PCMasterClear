@@ -141,7 +141,7 @@ class TestPaletaLiquida(unittest.TestCase):
 
         with mock.patch.object(liquid, "disponible", return_value=True), \
                 mock.patch.object(liquid, "_hwnd", return_value=5678), \
-                mock.patch.object(liquid, "_accent", side_effect=lambda h, st, color=0: llamadas.append(st) or 1), \
+                mock.patch.object(liquid, "_poner_llave", lambda w: None), mock.patch.object(liquid, "_accent", side_effect=lambda h, st, color=0: llamadas.append(st) or 1), \
                 mock.patch.object(liquid, "_dwm_attr") as dwm:
             self.assertTrue(liquid.activar(Ventana()))
         self.assertEqual(llamadas, [liquid.ACCENT_ENABLE_ACRYLICBLURBEHIND])
@@ -290,7 +290,7 @@ class TestVentanaLiquida(unittest.TestCase):
         llamadas = []
         with mock.patch.object(liquid, "disponible", return_value=True), \
                 mock.patch.object(liquid, "_hwnd", return_value=5678), \
-                mock.patch.object(liquid, "_accent", return_value=1), \
+                mock.patch.object(liquid, "_accent", return_value=1), mock.patch.object(liquid, "_poner_llave", lambda w: None), \
                 mock.patch.object(liquid, "redibujar", side_effect=lambda h=None: llamadas.append(h)):
             self.assertTrue(liquid.activar(object()))
         self.assertEqual(llamadas, [5678])

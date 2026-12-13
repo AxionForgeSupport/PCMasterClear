@@ -227,6 +227,8 @@ class App(ctk.CTk):
                 self.after_cancel(self._hdr_job)
             if getattr(self, "_verif_job", None) is not None:
                 self.after_cancel(self._verif_job)
+            if getattr(self, "_fundido_job", None) is not None:
+                self.after_cancel(self._fundido_job)
         except Exception:  # noqa: BLE001
             pass
         self._hdr_job = self._verif_job = None
@@ -365,6 +367,10 @@ class App(ctk.CTk):
             if not (ACTIVE.get("liquid") and liquid.activo(self)):
                 return
             modo = liquid.ESTADO.get("modo")
+            if modo == "acrilico" and liquid.HDR["activo"]:
+                # v1.0.64: con HDR el acento acrílico se pone directo. La verificación temprana (a los 0,9 s) lo
+                # descartaba antes de que Windows terminara de componer el desenfoque: no se mide ni se descarta.
+                return
             medida, se_ve = None, True
             if modo in liquid.MATERIALES_HDR:
                 try:
@@ -494,6 +500,12 @@ class App(ctk.CTk):
                              admin=self.admin, monitores=self._monitores(), hdr=self._hdr_info,
                              estado=self._estado())
             self._revisar_hdr("arranque")  # ya con la ventana en su sitio definitivo
+            if ACTIVE.get("liquid"):
+                self._fundido()  # v1.0.64: entrada suave con el Glass
+                # v1.0.64: al abrir, Windows no compone bien el material con HDR hasta que la ventana se repinta (en la
+                # prueba, la respuesta del fondo llegaba recién al mover la ventana): se repasa el vidrio dos veces
+                self.after(600, self._repasar_vidrio)
+                self.after(1500, self._repasar_vidrio)
             self.vigilante = vigilante.Vigilante(self)
             self.vigilante.iniciar()
         except Exception:  # noqa: BLE001
@@ -582,6 +594,8 @@ class App(ctk.CTk):
                 liquido = bool(ACTIVE.get("liquid"))
                 # v1.0.43: si la ventana pasó a OTRO monitor, no basta con repintar: hay que acomodar todo de nuevo
                 if liquido:
+                    self._fundido()  # v1.0.64: que no se vea el momento oscuro mientras Windows prepara el material
+                    self.after(150, self._repintar_tras_cambio)  # v1.0.65: el contenido se vuelve a dibujar
                     self._programar_recuperacion("La ventana cambió de monitor")
         if self._mov_job is None:  # y cuando se queda quieta (no en cada paso del arrastre)
             self._mov_job = self.after(400, self._anotar_movimiento)
@@ -646,8 +660,8 @@ class App(ctk.CTk):
             self.update_idletasks()
             flush_resize()
             try:  # customtkinter baja la opacidad al cambiar de escala de monitor: que no se quede así
-                if float(self.attributes("-alpha")) < 1.0:
-                    self.attributes("-alpha", 1.0)
+                if float(self.attributes("-alpha")) < 1.0 and not getattr(self, "_fundiendo", False):
+                    self.attributes("-alpha", 1.0)  # v1.0.64: no corta el fundido de entrada si está en curso
             except (tk.TclError, ValueError):
                 pass
             if ACTIVE.get("liquid"):
@@ -669,6 +683,54 @@ class App(ctk.CTk):
     def _vidrio_redibujar(self):
         if ACTIVE.get("liquid") and liquid.activo():
             liquid.redibujar()
+
+    def _repintar_tras_cambio(self):
+        """v1.0.65: tras pasar la ventana a otra pantalla con el Glass, vuelve a armar el contenido y repinta todo (el
+        vidrio se queda como está). Sin esto, el vidrio podía verse con la ventana sin contenido. Nunca lanza errores."""
+        try:
+            if self.winfo_exists() and ACTIVE.get("liquid"):
+                self.update_idletasks()
+                self.rebuild(self.current or "clean")
+                liquid.redibujar()
+        except Exception:  # noqa: BLE001
+            registrar_error("No se pudo repintar la ventana tras cambiar de pantalla")
+
+    def _repasar_vidrio(self):
+        """v1.0.64: vuelve a poner el vidrio y lo redibuja (sin cambiar de camino). Nunca lanza errores."""
+        try:
+            if self.winfo_exists() and ACTIVE.get("liquid") and liquid.activo(self):
+                liquid.reaplicar(self)
+        except Exception:  # noqa: BLE001
+            pass
+
+    FUNDIDO_MS = 280  # v1.0.64: duración del fundido de entrada (al abrir y al cambiar de pantalla)
+
+    def _fundido(self, desde=0.0):
+        """v1.0.64: fundido suave de `desde` a opaco, para que no se vea el momento oscuro mientras Windows prepara
+        el material al abrir o al pasar la ventana a otra pantalla. Nunca lanza errores."""
+        try:
+            if not self.winfo_exists():
+                return
+            if getattr(self, "_fundido_job", None) is not None:
+                self.after_cancel(self._fundido_job)
+                self._fundido_job = None
+            pasos = 8
+            self._fundiendo = True
+
+            def paso(i):
+                self._fundido_job = None
+                try:
+                    a = desde + (1.0 - desde) * i / pasos
+                    self.attributes("-alpha", max(0.05, min(1.0, a)))
+                    if i < pasos:
+                        self._fundido_job = self.after(self.FUNDIDO_MS // pasos, paso, i + 1)
+                    else:
+                        self._fundiendo = False
+                except Exception:  # noqa: BLE001
+                    self._fundiendo = False
+            paso(0)
+        except Exception:  # noqa: BLE001
+            self._fundiendo = False
 
     def _cambiar_tema(self):
         self._actualizar_hdr()  # v1.0.48: el HDR de ahora decide si el Glass lleva desenfoque
