@@ -46,7 +46,9 @@ ESTADO = {"fallo": False, "hwnd": None, "modo": None, "mantener_activa": False,
 # v1.0.48: con el HDR encendido en el monitor donde está la ventana, el desenfoque deja la ventana VACÍA: mientras
 # eso pase (lo pone App._revisar_hdr, leyendo el estado real con hdr.py) el Glass usa el vidrio plano. No toca el
 # interruptor manual de Configuración (i18n.VIDRIO): el automático solo APAGA, nunca enciende lo que el usuario apagó.
-HDR = {"activo": False, "monitor": None, "sistema_fallo": False, "descartados": set(), "reintento_t": 0.0}
+HDR = {"activo": False, "monitor": None, "sistema_fallo": False, "descartados": set(), "reintento_t": 0.0,
+       # v1.0.60: mediciones seguidas del camino de ahora que no pudieron juzgar si se ve (se_ve None)
+       "inconclusos": 0}
 # v1.0.59: caminos del Glass con HDR, en orden. Los tres primeros son materiales de Windows (con la llave de color);
 # «dibujado» es el vidrio pintado por la app (sin material de Windows), que siempre se ve.
 CAMINOS_HDR = ("mica", "acrilico_sistema", "acrilico", "dibujado")
@@ -54,6 +56,9 @@ MATERIALES_HDR = CAMINOS_HDR[:-1]
 LLAVE = "#000000"            # color de la llave: el fondo de la ventana con el Glass líquido (LIQUID["window"])
 COLOR_DIBUJADO = "#0e1c3a"   # fondo de la ventana con el vidrio dibujado (azul noche: los tintes se ven encima)
 REINTENTO_S = 600            # s entre reintentos de los caminos descartados mientras haya HDR
+# v1.0.60: con HDR, un camino que no se puede comprobar no se da por bueno: tras INCONCLUSOS_MAX mediciones seguidas
+# sin poder juzgar (una cada App.VERIFICAR_MS) cuenta como «no se ve» y se prueba el siguiente de CAMINOS_HDR
+INCONCLUSOS_MAX = 3
 # v1.0.56: con el HDR encendido ya no se deja el vidrio plano: se usa el fondo oficial de Windows 11 (Mica) en vez del
 # acento acrílico (el que deja la ventana vacía con HDR). Solo si ese fondo falla (o Windows es anterior a la 22621, o
 # el vigilante ve la ventana vacía) se vuelve al vidrio plano, y solo mientras haya HDR.
@@ -261,6 +266,7 @@ def reiniciar_hdr():
     antes = {"descartados": sorted(HDR["descartados"]), "sistema_fallo": bool(HDR["sistema_fallo"])}
     HDR["descartados"].clear()
     HDR["sistema_fallo"] = False
+    HDR["inconclusos"] = 0
     HDR["reintento_t"] = time.monotonic()
     return antes
 
@@ -282,7 +288,7 @@ def resumen():
     """Estado del vidrio para ventana.log (v1.0.59)."""
     return {"camino": ESTADO.get("modo"), "llave": bool(ESTADO.get("llave")), "se_ve": ESTADO.get("se_ve"),
             "codigos": dict(ESTADO.get("codigos") or {}), "descartados": sorted(HDR["descartados"]),
-            "sistema_fallo": bool(HDR["sistema_fallo"])}
+            "sistema_fallo": bool(HDR["sistema_fallo"]), "inconclusos": int(HDR.get("inconclusos", 0))}
 
 
 def activar_sistema(win, hwnd=None):
@@ -295,6 +301,7 @@ def activar_sistema(win, hwnd=None):
                 continue
             if _poner_camino(win, hwnd, camino):
                 ESTADO["hwnd"], ESTADO["modo"], ESTADO["se_ve"] = hwnd, camino, None
+                HDR["inconclusos"] = 0  # v1.0.60: camino nuevo, cuenta nueva
                 ESTADO["mantener_activa"] = camino in ("mica", "acrilico_sistema")
                 if ESTADO["mantener_activa"]:
                     _mantener_activa(hwnd)

@@ -127,7 +127,7 @@ HUECOS_MINIMOS = 0.02         # fracción mínima de huecos (negro puro en lo qu
 
 
 def medir_material(app_img, pantalla_img):
-    """Compara lo que pinta la app (PrintWindow) con lo que se ve en pantalla. Los «huecos» son los píxeles que la
+    """Compara lo que pinta la app (PrintWindow con PW_SOLO_LA_APP, v1.0.60) con lo que se ve en pantalla. Los «huecos» son los píxeles que la
     app pinta negro puro (la llave de color): ahí tiene que verse el material. Devuelve {detalle: detalle del
     contenido en pantalla, huecos: fracción de huecos, brillo_huecos: brillo medio en pantalla en los huecos}."""
     from PIL import ImageStat
@@ -141,6 +141,38 @@ def medir_material(app_img, pantalla_img):
     if huecos > 0:
         brillo = round(float(ImageStat.Stat(p.convert("L"), mascara).mean[0]), 2)
     return {"detalle": round(detalle_de(p), 2), "huecos": round(huecos, 3), "brillo_huecos": brillo}
+
+
+def motivo_inconcluso(medida):
+    """v1.0.60: por qué material_se_ve(medida) no pudo juzgar (para ventana.log), o None si sí pudo."""
+    if not medida:
+        return "sin medida (ventana minimizada, muy chica o PrintWindow falló)"
+    if material_se_ve(medida) is not None:
+        return None
+    if medida.get("huecos", 0) < HUECOS_MINIMOS:
+        return f"casi sin huecos negro puro en lo que pinta la app ({medida.get('huecos', 0)} < {HUECOS_MINIMOS})"
+    return "sin brillo medido en los huecos"
+
+
+def ventana_tapada(hwnd, rect):
+    """v1.0.60: True si otra ventana (un juego, por ejemplo) tapa la nuestra en el centro o en las esquinas del área
+    de contenido: la captura de pantalla mediría esa otra ventana, no la nuestra. None si no se pudo saber."""
+    try:
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.WindowFromPoint.argtypes = [wintypes.POINT]
+        u.WindowFromPoint.restype = ctypes.c_void_p
+        u.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        u.GetAncestor.restype = ctypes.c_void_p
+        l, t, r, b = rect
+        puntos = [((l + r) // 2, (t + b) // 2), (l + 40, t + 80), (r - 40, t + 80), (l + 40, b - 40), (r - 40, b - 40)]
+        for x, y in puntos:
+            h = u.WindowFromPoint(wintypes.POINT(x, y))
+            if not h or (u.GetAncestor(h, 2) or h) != hwnd:  # GA_ROOT
+                return True
+        return False
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def material_se_ve(medida):
@@ -161,9 +193,17 @@ def capturar_pantalla(rect):
     return ImageGrab.grab((l, t, r, b), all_screens=True)
 
 
-def imprimir_ventana(hwnd, w, h):
+PW_RENDERFULLCONTENT = 2
+PW_SOLO_LA_APP = 0  # v1.0.60: lo que pinta la app (GDI), sin lo que compone Windows encima (ver medir_material)
+
+
+def imprimir_ventana(hwnd, w, h, flags=PW_RENDERFULLCONTENT):
     """Lo que la ventana dibuja de sí misma (PrintWindow), aunque no se vea en pantalla. Devuelve una imagen o None.
-    Se llama SOLO desde el hilo de la interfaz: PrintWindow le pide a la ventana que se pinte."""
+    Se llama SOLO desde el hilo de la interfaz: PrintWindow le pide a la ventana que se pinte.
+    v1.0.60: con PW_RENDERFULLCONTENT (el de siempre) Windows devuelve la ventana ya compuesta: con Mica, el negro de
+    la llave sale gris (32,32,32), el color de respaldo del material, y no queda ni un píxel negro puro (por eso en la
+    1.0.59 los huecos daban 0,0 y la comprobación nunca podía juzgar). Con flags=PW_SOLO_LA_APP se pide solo lo que
+    pinta la app, donde la llave sí es negro puro."""
     try:
         from ctypes import wintypes
 
@@ -193,7 +233,7 @@ def imprimir_ventana(hwnd, w, h):
         mem = g.CreateCompatibleDC(hdc)
         bmp = g.CreateCompatibleBitmap(hdc, w, h)
         g.SelectObject(mem, bmp)
-        ok = u.PrintWindow(hwnd, mem, 2)  # PW_RENDERFULLCONTENT
+        ok = u.PrintWindow(hwnd, mem, flags)
         bi = BIH()
         bi.biSize, bi.biWidth, bi.biHeight, bi.biPlanes, bi.biBitCount = ctypes.sizeof(BIH), w, -h, 1, 32
         buf = ctypes.create_string_buffer(w * h * 4)
@@ -232,6 +272,7 @@ def estado_de_la_ventana(app, con_widgets=True):
     e["vidrio_llave"] = bool(liquid.ESTADO.get("llave"))       # v1.0.59
     e["vidrio_se_ve"] = liquid.ESTADO.get("se_ve")
     e["hdr_descartados"] = sorted(liquid.HDR.get("descartados") or ())
+    e["vidrio_inconclusos"] = int(liquid.HDR.get("inconclusos", 0))  # v1.0.60
     from . import i18n
     e["vidrio_auto_apagado"] = bool(e["hdr"] and ACTIVE.get("theme") == "glass" and i18n.VIDRIO
                                     and not ACTIVE.get("liquid"))
@@ -400,6 +441,11 @@ class Vigilante:
             return None  # la interfaz no responde: no es una ventana «vacía», está colgada
         rect = s.get("rect")
         if not rect or rect[2] - rect[0] < 300 or rect[3] - rect[1] < 250:
+            return None
+        if s.get("hwnd") and ventana_tapada(s["hwnd"], tuple(rect)):
+            # v1.0.60: otra ventana encima (un juego a pantalla completa): la captura mediría esa ventana, no la
+            # nuestra. En la 1.0.59 eso se tomó por «ventana vacía» y terminó apagando el vidrio.
+            self.vacias = 0
             return None
         img = self.capturar(tuple(rect))
         d = detalle_de(recortar_cliente(img))

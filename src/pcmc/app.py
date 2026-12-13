@@ -78,6 +78,7 @@ class App(ctk.CTk):
         self._hdr_info = None
         self._hdr_job = None
         self._verif_job = None  # v1.0.59: comprobación de que el vidrio con HDR se ve
+        self._tapada_avisada = None  # v1.0.60: camino del que ya se anotó «otra ventana la tapa»
         self._actualizar_hdr()
         if liquid.HDR["activo"]:
             apply_appearance()
@@ -274,6 +275,7 @@ class App(ctk.CTk):
         Solo actúa sobre el Glass y respeta el interruptor manual: con el desenfoque apagado a mano nada cambia."""
         if not self._actualizar_hdr():
             return False
+        liquid.HDR["inconclusos"] = 0  # v1.0.60: otro monitor u otro estado del HDR: cuenta nueva
         if liquid.HDR["activo"] and (liquid.HDR["descartados"] or liquid.HDR["sistema_fallo"]):
             # v1.0.59: otro monitor con HDR (o el HDR se volvió a encender): se vuelve a probar todo, no se queda
             # trabado lo que falló antes
@@ -318,20 +320,24 @@ class App(ctk.CTk):
 
     # ------------------------------------------------------------ vidrio con HDR (v1.0.59)
     VERIFICAR_MS = 900  # tiempo para que Windows componga el material antes de mirarlo
+    TAPADA_MS = 5000    # v1.0.60: con otra ventana encima (un juego) no se mide: se vuelve a mirar en 5 s
 
-    def _programar_verificacion(self):
+    def _programar_verificacion(self, ms=None):
         """Con HDR, después de poner un camino: comprobar (con la ventana ya compuesta) que se ve de verdad."""
         if not liquid.HDR["activo"] or os.environ.get("PCMC_NO_VERIFICAR_VIDRIO"):
             return
         try:
             if self._verif_job is not None:
                 self.after_cancel(self._verif_job)
-            self._verif_job = self.after(self.VERIFICAR_MS, self._verificar_vidrio_hdr)
+            self._verif_job = self.after(ms or self.VERIFICAR_MS, self._verificar_vidrio_hdr)
         except Exception:  # noqa: BLE001
             self._verif_job = None
 
     def _medir_vidrio(self):
-        """Lo que pinta la app frente a lo que se ve en pantalla (vigilante.medir_material), o None."""
+        """Lo que pinta la app frente a lo que se ve en pantalla (vigilante.medir_material), o None.
+        v1.0.60: {"tapada": True} si otra ventana tapa la nuestra (no se mide: la captura vería la otra ventana), y
+        lo que pinta la app se pide SIN lo que compone Windows (PW_SOLO_LA_APP): con PW_RENDERFULLCONTENT y Mica el
+        negro de la llave salía gris y los huecos daban siempre 0 (la 1.0.59 nunca podía juzgar)."""
         import ctypes
         self.update_idletasks()
         hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
@@ -339,14 +345,19 @@ class App(ctk.CTk):
         w, h = r[2] - r[0], r[3] - r[1]
         if w < 300 or h < 250 or self.state() == "iconic":
             return None
-        app_img = vigilante.imprimir_ventana(hwnd, w, h)
+        if vigilante.ventana_tapada(hwnd, tuple(r)):
+            return {"tapada": True}
+        app_img = vigilante.imprimir_ventana(hwnd, w, h, vigilante.PW_SOLO_LA_APP)
         if app_img is None:
             return None
         return vigilante.medir_material(app_img, vigilante.capturar_pantalla(tuple(r)))
 
     def _verificar_vidrio_hdr(self):
         """Comprueba que el camino puesto con HDR SE VE (no solo que Windows devolvió 0). Si no se ve, prueba el
-        siguiente. Todo queda en ventana.log (evento vidrio_camino) con los códigos de retorno."""
+        siguiente. Todo queda en ventana.log (evento vidrio_camino) con los códigos de retorno.
+        v1.0.60: un resultado que no puede juzgar (se_ve None) ya no se da por bueno: se vuelve a medir y, tras
+        liquid.INCONCLUSOS_MAX mediciones seguidas sin poder juzgar, cuenta como «no se ve» y se prueba el siguiente
+        camino. Con otra ventana encima no se mide ni se cuenta (se vuelve a mirar en TAPADA_MS)."""
         self._verif_job = None
         try:
             if not self.winfo_exists() or not liquid.HDR["activo"]:
@@ -360,24 +371,49 @@ class App(ctk.CTk):
                     medida = self._medir_vidrio()
                 except Exception:  # noqa: BLE001
                     medida = None
+                if medida and medida.get("tapada"):
+                    if self._tapada_avisada != modo:  # se anota una vez por camino, no cada 5 s
+                        self._tapada_avisada = modo
+                        vigilante.anotar("vidrio_camino", camino=modo, se_ve=None, tapada=True,
+                                         motivo="otra ventana tapa la de la app: no se mide ni se cuenta",
+                                         vidrio_hdr=liquid.resumen())
+                    self._programar_verificacion(self.TAPADA_MS)
+                    return
                 se_ve = vigilante.material_se_ve(medida)
+            self._tapada_avisada = None
             liquid.ESTADO["se_ve"] = se_ve
-            vigilante.anotar("vidrio_camino", camino=modo, se_ve=se_ve, medida=medida, vidrio_hdr=liquid.resumen(),
+            motivo = None
+            if se_ve is None:
+                liquid.HDR["inconclusos"] = int(liquid.HDR.get("inconclusos", 0)) + 1
+                motivo = vigilante.motivo_inconcluso(medida)
+            else:
+                liquid.HDR["inconclusos"] = 0
+            n = liquid.HDR["inconclusos"]
+            vigilante.anotar("vidrio_camino", camino=modo, se_ve=se_ve, medida=medida, inconclusos=n,
+                             inconclusos_max=liquid.INCONCLUSOS_MAX, motivo=motivo, vidrio_hdr=liquid.resumen(),
                              estado=self._estado())
             if se_ve is False:
                 self._siguiente_camino_hdr(modo, "no se ve")
+            elif se_ve is None:
+                if n >= liquid.INCONCLUSOS_MAX:
+                    self._siguiente_camino_hdr(
+                        modo, f"no se puede juzgar ({n} mediciones inconclusas seguidas: {motivo})")
+                else:
+                    self._programar_verificacion()  # se vuelve a medir: un inconcluso no se da por bueno
         except Exception:  # noqa: BLE001
             registrar_error("Error al comprobar el vidrio con HDR")
 
     def _siguiente_camino_hdr(self, modo, motivo):
         """Descarta el camino de ahora y pone el siguiente de liquid.CAMINOS_HDR (al final, el vidrio dibujado)."""
+        n_antes = int(liquid.HDR.get("inconclusos", 0))
+        liquid.HDR["inconclusos"] = 0  # v1.0.60: camino nuevo, cuenta nueva
         liquid.descartar(modo)
         liquid.desactivar(self)
         self.update_idletasks()
         ok = liquid.activar(self)
         nuevo = liquid.ESTADO.get("modo")
         vigilante.anotar("vidrio_cambio_de_camino", antes=modo, despues=nuevo if ok else "plano", motivo=motivo,
-                         vidrio_hdr=liquid.resumen())
+                         inconclusos_antes=n_antes, vidrio_hdr=liquid.resumen())
         if not ok:
             self.apply_theme()  # ni el vidrio dibujado: vidrio plano (rearma con la paleta plana)
             return

@@ -220,6 +220,23 @@ class TestLogicaDelVigilante(unittest.TestCase):
         self.assertIsNone(self.v.muestrear())
         self.assertEqual(capturas, [])
 
+    def test_con_otra_ventana_encima_no_cuenta_como_vacia(self):
+        """v1.0.60: un juego a pantalla completa encima no es «ventana vacía» (en la 1.0.59 apagó el vidrio)."""
+        capturas = []
+        self.v.capturar = lambda rect: capturas.append(rect) or _imagen_desenfocada()
+        self.v.snap = {"vidrio": True, "vidrio_puesto": True, "rect": [0, 0, 800, 600], "visible_win": True,
+                       "hwnd": 777}
+        self.v.vacias = 1
+        with mock.patch.object(vigilante, "ventana_tapada", lambda h, r: True):
+            for _ in range(5):
+                self.assertIsNone(self.v.muestrear())
+        self.assertEqual(capturas, [])
+        self.assertEqual(self.v.vacias, 0)
+        self.assertIsNone(self.v.pedido)
+        with mock.patch.object(vigilante, "ventana_tapada", lambda h, r: False):
+            self.v.muestrear()
+        self.assertEqual(len(capturas), 1, "sin nada encima se mide como siempre")
+
 
 # ----------------------------------------------------------------- con pantalla
 class TestVentanaConVigilante(unittest.TestCase):

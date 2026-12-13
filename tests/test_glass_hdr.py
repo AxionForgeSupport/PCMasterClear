@@ -1,4 +1,8 @@
-"""v1.0.56 / v1.0.59: Glass con HDR que SE VE.
+"""v1.0.56 / v1.0.59 / v1.0.60: Glass con HDR que SE VE.
+
+v1.0.60: un resultado que no puede juzgar (se_ve None) ya no se da por bueno: tras liquid.INCONCLUSOS_MAX mediciones
+seguidas cuenta como «no se ve» y se prueba el siguiente camino (TestInconclusos, sin pantalla). Lo que pinta la app
+se mide sin lo que compone Windows (PrintWindow sin PW_RENDERFULLCONTENT): con Mica, el negro de la llave salía gris.
 
 v1.0.59: con HDR, Tk pinta con GDI (alfa 0) y Windows deja esos píxeles transparentes: la ventana quedaba vacía o
 negra aunque el Mica «se aplicara». Ahora, con HDR, la ventana usa la llave de color (el negro del fondo transparente,
@@ -60,7 +64,8 @@ def tearDownModule():
 def _limpiar():
     liquid.ESTADO.update(fallo=False, hwnd=None, modo=None, mantener_activa=False, llave=False, win=None,
                          codigos={}, se_ve=None)
-    liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False, descartados=set(), reintento_t=0.0)
+    liquid.HDR.update(activo=False, monitor=None, sistema_fallo=False, descartados=set(), reintento_t=0.0,
+                      inconclusos=0)
     i18n.VIDRIO = True
 
 
@@ -323,6 +328,170 @@ class TestMedidaDelMaterial(unittest.TestCase):
         self.assertIsNone(vigilante.material_se_ve({"detalle": 9.0, "huecos": 0.0, "brillo_huecos": None}))
         self.assertIsNone(vigilante.material_se_ve(None))
 
+    def test_motivo_de_un_inconcluso_queda_explicado(self):
+        self.assertIn("huecos", vigilante.motivo_inconcluso({"detalle": 13.39, "huecos": 0.0, "brillo_huecos": None}))
+        self.assertIn("sin medida", vigilante.motivo_inconcluso(None))
+        self.assertIsNone(vigilante.motivo_inconcluso(SE_VE), "si se pudo juzgar, no hay motivo")
+        self.assertIsNone(vigilante.motivo_inconcluso(NO_SE_VE))
+
+
+class _FalsaApp:
+    """Lo justo de App para probar _verificar_vidrio_hdr y _siguiente_camino_hdr sin pantalla (v1.0.60)."""
+    VERIFICAR_MS = appmod.App.VERIFICAR_MS
+    TAPADA_MS = appmod.App.TAPADA_MS
+    _verificar_vidrio_hdr = appmod.App._verificar_vidrio_hdr
+    _siguiente_camino_hdr = appmod.App._siguiente_camino_hdr
+    _revisar_hdr = appmod.App._revisar_hdr
+
+    def __init__(self, medidas):
+        self.medidas = list(medidas)
+        self.programadas = []
+        self.planos = 0
+        self.current = "clean"
+        self._tapada_avisada = None
+        self._hdr_info = None
+
+    def _medir_vidrio(self):
+        return self.medidas.pop(0) if self.medidas else None
+
+    def _programar_verificacion(self, ms=None):
+        self.programadas.append(ms or self.VERIFICAR_MS)
+
+    def _estado(self):
+        return {}
+
+    def _actualizar_hdr(self):
+        return True
+
+    def winfo_exists(self):
+        return True
+
+    def update_idletasks(self):
+        pass
+
+    def configure(self, **kw):
+        pass
+
+    def rebuild(self, pantalla):
+        pass
+
+    def apply_theme(self):
+        self.planos += 1
+
+
+class TestInconclusos(unittest.TestCase):
+    """Sin pantalla (v1.0.60): con HDR, un «no se puede juzgar» repetido cuenta como «no se ve»."""
+
+    def setUp(self):
+        _limpiar()
+        liquid.HDR["activo"] = True
+        liquid.ESTADO.update(modo="mica", hwnd=777, llave=True)
+
+        def activar(win):  # como activar_sistema: el primer camino no descartado, con la cuenta en cero
+            for c in liquid.CAMINOS_HDR:
+                if c not in liquid.HDR["descartados"]:
+                    liquid.ESTADO.update(modo=c, hwnd=777, se_ve=None)
+                    liquid.HDR["inconclusos"] = 0
+                    return True
+            return False
+        for p in (mock.patch.object(liquid, "activar", activar),
+                  mock.patch.object(liquid, "desactivar", lambda *a, **k: None),
+                  mock.patch.object(liquid, "activo", lambda *a: True),
+                  mock.patch.object(liquid, "redibujar", lambda *a: None),
+                  mock.patch.dict(appmod.ACTIVE, {"liquid": True})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(_limpiar)
+
+    def _medir(self, app, veces):
+        for _ in range(veces):
+            app._verificar_vidrio_hdr()
+
+    def test_inconcluso_repetido_cambia_al_siguiente_camino(self):
+        inconclusa = {"detalle": 13.39, "huecos": 0.0, "brillo_huecos": None}  # lo que dio la PC de Erick
+        app = _FalsaApp([inconclusa] * liquid.INCONCLUSOS_MAX)
+        self._medir(app, liquid.INCONCLUSOS_MAX - 1)
+        self.assertEqual(liquid.ESTADO["modo"], "mica", "todavía no: se vuelve a medir")
+        self.assertEqual(liquid.HDR["inconclusos"], liquid.INCONCLUSOS_MAX - 1)
+        self.assertEqual(app.programadas, [app.VERIFICAR_MS] * (liquid.INCONCLUSOS_MAX - 1),
+                         "un inconcluso no se da por bueno: se programa otra medición al mismo ritmo")
+        self._medir(app, 1)
+        self.assertEqual(liquid.ESTADO["modo"], "acrilico_sistema")
+        self.assertIn("mica", liquid.HDR["descartados"])
+        self.assertEqual(liquid.HDR["inconclusos"], 0, "camino nuevo, cuenta nueva")
+        cuentas = [e.get("inconclusos") for e in _eventos("vidrio_camino")][-liquid.INCONCLUSOS_MAX:]
+        self.assertEqual(cuentas, list(range(1, liquid.INCONCLUSOS_MAX + 1)))
+        self.assertIn("huecos", _eventos("vidrio_camino")[-1]["motivo"])
+        cambio = _eventos("vidrio_cambio_de_camino")[-1]
+        self.assertEqual((cambio["antes"], cambio["despues"]), ("mica", "acrilico_sistema"))
+        self.assertTrue(cambio["motivo"].startswith("no se puede juzgar"))
+        self.assertEqual(cambio["inconclusos_antes"], liquid.INCONCLUSOS_MAX)
+
+    def test_inconcluso_inconcluso_y_se_ve_se_queda(self):
+        inconclusa = {"detalle": 13.0, "huecos": 0.0, "brillo_huecos": None}
+        app = _FalsaApp([inconclusa, inconclusa, SE_VE])
+        self._medir(app, 3)
+        self.assertEqual(liquid.ESTADO["modo"], "mica")
+        self.assertTrue(liquid.ESTADO["se_ve"])
+        self.assertEqual(liquid.HDR["inconclusos"], 0)
+        self.assertFalse(liquid.HDR["descartados"])
+        self.assertEqual(len(app.programadas), 2, "con True ya no se vuelve a medir")
+
+    def test_no_se_ve_cambia_de_inmediato(self):
+        app = _FalsaApp([NO_SE_VE])
+        self._medir(app, 1)
+        self.assertEqual(liquid.ESTADO["modo"], "acrilico_sistema")
+        self.assertEqual(_eventos("vidrio_cambio_de_camino")[-1]["motivo"], "no se ve")
+
+    def test_si_nunca_se_puede_juzgar_termina_en_el_vidrio_dibujado_sin_bucles(self):
+        app = _FalsaApp([None] * 50)  # sin medida nunca (PrintWindow falla)
+        self._medir(app, 3 * liquid.INCONCLUSOS_MAX)
+        self.assertEqual(liquid.ESTADO["modo"], "dibujado")
+        self.assertEqual(liquid.HDR["descartados"], set(liquid.MATERIALES_HDR))
+        self.assertEqual(app.planos, 0, "nunca vidrio plano en silencio")
+        antes = len(_eventos("vidrio_cambio_de_camino"))
+        self._medir(app, 5)  # el dibujado siempre se ve: no hay más cambios
+        self.assertEqual(liquid.ESTADO["modo"], "dibujado")
+        self.assertTrue(liquid.ESTADO["se_ve"])
+        self.assertEqual(len(_eventos("vidrio_cambio_de_camino")), antes)
+        caminos = [(e["antes"], e["despues"]) for e in _eventos("vidrio_cambio_de_camino")][-3:]
+        self.assertEqual(caminos, [("mica", "acrilico_sistema"), ("acrilico_sistema", "acrilico"),
+                                   ("acrilico", "dibujado")])
+
+    def test_con_otra_ventana_encima_no_se_mide_ni_se_cuenta(self):
+        app = _FalsaApp([{"tapada": True}] * 4)
+        self._medir(app, 4)
+        self.assertEqual(liquid.ESTADO["modo"], "mica")
+        self.assertEqual(liquid.HDR["inconclusos"], 0)
+        self.assertEqual(app.programadas, [app.TAPADA_MS] * 4)
+        self.assertEqual(len([e for e in _eventos("vidrio_camino") if e.get("tapada")]), 1, "se anota una vez")
+
+    def test_la_cuenta_se_reinicia_al_cambiar_de_monitor_y_al_reintentar(self):
+        liquid.HDR["inconclusos"] = 2
+        app = _FalsaApp([])
+        tema = i18n.THEME
+        i18n.THEME = "dark"  # solo interesa la cuenta: sin Glass, _revisar_hdr no toca el vidrio
+        try:
+            with mock.patch.dict(appmod.ACTIVE, {"liquid": False}):
+                app._revisar_hdr("prueba: otro monitor")
+        finally:
+            i18n.THEME = tema
+        self.assertEqual(liquid.HDR["inconclusos"], 0)
+        liquid.HDR["inconclusos"] = 2
+        liquid.reiniciar_hdr()
+        self.assertEqual(liquid.HDR["inconclusos"], 0)
+
+    def test_pcmc_no_verificar_vidrio_se_respeta(self):
+        falsa = mock.MagicMock()
+        falsa.VERIFICAR_MS = appmod.App.VERIFICAR_MS
+        with mock.patch.dict(os.environ, {"PCMC_NO_VERIFICAR_VIDRIO": "1"}):
+            appmod.App._programar_verificacion(falsa)
+        falsa.after.assert_not_called()
+        with mock.patch.dict(os.environ, {"PCMC_NO_VERIFICAR_VIDRIO": ""}):
+            appmod.App._programar_verificacion(falsa)
+        falsa.after.assert_called_once()
+        self.assertEqual(falsa.after.call_args[0][0], appmod.App.VERIFICAR_MS)
+
 
 class TestGanchoDeActivacion(unittest.TestCase):
     def setUp(self):
@@ -363,6 +532,28 @@ class TestGanchoDeActivacion(unittest.TestCase):
         liquid._mantener_activa(self.hwnd)
         liquid.ESTADO["mantener_activa"] = False
         self.assertEqual(self._mandar_ncactivate(False), [0], "con otros temas, perder el foco sigue siendo perder el foco")
+
+    def test_lo_que_pinta_la_app_se_mide_sin_lo_que_compone_windows(self):
+        """v1.0.60: con Mica, PW_RENDERFULLCONTENT devuelve el negro de la llave en gris; PW_SOLO_LA_APP, en negro."""
+        if liquid._build() < liquid.BUILD_FONDO_SISTEMA:
+            self.skipTest("Windows anterior a la 22621: sin fondo del sistema")
+        self.raiz.geometry("700x500")
+        self.raiz.configure(bg=liquid.LLAVE)
+        tk.Frame(self.raiz, bg="#1a2436").place(x=150, y=150, width=400, height=200)
+        liquid._poner_llave(self.raiz)
+        try:
+            if not liquid._poner_fondo_sistema(self.hwnd, liquid.DWMSBT_MAINWINDOW):
+                self.skipTest("Windows no aceptó el Mica")
+            self.raiz.update()
+            self.raiz.after(300)
+            self.raiz.update()
+            r = vigilante._rect(self.hwnd)
+            img = vigilante.imprimir_ventana(self.hwnd, r[2] - r[0], r[3] - r[1], vigilante.PW_SOLO_LA_APP)
+            self.assertIsNotNone(img)
+            m = vigilante.medir_material(img, img)
+            self.assertGreater(m["huecos"], 0.5, "los huecos de la llave salen negro puro: ya se puede juzgar")
+        finally:
+            liquid.desactivar(self.raiz, self.hwnd)
 
     def test_instalar_el_gancho_dos_veces_no_lo_duplica(self):
         liquid._mantener_activa(self.hwnd)
